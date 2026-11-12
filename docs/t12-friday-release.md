@@ -98,7 +98,7 @@ doesn't.
 
 ## Prerequisites
 
-- Everything the [README](../README.md#prerequisites) asks for, and the Arc
+- Everything [getting started](getting-started.md#1-check-what-you-need) asks for, and the Arc
   estate's resource groups, its Log Analytics workspace `law-<prefix>` and its
   Action Group `ag-<prefix>`. Deploy looks all four up, so they must exist; a parked
   Arc estate keeps them. T12 doesn't touch the estate, and it doesn't need T09 or

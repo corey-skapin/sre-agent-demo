@@ -248,7 +248,7 @@ For a fresh deployment or rebuild, review `Deploy-SreAgent.ps1 -WhatIf`, then pa
 `-ApproveParentCreation` (it starts AAU billing).
 An existing parent is refused before IaC; heed the
 [parent preview warning](sre-response-plan-automation.md#existing-parent-preview-warning).
-Before that preview, complete the [rebuild prerequisites](../README.md#rebuild-prerequisites):
+Before that preview, complete the [build prerequisites](build-and-lifecycle.md#prerequisites):
 the Arc estate's Container App and restart alert, plus the LOB alert creation and
 LOB app deployment, using the same absolute private skin.
 Install the required CLI extensions and preserve the Windows CLI's bundled
@@ -337,8 +337,9 @@ For Active:
 2. Validate the skin offline: run `Initialize-SreConfiguration.ps1` with only the
    explicit target and `-SkinPath` (no cloud calls), then the local mocked tests and
    Bicep compilation. Create the T11 LOB app/alert, enable SQL and, for T12, deploy
-   the ticketing workload with `Deploy-TicketingWorkload.ps1` as the README
-   prerequisites and the [T12 runbook](t12-friday-release.md) describe.
+   the ticketing workload with `Deploy-TicketingWorkload.ps1` as
+   [getting started](getting-started.md#1-check-what-you-need) and the
+   [T12 runbook](t12-friday-release.md) describe.
 3. Preview `Deploy-SreAgent.ps1 -WhatIf` and read the diff before changes.
    On a fresh parent the offline render is the configuration preview.
 4. Deploy with `-ApproveParentCreation`, `-GrantAzureMonitorAlertAccess` and a new

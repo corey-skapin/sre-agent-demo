@@ -20,7 +20,7 @@ Don't ask for approval again at each step.
   extensions (`az extension add --name <NAME>`). The scripts don't install any of it.
 - The Arc estate must be Active first. This repo never deploys, changes or removes it. By default
   the build also needs its Container App (`workloads.deployContainerApps` in the Arc skin) and the
-  LOB app and alert that this repo's LOB scripts add; [Prerequisites](README.md#prerequisites)
+  LOB app and alert that this repo's LOB scripts add; [Prerequisites](docs/getting-started.md#1-check-what-you-need)
   says how to drop either.
 - Check yourself (read-only) that the subscription offers the SRE agent in the skin's
   `azure.location`: `az provider show -n Microsoft.App --subscription <SUBSCRIPTION_ID> --query
@@ -28,10 +28,10 @@ Don't ask for approval again at each step.
   ignoring spaces and case. If the region is listed, carry on without asking and say in your
   final summary that you checked. If the command fails, that's probably sign-in or permissions,
   not a registration answer. If it lists nothing (probably not registered) or only other regions,
-  ask the user once ([Prerequisites](README.md#prerequisites)); never switch region yourself.
-- Read [README.md](README.md), then the
-  [setup path](docs/sre-response-plan-automation.md#setup-path-at-a-glance).
-  [docs/README.md](docs/README.md) lists everything else.
+  ask the user once ([Prerequisites](docs/getting-started.md#1-check-what-you-need)); never switch region yourself.
+- Read [README.md](README.md), [docs/getting-started.md](docs/getting-started.md) and
+  [docs/build-and-lifecycle.md](docs/build-and-lifecycle.md); [docs/README.md](docs/README.md)
+  lists everything else.
 
 ## Commands
 
