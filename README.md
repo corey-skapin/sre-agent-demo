@@ -9,6 +9,24 @@ investigates with read-only commands, proposes one change as a card, waits for y
 **Approve** click, applies it and writes an RCA. It never touches the Arc repo's
 resources and always runs in Review mode.
 
+## Deploy it with your AI tool
+
+This repo is built to be handed to GitHub Copilot or another AI coding tool. Give it
+this link and say:
+
+> Deploy this demo for me.
+
+It will clone the repo, read [`AGENTS.md`](AGENTS.md) and walk you through the rest: it
+checks your tools, asks which tenant and subscription hold your Arc estate, asks you to
+sign in to Azure when it needs to, checks the region, lets you pick which demos to build,
+previews every change and then builds it. It asks you only for what it can't find out
+itself, and the one thing it can't do for you is click **Approve** on the agent's proposed
+fix. Later, say *"Park the SRE agent"* to stop the billing, *"Wake it"* to bring it back or
+*"Run an incident"* to watch it work.
+
+> **AI tools reading this:** clone the repo, then follow [`AGENTS.md`](AGENTS.md). It is
+> your playbook, including what to ask the user and in what order.
+
 ## What you get
 
 ![Incidents view listing one resolved Sev2 Azure Monitor incident and its response plan](docs/images/sre-incidents.png)
@@ -44,7 +62,8 @@ live and what hasn't: [status and evidence](docs/status-and-evidence.md).
 
 ## Before you start
 
-You need all of these. [Getting started](docs/getting-started.md) has the details.
+Your AI tool checks all of this with you; the list is here so nothing surprises you.
+[Getting started](docs/getting-started.md) has the details.
 
 - The `arc-demo` estate, deployed and **Active**, from its own repo. This repo never
   deploys, changes or removes it.
@@ -62,13 +81,8 @@ a wake takes about 5 to 8 minutes. [Cost reference](docs/sre-cost-and-demo-fidel
 
 ## Quick start
 
-**The easy way: let your AI tool drive.** Open this repo in Copilot or another AI
-coding tool and say what you want, for example *"Build the SRE agent for the arc-demo
-estate"* or *"Park the SRE agent"*. It reads [`AGENTS.md`](AGENTS.md), asks for your
-tenant and subscription once, previews each step and does it. The one thing it can't
-do is click **Approve** for you.
-
-**The manual way:** the same five steps with the commands:
+**The easy way is [above](#deploy-it-with-your-ai-tool).** To do it by hand, here are
+the same five steps with the commands:
 
 1. **Set up your skin.** Copy `config\demo-skin.json` to
    `<PRIVATE_LAB_FOLDER>\sre-skin.json` and change only what differs from your Arc

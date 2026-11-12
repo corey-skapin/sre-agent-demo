@@ -1,100 +1,100 @@
 # Instructions for AI tools
 
-This repo adds an Azure SRE Agent to the companion `arc-demo` Arc estate. You're
-working for the person who cloned it. When they ask you to build, wake, park,
-remove or run an incident, that request is the go-ahead: preview it, then do it.
-Don't ask for approval again at each step.
+This repo adds an Azure SRE Agent to the companion `arc-demo` Arc estate. Whoever cloned it,
+or sent you its link, wants you to deploy and run the demo for them: do the work and ask only
+for what you can't find out yourself. A request to build, wake, park, remove or run an
+incident is the go-ahead: preview it, then do it. If you only have the link, clone it first.
 
-## Before you start
+## First run: "deploy this demo for me"
 
-- Confirm the tenant and subscription with the user once, at the start of the session. Pass them
-  to every script (`-SubscriptionId`, `-TenantId`). Never take them from the ambient `az` login,
-  and never run `az logout` or `az account set`. If the CLI isn't signed in to that tenant, ask
-  the user to run `az login --tenant <TENANT_ID>` and wait; don't run it yourself.
-- Keep private values in one folder outside git, for example `<PRIVATE_LAB_FOLDER>`: the skin (a
-  copy of `config\demo-skin.json` saved as `sre-skin.json`), the saved presenter context,
-  configuration backups, exports and evidence. Pass the skin as
-  `-SkinPath <PRIVATE_LAB_FOLDER>\sre-skin.json`. The tracked skins are fictional examples.
-- Use `pwsh` (PowerShell 7.4+; Windows PowerShell can't run the scripts), Azure CLI
-  2.60+ with Bicep (`az bicep install`), and the `containerapp` and `connectedmachine`
-  extensions (`az extension add --name <NAME>`). The scripts don't install any of it.
-- The Arc estate must be Active first. This repo never deploys, changes or removes it. By default
-  the build also needs its Container App (`workloads.deployContainerApps` in the Arc skin) and the
-  LOB app and alert that this repo's LOB scripts add; [Prerequisites](docs/getting-started.md#1-check-what-you-need)
-  says how to drop either.
-- Check yourself (read-only) that the subscription offers the SRE agent in the skin's
-  `azure.location`: `az provider show -n Microsoft.App --subscription <SUBSCRIPTION_ID> --query
-  "resourceTypes[?resourceType=='agents'] | [0].locations" -o tsv` prints display names; compare
-  ignoring spaces and case. If the region is listed, carry on without asking and say in your
-  final summary that you checked. If the command fails, that's probably sign-in or permissions,
-  not a registration answer. If it lists nothing (probably not registered) or only other regions,
-  ask the user once ([Prerequisites](docs/getting-started.md#1-check-what-you-need)); never switch region yourself.
-- Read [README.md](README.md), [docs/getting-started.md](docs/getting-started.md) and
-  [docs/build-and-lifecycle.md](docs/build-and-lifecycle.md); [docs/README.md](docs/README.md)
-  lists everything else.
+Go in order. Ask one question at a time, suggest what you found as the default and skip
+anything the user already told you. Open by saying what's coming: about an hour with checks,
+a 5 to 8 minute build, and a paid agent (4 Azure Agent Units per hour) until it's parked.
+
+1. **Tools.** Check `pwsh --version` (7.4+; Windows PowerShell can't run the scripts),
+   `az --version` (2.60+), `az bicep version` and `az extension list` for `containerapp` and
+   `connectedmachine`. Tell the user, then install what's missing (`az bicep install`,
+   `az extension add --name <NAME>`). If `pwsh` or `az` is missing, say how to get it and wait.
+2. **Tenant and subscription.** Run `az account show`. If it isn't signed in, ask the user to
+   run `az login --tenant <TENANT_ID>` and wait; never run it yourself. Ask which tenant and
+   subscription hold the Arc estate (suggest the signed-in one or `az account list`) and use
+   only what they confirm. Never run `az account set` or `az logout`.
+3. **The Arc estate.** It must already be deployed and Active from `arc-demo`; this repo
+   never deploys, changes or removes it. List the groups (`az group list --subscription
+   <SUBSCRIPTION_ID>`) and suggest the `rg-<prefix>` pair's prefix. No estate: tell the user
+   to deploy `arc-demo` first, ask where it is and stop.
+4. **Region.** Check the subscription offers the SRE agent in the skin's `azure.location`:
+   `az provider show -n Microsoft.App --subscription <SUBSCRIPTION_ID> --query
+   "resourceTypes[?resourceType=='agents'] | [0].locations" -o tsv` prints display names;
+   compare ignoring spaces and case. Listed: carry on and say you checked. Command fails:
+   probably sign-in or permissions. Nothing or only other regions: ask the user once; never
+   switch region yourself ([Prerequisites](docs/getting-started.md#1-check-what-you-need)).
+5. **Which demos.** Offer the [menu](README.md#pick-your-demo) in a sentence and recommend the
+   default, `T09` and `T11`. `T09` needs Container App `ca-<prefix>-fault` and its restart
+   alert. `T11` needs the LOB app and alert from `New-LobArcAppMonitorAlert.ps1 -Action Create`
+   and `Invoke-LobArcAppOnArc.ps1 -Action Deploy`; both write to the Arc estate, so say so
+   first. If one is missing and the user declines it, list only the ready demos in
+   `sre.requiredScenarios`. `T12` and the acts have their own lead times: read the demo's page
+   and tell the user before you start.
+6. **Private folder and skin.** Ask where to keep private files (outside the repo and any
+   worktree). Copy `config\demo-skin.json` there as `sre-skin.json`; set the name prefix,
+   region, machine names (`az connectedmachine list`), customer labels and
+   `sre.requiredScenarios`. Validate it offline with `Initialize-SreConfiguration.ps1` (no
+   cloud calls) and pass it as `-SkinPath <PRIVATE_LAB_FOLDER>\sre-skin.json`.
+7. **Preview, then build** (see Commands). If an agent already exists, don't rebuild it: run
+   `Test-SreReadiness.ps1` and `Initialize-SreConfiguration.ps1 -Inspect`.
+8. **The user opens the agent in the portal once** so its welcome thread finishes. Then run
+   `Test-SreReadiness.ps1 -DesiredState Active`; every required check must pass.
+9. **Wrap up.** Offer an incident ([how](docs/ai-deploy-handbook.md#run-one-incident-after-setup-optional)),
+   tell them the identity principal ID (they need it to park) and offer the presenter guide.
 
 ## Commands
 
-Run these from the repo root as `.\scripts\NAME.ps1`, each with the three inputs above.
+Run from the repo root as `.\scripts\NAME.ps1`, each with `-SubscriptionId`, `-TenantId` and
+`-SkinPath` ([every option](docs/build-and-lifecycle.md)).
 
-- **Build:** `Deploy-SreAgent.ps1 -WhatIf`, then `Deploy-SreAgent.ps1
+- **Build:** `Deploy-SreAgent.ps1 -WhatIf`, show the preview, then `Deploy-SreAgent.ps1
   -ApproveParentCreation -GrantAzureMonitorAlertAccess -ConfigurationBackupPath
-  <NEW_FILE_OUTSIDE_REPO.json>`. It creates the paid parent (4 AAUs per hour until
-  you delete it), then applies and checks the configuration (5 to 8 minutes).
-  Then ask the user to open the agent in the portal once so its welcome thread
-  finishes. The grant switch creates the one subscription Monitoring Contributor grant the
-  agent needs for Azure Monitor alerts, and readiness fails without it. A wake
-  needs no change: the switch finds the retained grant and changes nothing. If the
-  parent already exists and the grant is missing, Deploy refuses an existing
-  parent, so run `Grant-SreAzureMonitorAlertAccess.ps1 -PrincipalId
-  <UAMI_PRINCIPAL_ID>` instead (`-WhatIf`, then `-GrantAzureMonitorAlertAccess`).
-- **Check:** `Test-SreReadiness.ps1 -DesiredState Active`. Every required check
-  must pass. After parking or removing, use `Hibernated` or `Removed` with
-  `-PreviousIdentityPrincipalId <SAVED_PRINCIPAL_ID>`.
-- **Park:** save the UAMI principal ID, run `Hibernate-SreAgent.ps1 -WhatIf` and show the preview,
+  <NEW_FILE_OUTSIDE_REPO.json>`. It creates the paid parent, then applies and checks the
+  configuration. The grant switch creates the one subscription Monitoring Contributor grant
+  Azure Monitor alerts need (a wake finds it retained). If the parent exists and the grant
+  is missing, run `Grant-SreAzureMonitorAlertAccess.ps1 -PrincipalId <UAMI_PRINCIPAL_ID>`
+  (`-WhatIf` first).
+- **Check:** `Test-SreReadiness.ps1 -DesiredState Active`. After parking or removing, use
+  `Hibernated` or `Removed` with `-PreviousIdentityPrincipalId <SAVED_PRINCIPAL_ID>`.
+- **Park:** save the UAMI principal ID, run `Hibernate-SreAgent.ps1 -WhatIf`, show the preview,
   then run it with `-Confirm:$false`. It deletes only the paid parent. Park SRE before Arc.
-- **Wake:** wake Arc first, then run the Build commands again. The identity and
-  its grants are reused.
-- **Remove:** `Remove-SreAgent.ps1 -WhatIf`, show the preview, then run it with `-Confirm:$false`.
-- **Incident:** follow
-  [Run one incident after setup](docs/ai-deploy-handbook.md#run-one-incident-after-setup-optional),
-  once Active readiness passes. It breaks the demo Container App on purpose,
-  waits for the alert and the agent's proposed fix, then checks recovery.
-- **T12 (optional Friday release):** with `T12` and a `release` section in the skin, run
-  `Deploy-TicketingWorkload.ps1` (`-WhatIf` first) and wait 30 minutes after the grant time it prints before Build. The user
-  signs in to GitHub once per build (`Initialize-SreConfiguration.ps1 -Apply -GitHubSignIn`) and
-  clicks each **Approve**; keep the GitHub `ask` policy. Run it with `Invoke-FridayRelease.ps1`.
-  Park, then `Remove-TicketingWorkload.ps1`, then `Remove-SreAgent.ps1`
-  ([T12 runbook](docs/t12-friday-release.md)).
-- **Acts (optional):** `ASK`, `MEMORY`, `PROACTIVE` and `ARC` add skills, notes, paused tasks and one Arc repair script, no grant;
-  `PROACTIVE` needs `T12`, `ARC` needs `T11`. Run a task, `Invoke-DriftDemo.ps1` or `Invoke-ArcServerRoom.ps1 -Action Start` only when asked. Export notes before parking ([Act 4](docs/proactive-checks.md), [Act 6](docs/arc-server-room.md)).
-- **Present:** `New-PresenterRunsheet.ps1` renders `.local\presenter-runsheet.md`
-  from the saved context ([how](docs/ai-deploy-handbook.md#your-presenter-guide)).
-  The Arc half is in the Arc repo (`docs/runsheet.md`).
-- **Tests:** `.\tests\Invoke-Tests.ps1` (offline, about 70 s; allow four minutes on a busy machine).
+  **Wake:** wake Arc first, then run Build again; the identity and grants are reused.
+  **Remove:** `Remove-SreAgent.ps1 -WhatIf`, show the preview, then run it with `-Confirm:$false`.
+- **T12 (Friday release):** with `T12` and a `release` section in the skin, run
+  `Deploy-TicketingWorkload.ps1` (`-WhatIf` first) and wait 30 minutes after the grant time
+  it prints before Build. The user signs in to GitHub once per build
+  (`Initialize-SreConfiguration.ps1 -Apply -GitHubSignIn`) and clicks each **Approve**; keep
+  the GitHub `ask` policy. Teardown order: park, `Remove-TicketingWorkload.ps1`, then
+  `Remove-SreAgent.ps1` ([runbook](docs/t12-friday-release.md)).
+- **Acts:** `ASK`, `MEMORY`, `PROACTIVE` and `ARC` add skills, notes, paused tasks and one Arc
+  repair script, no grant; `PROACTIVE` needs `T12`, `ARC` needs `T11`. Run a task or fault
+  only when asked; export notes before parking ([Act 4](docs/proactive-checks.md), [Act 6](docs/arc-server-room.md)).
+- **Present:** `New-PresenterRunsheet.ps1` ([how](docs/ai-deploy-handbook.md#your-presenter-guide)).
 
 ## Safety
 
-- Preview removals and other destructive steps with `-WhatIf` and show the user the preview before
-  you run them. If a preview includes anything you didn't expect, stop and tell the user.
-- Never delete or change resources the scripts don't own: the Arc estate, shared Arc and Monitor
-  resources, other people's role assignments, and anything a script refuses or reports as unknown.
-- Keep secrets, tenant and subscription IDs, emails and private paths out of git.
-  Run the tests and scan your diff for them before every commit.
+- Preview destructive steps with `-WhatIf` and show the user the preview first. If it has
+  anything you didn't expect, stop and tell them.
+- Never delete or change what the scripts don't own: the Arc estate, shared resources, other
+  people's role assignments, and anything a script refuses or can't identify.
+- Keep secrets, tenant and subscription IDs, emails and private paths out of git; scan your
+  diff and run `.\tests\Invoke-Tests.ps1` (offline, allow four minutes) before every commit.
 - Keep every response plan in Review mode. Don't switch the agent to Autonomous.
 - If a configuration write times out, read the state back (`Initialize-SreConfiguration.ps1
   -Inspect`) before trying again. Never resend it blindly.
-- Describe portal steps only from current Microsoft Learn or controls you have
-  seen. Don't invent menu paths or buttons.
-- Don't invent prices; see [the cost reference](docs/sre-cost-and-demo-fidelity.md).
+- Describe portal steps only from current Microsoft Learn or controls you have seen, and
+  don't invent prices ([cost reference](docs/sre-cost-and-demo-fidelity.md)).
 
 ## The step that stays with the user: Approve
 
-In Review mode the SRE agent investigates, proposes a change, then waits for the
-user to click **Approve** in the SRE portal. You can't click it for them, and no
-chat message approves it. During an incident, tell the user when the card is
-waiting and where to find it
-([click path](docs/t09-native-containerapp-closed-loop.md#7-approve-the-governed-fix)).
-If they would rather not wait, reset the app yourself with
-`Invoke-NativeContainerAppFault.ps1 -State Repair` and tell them the old card is
-stale.
+In Review mode the agent investigates, proposes a change, then waits for the user to click
+**Approve** in the SRE portal. You can't click it, and no chat message approves it. Tell
+them when the card is waiting and [where to find it](docs/t09-native-containerapp-closed-loop.md#7-approve-the-governed-fix).
+If they'd rather not wait, reset the app with `Invoke-NativeContainerAppFault.ps1 -State Repair`
+and tell them the old card is stale.
