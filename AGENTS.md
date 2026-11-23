@@ -65,7 +65,7 @@ Run from the repo root as `.\scripts\NAME.ps1`, each with `-SubscriptionId`, `-T
 - **Park:** save the UAMI principal ID, run `Hibernate-SreAgent.ps1 -WhatIf`, show the preview,
   then run it with `-Confirm:$false`. It deletes only the paid parent. Park SRE before Arc.
   **Wake:** wake Arc first, then run Build again; the identity and grants are reused.
-  **Remove:** `Remove-SreAgent.ps1 -WhatIf`, show the preview, then run it with `-Confirm:$false`.
+  **Remove:** `Remove-SreAgent.ps1 -WhatIf`, show the preview, then run it with `-Confirm:$false` (about 10 minutes).
 - **T12 (Friday release):** with `T12` and a `release` section in the skin, run
   `Deploy-TicketingWorkload.ps1` (`-WhatIf` first) and wait 30 minutes after the grant time
   it prints before Build. The user signs in to GitHub once per build

@@ -252,7 +252,11 @@ assignments block removal until you've checked what they are. Without the saved
 principal, external-grant verification is pending rather than passed. Extra grants you
 know about need an explicit
 [allow-list of full assignment IDs](sre-response-plan-automation.md#explicit-removed-convergence).
-The destructive Removed path has had a live preview but no live run yet.
+A full removal takes about 10 minutes and allows 20 by default. If it stops at the
+deadline, check Removed readiness with the saved principal, then run the same command
+again with `-TimeoutSeconds 1800`
+([Explicit Removed convergence](sre-response-plan-automation.md#explicit-removed-convergence)).
+The destructive path has run live once ([what that run showed](sre-response-plan-automation.md#live-removed-convergence-2026-11-19)).
 
 ### What parking saves
 
