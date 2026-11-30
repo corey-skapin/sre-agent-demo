@@ -6,8 +6,9 @@ cause and propose the fix. **You approve the fix before anything changes.**
 This repo adds an [Azure SRE Agent](https://learn.microsoft.com/azure/sre-agent/overview)
 to the `arc-demo` companion estate: an Azure Monitor alert opens an incident, the agent
 investigates with read-only commands, proposes one change as a card, waits for your
-**Approve** click, applies it and writes an RCA. It never touches the Arc repo's
-resources and always runs in Review mode.
+**Approve** click, applies it and writes an RCA. It never deploys, changes or removes the
+Arc estate's own repo or build, and always runs in Review mode. The optional T11 and Act 6
+setup steps and the fixes you approve do write to estate resources, and each says so first.
 
 ## Deploy it with your AI tool
 
@@ -100,8 +101,9 @@ When you're done: [park, wake or remove it](docs/build-and-lifecycle.md#park-wak
 
 ## Day-to-day commands
 
-Run these from the repo root. Each takes `-SubscriptionId`, `-TenantId` and
-`-SkinPath`; nothing is read from your ambient `az` login.
+Run these from the repo root. Each script that talks to Azure takes `-SubscriptionId`,
+`-TenantId` and `-SkinPath` (`New-PresenterRunsheet.ps1` is offline and takes none of
+them); nothing is read from your ambient `az` login.
 
 | I want to | Run | Details |
 | --- | --- | --- |
@@ -137,8 +139,9 @@ tests/      Offline tests: .\tests\Invoke-Tests.ps1 (about 70 seconds, no Azure 
 - **Review mode only.** Azure changes wait for a person to click **Approve**.
 - **Explicit targets.** Every script takes the tenant and subscription as parameters
   and never switches your `az` account.
-- **It owns only what it made.** It never changes or deletes the Arc estate, shared
-  Monitor resources or anyone else's role assignments.
+- **It owns only what it made.** It never deploys or removes the Arc estate, shared
+  Monitor resources or anyone else's role assignments. The only writes to estate
+  resources are the optional T11 and Act 6 setup steps and the fixes you approve.
 - **Preview first.** Anything destructive has a `-WhatIf` that lists exactly what will change.
 - **Private values stay out of git.** Your skin, backups and exports live in a private
   folder; the tracked skins are fictional.

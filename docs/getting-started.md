@@ -86,14 +86,17 @@ It briefly breaks the demo Container App, waits for the alert, then for the agen
 proposed fix:
 
 1. Open the agent's **Incidents** view in the SRE portal before the fault fires.
-2. The Review card typically appears 3 to 7 minutes after the fault.
+2. The Review card typically appears about 7 to 10 minutes after the fault. Allow up to
+   20 minutes before you give up on it.
 3. Read the exact command on the card, then click **Approve**
    ([where](t09-native-containerapp-closed-loop.md#7-approve-the-governed-fix)).
 4. The app recovers and the agent writes its RCA.
 
 If you'd rather not wait for the card, reset the app yourself with
 `Invoke-NativeContainerAppFault.ps1 -State Repair`. That is a manual reset, not an
-agent repair.
+agent repair. **Deny the old card or leave it alone; never approve it afterwards.** It
+stays approvable, and approving it later would run the agent's write against an app you
+have already changed.
 
 ## 6. Present it
 
@@ -103,10 +106,18 @@ script for the SRE half of the demo. [How and what goes in the context](ai-deplo
 
 ## 7. Add more demos
 
-Add `T12`, `ASK`, `MEMORY`, `PROACTIVE` or `ARC` to `sre.requiredScenarios` in your
-private skin. On a new build they apply with everything else. On a running agent,
-preview with `Initialize-SreConfiguration.ps1 -Inspect`, then apply with a new
-`-BackupPath` outside the repo ([how](sre-response-plan-automation.md#render-inspect-and-apply)).
+Each of these has prerequisites, so read its page before you add the switch:
+
+- `T12` needs a `release` section in your skin, a published copy of the app repository
+  and the ticketing workload deployed **before** the agent (with a 30-minute lead time
+  for a role to take effect), plus a one-time GitHub sign-in ([runbook](t12-friday-release.md#prerequisites)).
+- `PROACTIVE` also needs `T12`. `ARC` also needs `T11` and the `High` access level.
+- `ASK` and `MEMORY` need nothing else.
+
+Add the switches to `sre.requiredScenarios` in your private skin. On a new build they
+apply with everything else. On a running agent, preview with
+`Initialize-SreConfiguration.ps1 -Inspect`, then apply with a new `-BackupPath` outside
+the repo ([how](sre-response-plan-automation.md#render-inspect-and-apply)).
 The demo menu is in the [root README](../README.md#pick-your-demo).
 
 ## 8. Stop paying for it

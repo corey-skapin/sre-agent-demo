@@ -42,8 +42,10 @@ by default come from your skin:
 | SRE resource group | `rg-<NamePrefix>-sre` |
 | Agent name | `sre-<NamePrefix>`, sanitized to the SRE Agent naming rules |
 
-A missing or invalid skin fails rather than falling back to another customer's
-defaults. Names you pass explicitly are validated, not silently sanitized.
+A skin path you supply that is missing or invalid fails rather than falling back to
+another customer's defaults. Leaving `-SkinPath` off entirely uses the tracked
+`config\demo-skin.json`, so always pass your private one. Names you pass explicitly are
+validated, not silently sanitized.
 
 ## Build
 
@@ -126,6 +128,7 @@ match ([reskin guide](reskin-guide.md)). Explicit overrides are `-ParentOnly`:
 ```powershell
 .\scripts\Deploy-SreAgent.ps1 `
   -SubscriptionId <SUBSCRIPTION_ID> -TenantId <TENANT_ID> `
+  -SkinPath <PRIVATE_LAB_FOLDER>\sre-skin.json `
   -ParentOnly -ApproveParentCreation -GrantAzureMonitorAlertAccess `
   -ArcResourceGroupName rg-my-arc `
   -InfraResourceGroupName rg-my-arc-infra `

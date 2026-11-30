@@ -51,7 +51,7 @@ a 5 to 8 minute build, and a paid agent (4 Azure Agent Units per hour) until it'
 ## Commands
 
 Run from the repo root as `.\scripts\NAME.ps1`, each with `-SubscriptionId`, `-TenantId` and
-`-SkinPath` ([every option](docs/build-and-lifecycle.md)).
+`-SkinPath` ([every option](docs/build-and-lifecycle.md)); only `New-PresenterRunsheet.ps1` is offline and takes none.
 
 - **Build:** `Deploy-SreAgent.ps1 -WhatIf`, show the preview, then `Deploy-SreAgent.ps1
   -ApproveParentCreation -GrantAzureMonitorAlertAccess -ConfigurationBackupPath
@@ -96,5 +96,5 @@ Run from the repo root as `.\scripts\NAME.ps1`, each with `-SubscriptionId`, `-T
 In Review mode the agent investigates, proposes a change, then waits for the user to click
 **Approve** in the SRE portal. You can't click it, and no chat message approves it. Tell
 them when the card is waiting and [where to find it](docs/t09-native-containerapp-closed-loop.md#7-approve-the-governed-fix).
-If they'd rather not wait, reset the app with `Invoke-NativeContainerAppFault.ps1 -State Repair`
-and tell them the old card is stale.
+If they'd rather not wait, reset the app with `Invoke-NativeContainerAppFault.ps1 -State Repair`,
+tell them the old card is stale and to Deny it, never approve it later.
