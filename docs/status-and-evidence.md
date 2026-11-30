@@ -27,6 +27,16 @@ A clean in-window T09 repair on a rebuilt agent is still unproven there. Residua
 storage and monitoring charges remain until their own lifecycle actions, so parking is not
 a zero-cost claim.
 
+Removal ran live once on 2026-11-19: a full removal takes about 10 minutes and the default
+deadline is 20 ([what that run showed](sre-response-plan-automation.md#live-removed-convergence-2026-11-19)).
+Not yet shown live: removing a parent that still exists in the same run, removal while a
+T12 workload still exists, and a rebuild from zero after a removal.
+
+On 2026-11-23 a live agent answered the retired legacy handlers route with an HTML page
+instead of JSON. The configuration adapter now treats that one reply as "no legacy
+handlers" and still stops on any other non-JSON reply
+([details](sre-response-plan-automation.md#maintaining-the-coupling-and-handling-service-changes)).
+
 ## Screenshots
 
 These come from the first from-zero run of this layer on a demo estate (fictional
