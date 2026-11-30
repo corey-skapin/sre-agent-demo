@@ -1,6 +1,9 @@
-# Reconstructing current-schema SRE handler and Review response plans
+# Configuration and lifecycle reference: handler, response plans and readiness
 
-**Deployment and lifecycle reference.** To present a demo that is already set up,
+**The deep reference.** If you're setting up for the first time, start with
+[getting started](getting-started.md) and [build, park, wake and remove](build-and-lifecycle.md);
+come here for the exact configuration, the protocol pin and troubleshooting. To present a
+demo that is already set up,
 open the generated `.local/presenter-runsheet.md` (built from
 [the SRE guide source](delivery-runsheet.md)); you don't need the setup commands
 below. [The docs map](README.md) has the reading order.
@@ -18,7 +21,7 @@ the section holding its commands and rules.
   install nor check extensions, so a missing one surfaces as an Azure CLI
   "not a valid command" error.
 - The subscription and tenant GUIDs and one validated private skin kept outside
-  git ([rebuild prerequisites](../README.md#rebuild-prerequisites)). Validate the
+  git ([build prerequisites](build-and-lifecycle.md#prerequisites)). Validate the
   skin offline: `Initialize-SreConfiguration.ps1` with only the target and
   `-SkinPath` checks it against the schema and renders the desired configuration
   without any cloud request.

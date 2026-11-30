@@ -72,7 +72,7 @@ connection nor a source citation is needed for the signal-plus-recovery scene.
   first; it is Windows Server 2016 with full monitoring in the default fleet.
 - The SRE agent from this repo, in Review mode with Azure Monitor incidents. The
   complete build already puts the target machine in scope through the skin's
-  `sre.targetArcMachine`; the README shows the parent-only route for custom names.
+  `sre.targetArcMachine`; [Build](build-and-lifecycle.md#deploy) shows the parent-only route for custom names.
 - Azure CLI signed in to the right tenant and subscription, with the
   `connectedmachine` extension.
 - A Connected Machine agent that supports Run command.
