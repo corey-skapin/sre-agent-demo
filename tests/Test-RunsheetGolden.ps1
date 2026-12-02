@@ -2,6 +2,9 @@
 # The presenter guide is assembled from per-scenario fragments (config/runsheet). This renders seven saved contexts and compares each with the
 # golden file captured from the guide as it was before the fragments existed (tests/golden/runsheet), then checks what a context with a
 # requiredScenarios list adds: only the selected scenarios, the packages built from them, and stubs for what is not built. Offline.
+# After an intended change to a fragment, run it with -Update to rewrite the golden files, and say in the pull request what changed.
+[CmdletBinding()]
+param([switch]$Update)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -41,6 +44,7 @@ try {
         $golden = [IO.File]::ReadAllText((Join-Path $PSScriptRoot "golden\runsheet\$name.md")) -replace "`r`n", "`n"
         $text = Render $contexts[$name]
         $rendered[$name] = $text
+        if ($Update) { [IO.File]::WriteAllText((Join-Path $PSScriptRoot "golden\runsheet\$name.md"), $text, [Text.UTF8Encoding]::new($false)); continue }
         $firstDifference = ''
         if ($text -cne $golden) {
             $a = $text -split "`n"; $b = $golden -split "`n"

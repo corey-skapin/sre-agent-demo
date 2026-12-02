@@ -11,6 +11,18 @@ Every command takes `-SubscriptionId <SUBSCRIPTION_ID> -TenantId <TENANT_ID>
 session folders. Nothing is read from your ambient `az` login, and no script runs
 `az account set` or `az login` for you.
 
+## Build only the scenarios you chose
+
+Everything here works on the scenarios in your skin's `sre.requiredScenarios`. Choose them
+with `.\scripts\Select-SreScenarios.ps1` (offline: it lists, describes, ranks and, with
+`-Select` and `-SkinPath`, writes the switches into your private skin and prints what the
+build will add, the lead times, the Approve clicks and what isn't proven yet). A skin that
+names no scenarios builds `T09` and `T11`. The scenarios, their switches and what each
+needs come from [the catalog](../config/scenarios/catalog.json): Deploy, readiness, park,
+wake and remove read it rather than keeping their own lists.
+`Test-SreReadiness.ps1 -DesiredState Active` adds one row, `estate-required-by-scenarios`,
+that fails when a scenario you chose needs the Arc estate and its resource group isn't there.
+
 ## What gets deployed
 
 | Piece | Notes |

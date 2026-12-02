@@ -29,15 +29,17 @@ output path is fixed at `<checkout>\.local\presenter-runsheet.md`, and its link 
 the Arc guide is computed relative to that file. Generate it in the checkout you
 will present from, not in a temporary worktree that will be deleted, and
 regenerate it there after any move or copy (a copied guide has a broken Arc link).
-The generator is offline. It reads JSON and fills the tracked
-`docs/delivery-runsheet.md` source; plain Markdown does not interpolate JSON.
+The generator is offline. It reads JSON and assembles the guide from the fragments
+in `config/runsheet` (one for each scenario, plus a shared opening and close; see
+`config/runsheet/README.md`); plain Markdown does not interpolate JSON.
 Refresh after setup changes. Saved context timestamps describe the inputs,
 not fresh health checks. Don't query Azure solely to generate a document.
 The companion Arc generator can splice this guide into its whole-demo page
 (`New-PresenterRunsheet.ps1 -SreGuidePath <this guide>` in `arc-demo`). It requires
-the template's level-2 headings `This afternoon: verified existing investigations`,
+the guide's level-2 headings `This afternoon: verified existing investigations`,
 `Live faults` and steps 1 to 7 (step 7 exactly `7. Close`), so keep them when editing
-`docs/delivery-runsheet.md`; `tests/Test-PresenterRunsheet.ps1` checks this.
+`config/runsheet/base-investigations.md` and `config/runsheet/_close.md`;
+`tests/Test-PresenterRunsheet.ps1` checks this.
 
 Context schema version 1 requires these exact nonsecret fields. Start from the
 fictional [`config/demo-context.example.json`](../config/demo-context.example.json):
@@ -61,6 +63,7 @@ current.
 | `sql` (optional) | Object with exactly `machineResourceId`, `alertResourceId`, `responsePlan`, `alertTitleContains`, `eventSource`, saved only after verified SQL setup |
 | `release` (optional) | Object with exactly `appResourceId`, `appUrl`, `repository`, `goodVersion`, `badVersion`, `responsePlan`, saved only after the T12 workload is deployed and `Test-SreReadiness.ps1` passes its `T12-` rows |
 | `acts` (optional) | List of one or more of `ASK`, `MEMORY`, `PROACTIVE` and `ARC`, each once, saved only after `Test-SreReadiness.ps1` passes the modules' `ACTS-` rows. `PROACTIVE` also needs `release` |
+| `requiredScenarios` (optional) | The switches you built, the same list `Select-SreScenarios.ps1` wrote to your skin's `sre.requiredScenarios`. With it the guide holds only those scenarios. List `SQL` exactly when you have `sql`, `T12` exactly when you have `release`, and the same act modules as `acts` (or leave `acts` out). Without it the guide is read as before: the `T09` and `T11` walk-through, plus whatever `sql`, `release` and `acts` hold |
 | `companionArcRunsheetPath` (optional) | Explicit absolute path to the Arc guide, preferably its generated local copy |
 
 Collect these once, at setup. Your skin stays a setup input; you don't edit it to
@@ -105,11 +108,14 @@ generator rejects it without `release`, and the executive cut needs `PROACTIVE`
 (its governance deck). `ARC` needs no `release`, but its skin needs `T11`. Keep `acts` in step with your skin's
 `sre.requiredScenarios`: list only the modules you built.
 
-The guide is one document for every act, so its context always needs the Container
-App, Arc machine and LOB fields above. A deployment that requires only `T12` can run
-the incident from the [T12 runbook](t12-friday-release.md), but it can't generate the
-guide: the generator rejects the missing fields. Save the full context to get the
-guide, or present T12 from the runbook.
+Without `requiredScenarios` the guide is one document for every act, so its context
+needs the Container App, Arc machine and LOB fields above. With `requiredScenarios`
+those fields are needed only when you list `T09`, `T11` or `SQL` (the walk-through uses
+them). A deployment that built only `ASK`, `MEMORY` or `T12` can then generate a guide
+for just those scenarios. A scenario that is not built yet renders as a short stub that
+says so and links its diagram, and the packages (the staged 40 minutes, the executive
+cut and the security cut) appear only when what they are built from is selected: each
+one that is missing says so in the guide.
 
 ### LOB investigation validation
 
