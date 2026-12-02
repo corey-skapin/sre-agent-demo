@@ -62,6 +62,7 @@ $skin = Get-DemoSkin -RepoRoot $root
 & (Join-Path $PSScriptRoot 'Test-RepoDefaults.ps1')
 & (Join-Path $PSScriptRoot 'Test-SreScenarios.ps1')
 & (Join-Path $PSScriptRoot 'Test-SreScenarioScoreParity.ps1')
+& (Join-Path $PSScriptRoot 'Test-ScenarioDocs.ps1')
 & (Join-Path $PSScriptRoot 'Test-PresenterRunsheet.ps1')
 & (Join-Path $PSScriptRoot 'Test-RunsheetGolden.ps1')
 & (Join-Path $PSScriptRoot 'Test-LobWarning.ps1')
