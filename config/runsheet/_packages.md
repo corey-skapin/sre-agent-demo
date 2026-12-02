@@ -41,4 +41,4 @@ The minutes below are a budget from one rehearsal on 12 November 2026, so time y
 | 6. The server room (Arc) | {{arcStatus}} | 5 | skipped, or 4 in place of the deck |
 | Close | | 1 | 2 |
 
-{{slot:executiveCut}}{{slot:securityCut}}
+{{inline:executiveCut}}{{inline:securityCut}}

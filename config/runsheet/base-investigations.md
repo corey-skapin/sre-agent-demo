@@ -120,7 +120,7 @@ Inspect these existing entries without editing:
 | --- | --- | --- |
 | {{containerResponsePlan}} | Container App restart alert | On, Azure Monitor, Sev2, Review, three-hour cooldown |
 | {{lobResponsePlan}} | {{lobAlertTitleContains}} | On, Azure Monitor, Sev2, Review, three-hour cooldown |
-{{slot:sqlPlanRow}}{{slot:releasePlanRow}}
+{{inline:sqlPlanRow}}{{inline:releasePlanRow}}
 These plans use **{{agentName}}** as the handling agent. To show its instructions,
 which hold the narrow app reset and the boundary that Arc recovery is yours to run,
 not the agent's, open

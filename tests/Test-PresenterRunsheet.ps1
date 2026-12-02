@@ -21,7 +21,13 @@ try {
     }
     $scriptPath = Join-Path $fixture 'scripts\New-PresenterRunsheet.ps1'
     Copy-Item -LiteralPath (Join-Path $root 'scripts\New-PresenterRunsheet.ps1') -Destination $scriptPath
-    Copy-Item -LiteralPath (Join-Path $root 'docs\delivery-runsheet.md') -Destination (Join-Path $fixture 'docs\delivery-runsheet.md')
+    # The guide is assembled from the scenario catalog and the fragments in config/runsheet, so the fixture carries them.
+    Copy-Item -LiteralPath (Join-Path $root 'scripts\lib') -Destination (Join-Path $fixture 'scripts\lib') -Recurse
+    foreach ($folder in @('config\scenarios', 'config\runsheet')) {
+        New-Item -ItemType Directory -Path (Join-Path $fixture $folder) -Force | Out-Null
+        Copy-Item -Path (Join-Path $root "$folder\*") -Destination (Join-Path $fixture $folder) -Recurse
+    }
+    Copy-Item -LiteralPath (Join-Path $root 'config\demo-skin.schema.json') -Destination (Join-Path $fixture 'config\demo-skin.schema.json')
     foreach ($file in @('t09-native-containerapp-closed-loop.md', 'sre-response-plan-automation.md', 't12-friday-release.md',
             'ask-anything.md', 'it-remembers.md', 'proactive-checks.md', 'arc-server-room.md', 'sre-cost-and-demo-fidelity.md')) {
         [IO.File]::WriteAllText((Join-Path $fixture "docs\$file"), '# Reference page')

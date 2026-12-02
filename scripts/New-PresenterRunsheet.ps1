@@ -2,6 +2,12 @@
 <#
 .SYNOPSIS
 Renders the SRE presenter guide from saved nonsecret context. No Azure calls.
+
+.DESCRIPTION
+The guide is assembled from the fragments in config/runsheet: the shared opening and close, the walk-through, and one fragment for each
+scenario you selected, in running order (config/runsheet/README.md). A context with a requiredScenarios list (the values of
+sre.requiredScenarios, which Select-SreScenarios.ps1 writes to your skin) gets only those scenarios. An older context without it is read
+as before: the T09 and T11 walk-through always, plus SQL, the Friday release and the acts it lists.
 #>
 [CmdletBinding()]
 param(
@@ -10,6 +16,9 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
+Import-Module (Join-Path $PSScriptRoot 'lib\SreScenarios.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'lib\SreRunsheet.psm1') -Force
+$catalog = Get-SreScenarioCatalog -Path (Get-SreScenarioCatalogPath -RepoRoot $root)
 $outputDirectory = Join-Path $root '.local'
 $outputPath = Join-Path $outputDirectory 'presenter-runsheet.md'
 if (-not (Test-Path -LiteralPath $ContextPath -PathType Leaf)) {
@@ -22,12 +31,26 @@ $required = @(
     'logAnalyticsWorkspaceId', 'containerAppResourceId', 'arcMachineResourceId',
     'containerResponsePlan', 'lobResponsePlan', 'lobAlertTitleContains', 'lobEventSource'
 )
+# The walk-through (T09, T11 and SQL) is where these fields are used; a guide without it does not need them.
+$walkthroughFields = @('applicationUrl', 'containerAppResourceId', 'arcMachineResourceId', 'containerResponsePlan', 'lobResponsePlan', 'lobAlertTitleContains', 'lobEventSource')
 if ($context -isnot [System.Collections.IDictionary]) { throw 'Context must be a JSON object.' }
 foreach ($key in $context.Keys) {
-    if ($key -notin ($required + @('companionArcRunsheetPath', 'sql', 'release', 'acts'))) {
+    if ($key -notin ($required + @('companionArcRunsheetPath', 'sql', 'release', 'acts', 'requiredScenarios'))) {
         throw "Unsupported context field '$key'. Store only the documented nonsecret presenter fields."
     }
 }
+$scenarioMode = $context.Contains('requiredScenarios')
+if ($scenarioMode) {
+    $knownSwitches = @($catalog.scenarios | ForEach-Object { $_.switches } | ForEach-Object { $_ })
+    $listed = @($context.requiredScenarios)
+    if ($context.requiredScenarios -isnot [Collections.IList] -or $listed.Count -lt 1 -or @($listed | Where-Object { $_ -isnot [string] -or $_ -cnotin $knownSwitches }).Count -or
+        @($listed | Select-Object -Unique).Count -ne $listed.Count) {
+        throw "requiredScenarios must be a list of one or more switches from the scenario catalog ($($knownSwitches -join ', ')), each once."
+    }
+}
+$selectedSwitches = @(Get-SreRunsheetSwitches -Context $context -Catalog $catalog)
+$hasWalkthrough = @($selectedSwitches | Where-Object { $_ -in @('T09', 'T11', 'SQL') }).Count -gt 0
+if ($scenarioMode -and -not $hasWalkthrough) { $required = @($required | Where-Object { $_ -notin $walkthroughFields }) }
 foreach ($key in $required) {
     if (-not $context.Contains($key) -or $null -eq $context[$key] -or "$($context[$key])".Trim() -eq '') {
         throw "Missing context field '$key'. Refresh the context from your setup inputs."
@@ -60,14 +83,15 @@ foreach ($group in @('arc', 'infra', 'sre')) {
     }
 }
 foreach ($key in @('agentName', 'containerResponsePlan', 'lobResponsePlan', 'lobAlertTitleContains', 'lobEventSource')) {
+    if (-not $context.Contains($key)) { continue }
     if ($context[$key] -notmatch '^[A-Za-z][A-Za-z0-9._-]{0,127}$') { throw "Invalid $key." }
 }
 $resources = @{
     applicationInsightsResourceId = @('sre', 'Microsoft.Insights/components')
     logAnalyticsWorkspaceId = @('arc', 'Microsoft.OperationalInsights/workspaces')
-    containerAppResourceId = @('infra', 'Microsoft.App/containerApps')
-    arcMachineResourceId = @('arc', 'Microsoft.HybridCompute/machines')
 }
+if ($context.Contains('containerAppResourceId')) { $resources.containerAppResourceId = @('infra', 'Microsoft.App/containerApps') }
+if ($context.Contains('arcMachineResourceId')) { $resources.arcMachineResourceId = @('arc', 'Microsoft.HybridCompute/machines') }
 if ($context.Contains('sql')) {
     $sql = $context.sql
     $sqlFields = @('machineResourceId', 'alertResourceId', 'responsePlan', 'alertTitleContains', 'eventSource')
@@ -80,7 +104,7 @@ if ($context.Contains('sql')) {
         }
     }
     if ($sql.responsePlan -notmatch '^[a-z][a-z0-9-]{1,79}$' -or
-        $sql.responsePlan -in @($context.containerResponsePlan, $context.lobResponsePlan) -or
+        $sql.responsePlan -in @($context['containerResponsePlan'], $context['lobResponsePlan']) -or
         $sql.alertTitleContains -cne 'Arc SQL lock timeout' -or $sql.eventSource -cne 'ArcSqlEngineDemo') {
         throw 'Invalid SQL plan, exact alert title or event source contract.'
     }
@@ -113,22 +137,33 @@ if ($context.Contains('release')) {
     if ($release.repository -notmatch '^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$' -or
         $release.goodVersion -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$' -or $release.badVersion -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$' -or
         $release.responsePlan -notmatch '^[a-z][a-z0-9-]{1,79}$' -or
-        $release.responsePlan -in @($context.containerResponsePlan, $context.lobResponsePlan) -or
+        $release.responsePlan -in @($context['containerResponsePlan'], $context['lobResponsePlan']) -or
         ($context.Contains('sql') -and $release.responsePlan -ceq $context.sql.responsePlan)) {
         throw 'Invalid T12 repository, version or response plan contract.'
     }
 }
 $actModules = @()
+$moduleSwitches = @(Get-SreSwitchesWith -Kind module -Catalog $catalog)
 if ($context.Contains('acts')) {
     $actModules = @($context.acts)
     if ($context.acts -isnot [Collections.IList] -or $actModules.Count -lt 1 -or
-        @($actModules | Where-Object { $_ -isnot [string] -or $_ -cnotin @('ASK', 'MEMORY', 'PROACTIVE', 'ARC') }).Count -or
+        @($actModules | Where-Object { $_ -isnot [string] -or $_ -cnotin $moduleSwitches }).Count -or
         @($actModules | Select-Object -Unique).Count -ne $actModules.Count) {
-        throw 'acts must be a list of one or more of ASK, MEMORY, PROACTIVE and ARC, each once.'
+        throw "acts must be a list of one or more of $(($moduleSwitches[0..($moduleSwitches.Count - 2)]) -join ', ') and $($moduleSwitches[-1]), each once."
     }
     if ('PROACTIVE' -in $actModules -and -not $context.Contains('release')) {
         throw 'PROACTIVE needs the release (T12) section: the drift scan reads the ticketing web app.'
     }
+}
+if ($scenarioMode) {
+    # The sections and the list must say the same thing, so a guide never shows a scene its own context cannot fill in.
+    $listedModules = @($selectedSwitches | Where-Object { $_ -in $moduleSwitches })
+    if (('SQL' -in $selectedSwitches) -ne $context.Contains('sql')) { throw 'requiredScenarios and the sql section disagree: list SQL exactly when the context has a sql section.' }
+    if (('T12' -in $selectedSwitches) -ne $context.Contains('release')) { throw 'requiredScenarios and the release section disagree: list T12 exactly when the context has a release section.' }
+    if ($context.Contains('acts') -and (@($actModules | Sort-Object) -join ',') -cne (@($listedModules | Sort-Object) -join ',')) { throw 'requiredScenarios and acts disagree: list the same act modules in both, or leave acts out.' }
+    $actModules = $listedModules
+    $missingSwitches = @(Get-SreSwitchRequirementErrors -Switches $selectedSwitches -Catalog $catalog)
+    if ($missingSwitches.Count) { throw "requiredScenarios is incomplete: $($missingSwitches[0].Message)" }
 }
 foreach ($key in $resources.Keys) {
     $scope = "/subscriptions/$($context.subscriptionId)/resourceGroups/$($context.resourceGroups[$resources[$key][0]])/providers/$($resources[$key][1])/"
@@ -137,6 +172,7 @@ foreach ($key in $resources.Keys) {
     }
 }
 foreach ($key in @('agentUrl', 'applicationUrl')) {
+    if (-not $context.Contains($key)) { continue }
     $uri = $null
     if (-not [Uri]::TryCreate($context[$key], [UriKind]::Absolute, [ref]$uri) -or
         $uri.Scheme -ne 'https' -or $uri.UserInfo -or $uri.Query -or
@@ -161,7 +197,7 @@ function Get-RelativeLink([string]$Path) {
 }
 $values = @{}
 foreach ($key in @('recordedAtUtc', 'subscriptionId', 'tenantId', 'agentName', 'agentUrl', 'applicationUrl', 'containerResponsePlan', 'lobResponsePlan', 'lobAlertTitleContains', 'lobEventSource', 'arcMachineResourceId', 'logAnalyticsWorkspaceId')) {
-    $values[$key] = $context[$key]
+    if ($context.Contains($key)) { $values[$key] = $context[$key] }
 }
 foreach ($key in $resources.Keys) {
     $values[$key + 'Url'] = 'https://portal.azure.com/#resource' + $context[$key]
@@ -179,7 +215,6 @@ if ($context.Contains('companionArcRunsheetPath')) {
 }
 $values.incidentGuideUrl = Get-RelativeLink (Join-Path $root 'docs\t09-native-containerapp-closed-loop.md')
 $values.lifecycleGuideUrl = Get-RelativeLink (Join-Path $root 'docs\sre-response-plan-automation.md')
-$template = Get-Content -LiteralPath (Join-Path $root 'docs\delivery-runsheet.md') -Raw
 $values.sqlPlanRow = ''
 if ($context.Contains('sql')) {
     $values.sqlPlanRow = $sql.responsePlan
@@ -187,11 +222,6 @@ if ($context.Contains('sql')) {
     $values.sqlPlanCheck = 'On, Azure Monitor, Sev2, Review, three-hour cooldown'
     $values.sqlEventSource = $sql.eventSource
     $values.sqlMachineResourceId = $sql.machineResourceId
-    $template = [regex]::Replace($template, '(?m)^<!-- SQL:(START|END) -->\r?\n?', '')
-} else {
-    $template = [regex]::Replace($template, '(?m)^\| \{\{sqlPlanRow\}\}.*\r?\n', '')
-    $template = [regex]::Replace($template, '(?s)<!-- SQL:START -->.*?<!-- SQL:END -->',
-        'SQL is not configured in this saved guide. Skip the SQL scene until setup has verified its engine, signal and SRE route; do not infer readiness from source defaults.')
 }
 if ($context.Contains('release')) {
     $values.releasePlanRow = $release.responsePlan
@@ -203,13 +233,7 @@ if ($context.Contains('release')) {
     $values.releaseBadVersion = $release.badVersion
     $values.releaseResponsePlan = $release.responsePlan
     $values.releaseGuideUrl = Get-RelativeLink (Join-Path $root 'docs\t12-friday-release.md')
-    $template = [regex]::Replace($template, '(?m)^<!-- T12:(START|END) -->\r?\n?', '')
-} else {
-    $template = [regex]::Replace($template, '(?m)^\| \{\{releasePlanRow\}\}.*\r?\n', '')
-    $template = [regex]::Replace($template, '(?s)<!-- T12:START -->.*?<!-- T12:END -->',
-        'The Friday release (T12) is not configured in this saved guide. Skip it until setup has deployed the ticketing workload and readiness passes its T12 rows; do not infer readiness from source defaults.')
 }
-# The acts are optional modules. No acts field leaves no trace; with it, the running order appears and each module that is not listed gets a skip note.
 $values.askGuideUrl = Get-RelativeLink (Join-Path $root 'docs\ask-anything.md')
 $values.memoryGuideUrl = Get-RelativeLink (Join-Path $root 'docs\it-remembers.md')
 $values.proactiveGuideUrl = Get-RelativeLink (Join-Path $root 'docs\proactive-checks.md')
@@ -220,29 +244,13 @@ $values.askStatus = & $configured ('ASK' -in $actModules)
 $values.memoryStatus = & $configured ('MEMORY' -in $actModules)
 $values.proactiveStatus = & $configured ('PROACTIVE' -in $actModules)
 $values.arcStatus = & $configured ('ARC' -in $actModules)
-$values.releaseStatus = & $configured ($context.Contains('release'))
-$actNames = @{ ASK = 'Act 1 (ask it anything)'; MEMORY = 'Act 3 (it remembers)'; PROACTIVE = 'Act 4 (it works when nothing is broken)'; ARC = 'Act 6 (the server room)' }
-if ($context.Contains('acts')) {
-    $template = [regex]::Replace($template, '(?m)^<!-- ACTS:(START|END) -->\r?\n?', '')
-    if ('PROACTIVE' -in $actModules) {
-        $template = [regex]::Replace($template, '(?m)^<!-- CUT:(START|END) -->\r?\n?', '')
-    } else {
-        $template = [regex]::Replace($template, '(?s)<!-- CUT:START -->.*?<!-- CUT:END -->',
-            'There is no executive cut in this saved guide. It is built from the Friday release and the governance deck, so it needs the Friday release and the `PROACTIVE` module.')
-    }
-    foreach ($module in @('ASK', 'MEMORY', 'PROACTIVE', 'ARC')) {
-        if ($module -in $actModules) {
-            $template = [regex]::Replace($template, "(?m)^<!-- ${module}:(START|END) -->\r?\n?", '')
-        } else {
-            $template = [regex]::Replace($template, "(?s)<!-- ${module}:START -->.*?<!-- ${module}:END -->",
-                "$($actNames[$module]) is not configured in this saved guide. Skip it until your setup turns on the ``$module`` module and readiness passes its ``ACTS-`` rows; do not infer readiness from source defaults.")
-        }
-    }
-} else {
-    foreach ($block in @('ACTS', 'ASK', 'MEMORY', 'PROACTIVE', 'ARC')) {
-        $template = [regex]::Replace($template, "(?s)<!-- ${block}:START -->.*?<!-- ${block}:END -->\r?\n\r?\n", '')
-    }
-}
+$values.releaseStatus = & $configured ('T12' -in $selectedSwitches)
+# Without the walk-through there is no application to return to, and the close is not step 7.
+$values.closeHeading = if ($hasWalkthrough) { '7. Close' } else { 'Close' }
+$values.closeReturn = if ($hasWalkthrough) { "Return to [the application]($($context.applicationUrl)).`n`n" } else { '' }
+# The guide is assembled from config/runsheet: only the scenarios you selected, in running order (see New-PresenterRunsheet's help).
+$template = Get-SreRunsheetTemplate -Switches $selectedSwitches -Compatibility:(-not $scenarioMode) -Catalog $catalog -RepoRoot $root
+$template = [regex]::Replace($template, '\{\{diagram:([a-z0-9-]+)\}\}', { param($match) Get-RelativeLink (Join-Path $root "docs\scenarios\out\$($match.Groups[1].Value).html") })
 $rendered = [regex]::Replace($template, '\{\{([A-Za-z]+)\}\}', {
     param($match)
     if (-not $values.ContainsKey($match.Groups[1].Value)) { throw "Unknown template field $($match.Value)." }

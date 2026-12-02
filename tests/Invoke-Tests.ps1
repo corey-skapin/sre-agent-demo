@@ -61,6 +61,7 @@ Assert-True ((Get-SreAzWarningText -Text "WARNING: keep this`r`n") -eq "WARNING:
 $skin = Get-DemoSkin -RepoRoot $root
 & (Join-Path $PSScriptRoot 'Test-RepoDefaults.ps1')
 & (Join-Path $PSScriptRoot 'Test-PresenterRunsheet.ps1')
+& (Join-Path $PSScriptRoot 'Test-RunsheetGolden.ps1')
 & (Join-Path $PSScriptRoot 'Test-LobWarning.ps1')
 Assert-True ($skin.sre.requiredScenarios[0] -is [string]) 'JSON array strings remain strings, not PSCustomObject Length properties'
 foreach ($file in @('demo-skin.json', 'dummy-customer.demo-skin.json')) {
