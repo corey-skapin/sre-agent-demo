@@ -18,8 +18,8 @@ $script:ArcRepairFile = 'Repair-LobApp.ps1'
 
 function Get-SreActsModules {
     param([Parameter(Mandatory)][object]$Skin)
-    $modules = @(Get-SreSwitchesWith -Kind module)
-    @(@(Get-SreSkinSwitches -Skin $Skin) | Where-Object { $_ -in $modules })
+    $modules = @(Get-SreSwitchList -Kind module)
+    @(@(Get-SreSkinSwitchList -Skin $Skin) | Where-Object { $_ -in $modules })
 }
 
 function Get-SreArcConfig {
@@ -49,7 +49,7 @@ function Get-SreActsSettings {
     The names and flags the files in config/acts refer to, from the skin. Ticketing names exist only when the skin requires T12.
     #>
     param([Parameter(Mandatory)][object]$Skin, [Parameter(Mandatory)][string]$SubscriptionId)
-    $scenarios = @(Get-SreSkinSwitches -Skin $Skin)
+    $scenarios = @(Get-SreSkinSwitchList -Skin $Skin)
     $prefix = [string]$Skin.azure.namePrefix
     $tags = Get-SreReleaseDemoTags -Skin $Skin
     $tokens = @{
@@ -197,7 +197,7 @@ function Get-SreActsDesired {
     $modules = @(Get-SreActsModules -Skin $Skin)
     if (-not $modules.Count) { return $null }
     # Which switch needs which is declared in the catalog (switchTraits.*.needs); the message is built from it.
-    $missing = @(Get-SreSwitchRequirementErrors -Switches @(Get-SreSkinSwitches -Skin $Skin) | Where-Object { $_.Switch -in $modules })
+    $missing = @(Get-SreSwitchRequirementError -Switches @(Get-SreSkinSwitchList -Skin $Skin) | Where-Object { $_.Switch -in $modules })
     if ($missing.Count) { throw $missing[0].Message }
     if ('ARC' -in $modules) {
         if ([string]$Skin.sre.accessLevel -cne 'High') {

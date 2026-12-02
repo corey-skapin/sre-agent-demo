@@ -152,7 +152,7 @@ function Get-SreReadinessReport {
             Add-Check 'identity' $identityId $(if ($identityMatches) { 'pass' } else { 'fail' }) $identityId $p.actionConfiguration.identity 'Action and knowledge graph must use the live user-assigned identity.'
             Add-Check 'parent-identity-type' $agentId $(if (($agent.identity.type -replace '\s', '') -eq 'SystemAssigned,UserAssigned') { 'pass' } else { 'fail' }) 'SystemAssigned,UserAssigned' $agent.identity.type 'Validated service compatibility shape; no external workload roles are assigned to the system identity by this repo.'
             $expectedManaged = @("$base/$($groups[1])", "$base/$($groups[2])", "$base/$($groups[1])/providers/Microsoft.OperationalInsights/workspaces/law-$prefix", "$base/$($groups[1])/providers/Microsoft.Insights/actionGroups/ag-$prefix")
-            $scenarios = @(Get-SreSkinSwitches -Skin $skin)
+            $scenarios = @(Get-SreSkinSwitchList -Skin $skin)
             if ('T09' -in $scenarios) { $expectedManaged += "$base/$($groups[2])/providers/Microsoft.App/containerApps/ca-$prefix-fault" }
             if (@($scenarios | Where-Object { Test-SreSwitchTrait -Switch $_ -Trait arcMachine }).Count) { $expectedManaged += "$base/$($groups[1])/providers/Microsoft.HybridCompute/machines/$($skin.sre.targetArcMachine)" }
             if ('SQL' -in $scenarios -and "$base/$($groups[1])" -notin $p.knowledgeGraphConfiguration.managedResources) {
@@ -161,7 +161,7 @@ function Get-SreReadinessReport {
             if ($release) { $expectedManaged += $release.groupId }
             $missing = @($expectedManaged | Where-Object { $_ -notin $p.knowledgeGraphConfiguration.managedResources })
             Add-Check 'managed-resources' $agentId $(if ($missing.Count) { 'fail' } else { 'pass' }) $expectedManaged $p.knowledgeGraphConfiguration.managedResources "Missing managed IDs: $($missing -join ', ')"
-            $moduleSwitches = @(Get-SreSwitchesWith -Kind module)
+            $moduleSwitches = @(Get-SreSwitchList -Kind module)
             foreach ($scenario in $scenarios) {
                 # The ASK, MEMORY and PROACTIVE modules have no Arc host or alert of their own; Get-SreActsDataChecks reports on them.
                 if ($scenario -ne 'ARC' -and $scenario -in $moduleSwitches) { continue }
@@ -338,7 +338,7 @@ function Get-SreReadinessReport {
                 Add-Check "rbac-$rg" $scope $(if ($valid) { 'pass' } else { 'fail' }) $expectedRoles $observed 'Checks missing/excess/duplicate grants, including inherited grants; never revokes roles.'
             }
             # Every scenario in the catalog needs the Arc estate today (needs.arc.today). This repo never deploys it, so say so plainly when it is not there.
-            $arcScenarios = @(Get-SreArcDependentScenarios -Switches @(Get-SreSkinSwitches -Skin $skin))
+            $arcScenarios = @(Get-SreArcDependentScenario -Switches @(Get-SreSkinSwitchList -Skin $skin))
             if ($arcScenarios.Count) {
                 Add-Check 'estate-required-by-scenarios' "$base/$($groups[1])" $(if ($arcGroupFound) { 'pass' } else { 'fail' }) "The Arc estate group $($groups[1]) from arc-demo" $(if ($arcGroupFound) { 'present' } else { 'absent' }) $(if ($arcGroupFound) { "Needed by: $(($arcScenarios | ForEach-Object { $_.id }) -join ', ')." } else { "The selected scenarios ($(($arcScenarios | ForEach-Object { $_.id }) -join ', ')) need the Arc estate, and group $($groups[1]) was not found. Deploy and wake arc-demo first; this repo never deploys the estate." })
             }

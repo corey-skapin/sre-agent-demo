@@ -13,7 +13,7 @@ function Get-SreDesiredConfiguration {
     Assert-SreContextIds -SubscriptionId $SubscriptionId -TenantId $TenantId
     $skin = Get-DemoSkin -Path $SkinPath
     $prefix = $skin.azure.namePrefix
-    $scenarios = @(Get-SreSkinSwitches -Skin $skin)
+    $scenarios = @(Get-SreSkinSwitchList -Skin $skin)
     $tokens = @{
         arcGroup = "rg-$prefix"; infraGroup = "rg-$prefix-infra"; containerApp = "ca-$prefix-fault"
         eventSource = $skin.labels.lobEventSource

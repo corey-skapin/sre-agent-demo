@@ -17,7 +17,7 @@ function Get-SreHeadingSlug {
     return (($Heading.ToLowerInvariant() -replace '[^a-z0-9 _-]', '') -replace ' ', '-')
 }
 
-function Get-SreScenarioLinks {
+function Get-SreScenarioLink {
     <#
     .SYNOPSIS
     Markdown for a scenario's page and diagram. -Prefix is the path from the file that holds the link to the repo root ('' from the root, '../' from docs).
@@ -56,7 +56,7 @@ function Get-SrePickYourDemoTable {
     $rows.Add('| Demo | What happens | Needs | Evidence | Page |')
     $rows.Add('| --- | --- | --- | --- | --- |')
     foreach ($s in ($Catalog.scenarios | Sort-Object { [int]$_.order })) {
-        $links = Get-SreScenarioLinks -Scenario $s
+        $links = Get-SreScenarioLink -Scenario $s
         $page = if ($s.status.evidence -eq 'not-built' -or $links.Page -eq 'Page not written yet') { "$($links.Page). $($links.Diagram)" } else { "$($links.Page), $($links.Diagram)" }
         $rows.Add("| **$(ConvertTo-SreTableCell $s.name)** ($(Get-SreSwitchText $s)) | $(ConvertTo-SreTableCell $s.pitch) | $(ConvertTo-SreTableCell (Get-SreScenarioNeedsSentence -Scenario $s -Catalog $Catalog)) | $(Get-SreEvidenceCell -Scenario $s -Catalog $Catalog) | $page |")
     }
@@ -69,14 +69,14 @@ function Get-SreDocsDemosTable {
     $rows.Add('| Demo | Switches | What the audience sees | Evidence | Page |')
     $rows.Add('| --- | --- | --- | --- | --- |')
     foreach ($s in ($Catalog.scenarios | Sort-Object { [int]$_.order })) {
-        $links = Get-SreScenarioLinks -Scenario $s -DocsRelativeTo 'docs'
+        $links = Get-SreScenarioLink -Scenario $s -DocsRelativeTo 'docs'
         $page = if ($links.Page -eq 'Page not written yet') { "$($links.Page). $($links.Diagram)" } else { "$($links.Page), $($links.Diagram)" }
         $rows.Add("| **$(ConvertTo-SreTableCell $s.name)** | $(Get-SreSwitchText $s) | $(ConvertTo-SreTableCell $s.pitch) | $(Get-SreEvidenceCell -Scenario $s -Catalog $Catalog) | $page |")
     }
     return ($rows -join "`n")
 }
 
-function Get-SreStatusLines {
+function Get-SreStatusTable {
     <#
     .SYNOPSIS
     One line per scenario with the catalog's status text and last live run, for the markers in docs/status-and-evidence.md.
@@ -109,7 +109,7 @@ function Get-SreChoosingADemoPage {
         $lines.Add("| [$(ConvertTo-SreTableCell $s.name)](#$(Get-SreHeadingSlug $s.name)) | $(ConvertTo-SreTableCell $s.pitch) | $(Get-SreEvidenceCell -Scenario $s -Catalog $Catalog) |")
     }
     foreach ($s in ($Catalog.scenarios | Sort-Object { [int]$_.order })) {
-        $links = Get-SreScenarioLinks -Scenario $s -DocsRelativeTo 'docs'
+        $links = Get-SreScenarioLink -Scenario $s -DocsRelativeTo 'docs'
         $lines.Add('')
         $lines.Add("## $($s.name)")
         $lines.Add('')
@@ -149,7 +149,7 @@ function Get-SreMarkedBlock {
     }
 }
 
-function Set-SreMarkedBlock {
+function Get-SreTextWithBlock {
     <#
     .SYNOPSIS
     Replaces what sits between a block's markers. Returns the new text, or $null when the markers are not in the text.
@@ -162,4 +162,4 @@ function Set-SreMarkedBlock {
     return [regex]::Replace($Text, $marker.Pattern, { param($m) $replacement }, 1)
 }
 
-Export-ModuleMember -Function ConvertTo-SreTableCell, Get-SrePickYourDemoTable, Get-SreDocsDemosTable, Get-SreStatusLines, Get-SreChoosingADemoPage, Get-SreMarkedBlock, Set-SreMarkedBlock
+Export-ModuleMember -Function ConvertTo-SreTableCell, Get-SrePickYourDemoTable, Get-SreDocsDemosTable, Get-SreStatusTable, Get-SreChoosingADemoPage, Get-SreMarkedBlock, Get-SreTextWithBlock

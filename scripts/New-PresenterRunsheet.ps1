@@ -48,7 +48,7 @@ if ($scenarioMode) {
         throw "requiredScenarios must be a list of one or more switches from the scenario catalog ($($knownSwitches -join ', ')), each once."
     }
 }
-$selectedSwitches = @(Get-SreRunsheetSwitches -Context $context -Catalog $catalog)
+$selectedSwitches = @(Get-SreRunsheetSwitchList -Context $context -Catalog $catalog)
 $hasWalkthrough = @($selectedSwitches | Where-Object { $_ -in @('T09', 'T11', 'SQL') }).Count -gt 0
 if ($scenarioMode -and -not $hasWalkthrough) { $required = @($required | Where-Object { $_ -notin $walkthroughFields }) }
 foreach ($key in $required) {
@@ -143,7 +143,7 @@ if ($context.Contains('release')) {
     }
 }
 $actModules = @()
-$moduleSwitches = @(Get-SreSwitchesWith -Kind module -Catalog $catalog)
+$moduleSwitches = @(Get-SreSwitchList -Kind module -Catalog $catalog)
 if ($context.Contains('acts')) {
     $actModules = @($context.acts)
     if ($context.acts -isnot [Collections.IList] -or $actModules.Count -lt 1 -or
@@ -162,7 +162,7 @@ if ($scenarioMode) {
     if (('T12' -in $selectedSwitches) -ne $context.Contains('release')) { throw 'requiredScenarios and the release section disagree: list T12 exactly when the context has a release section.' }
     if ($context.Contains('acts') -and (@($actModules | Sort-Object) -join ',') -cne (@($listedModules | Sort-Object) -join ',')) { throw 'requiredScenarios and acts disagree: list the same act modules in both, or leave acts out.' }
     $actModules = $listedModules
-    $missingSwitches = @(Get-SreSwitchRequirementErrors -Switches $selectedSwitches -Catalog $catalog)
+    $missingSwitches = @(Get-SreSwitchRequirementError -Switches $selectedSwitches -Catalog $catalog)
     if ($missingSwitches.Count) { throw "requiredScenarios is incomplete: $($missingSwitches[0].Message)" }
 }
 foreach ($key in $resources.Keys) {

@@ -11,7 +11,7 @@ $script:GitHubHost = 'github.com'
 
 function Test-SreReleaseScenario {
     param([Parameter(Mandatory)][object]$Skin)
-    return 'T12' -in @(Get-SreSkinSwitches -Skin $Skin)
+    return 'T12' -in @(Get-SreSkinSwitchList -Skin $Skin)
 }
 
 function Get-SreReleaseSiteSuffix {

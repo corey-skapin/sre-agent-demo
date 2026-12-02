@@ -209,7 +209,7 @@ foreach ($id in $AdditionalManagedResourceIds) {
     Assert-ArmId -ResourceId $id -Description 'Additional managed resource ID'
 }
 
-$requiredScenarios = @(Get-SreSkinSwitches -Skin $skin)
+$requiredScenarios = @(Get-SreSkinSwitchList -Skin $skin)
 if ('T09' -in $requiredScenarios) {
     $containerId = Get-AzTsv -Arguments @('containerapp', 'show', '-g', $InfraResourceGroupName, '-n', "ca-$NamePrefix-fault", '--query', 'id') -Description 'required T09 Container App'
     $AdditionalManagedResourceIds += $containerId

@@ -118,7 +118,7 @@ function Get-SreScenarioDefaultSwitches {
     return @($Catalog.defaultSwitches)
 }
 
-function Get-SreSkinSwitches {
+function Get-SreSkinSwitchList {
     <#
     .SYNOPSIS
     The switches a skin turns on: sre.requiredScenarios, or the catalog's default switches when the skin names none.
@@ -127,14 +127,14 @@ function Get-SreSkinSwitches {
     return @(Get-DemoSkinValue -Skin $Skin -Path 'sre.requiredScenarios' -Default (Get-SreScenarioDefaultSwitches -Catalog $Catalog))
 }
 
-function Get-SreSwitchTraits {
+function Get-SreSwitchTrait {
     param([Parameter(Mandatory)][string]$Switch, [object]$Catalog = (Get-SreScenarioCatalog))
     $traits = $Catalog.switchTraits
     if ($traits.Contains($Switch)) { return $traits[$Switch] }
     return $null
 }
 
-function Get-SreSwitchesWith {
+function Get-SreSwitchList {
     <#
     .SYNOPSIS
     Switches by kind (workload, module, legacy) or by a true boolean trait (baseHandler, responsePlan, arcMachine), in catalog order.
@@ -151,11 +151,11 @@ function Get-SreSwitchesWith {
 
 function Test-SreSwitchTrait {
     param([Parameter(Mandatory)][string]$Switch, [Parameter(Mandatory)][string]$Trait, [object]$Catalog = (Get-SreScenarioCatalog))
-    $t = Get-SreSwitchTraits -Switch $Switch -Catalog $Catalog
+    $t = Get-SreSwitchTrait -Switch $Switch -Catalog $Catalog
     return [bool]($t -and $t[$Trait] -eq $true)
 }
 
-function Get-SreSwitchRequirementErrors {
+function Get-SreSwitchRequirementError {
     <#
     .SYNOPSIS
     One message per switch whose required switch is missing from the list. Empty when the list is consistent.
@@ -178,7 +178,7 @@ function Get-SreScenarioForSwitch {
     @($Catalog.scenarios | Where-Object { $Switch -in @($_.switches) }) | Select-Object -First 1
 }
 
-function Get-SreScenariosForSwitches {
+function Get-SreScenarioForSwitchSet {
     <#
     .SYNOPSIS
     The scenarios a list of switches touches, in catalog order, each with the switches of it that are on and a Complete flag.
@@ -256,16 +256,16 @@ function Resolve-SreScenarioSelection {
     }
 }
 
-function Get-SreArcDependentScenarios {
+function Get-SreArcDependentScenario {
     <#
     .SYNOPSIS
     Scenarios a switch list turns on that need the Arc estate today (needs.arc.today).
     #>
     param([Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Switches, [object]$Catalog = (Get-SreScenarioCatalog))
-    @(Get-SreScenariosForSwitches -Switches $Switches -Catalog $Catalog | Where-Object { $_.Scenario.needs.arc.today -eq $true } | ForEach-Object { $_.Scenario })
+    @(Get-SreScenarioForSwitchSet -Switches $Switches -Catalog $Catalog | Where-Object { $_.Scenario.needs.arc.today -eq $true } | ForEach-Object { $_.Scenario })
 }
 
-function Get-SreScenarioScores {
+function Get-SreScenarioScore {
     <#
     .SYNOPSIS
     Ranks scenarios for a set of answers. This is a port of the "Help me choose" score in docs/scenarios/out/src/gallery.js (function score),
@@ -357,7 +357,7 @@ function Get-SreScenarioRanking {
     # Highest total first; ties keep catalog order, as the gallery does.
     [CmdletBinding()]
     param([Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Tokens, [object]$Catalog = (Get-SreScenarioCatalog))
-    @(Get-SreScenarioScores -Tokens $Tokens -Catalog $Catalog | Sort-Object @{ Expression = 'Total'; Descending = $true }, Index)
+    @(Get-SreScenarioScore -Tokens $Tokens -Catalog $Catalog | Sort-Object @{ Expression = 'Total'; Descending = $true }, Index)
 }
 
 function Get-SreEvidenceLabel {
@@ -407,7 +407,7 @@ function Get-SreScenarioDocPath {
 }
 
 Export-ModuleMember -Function Get-SreScenarioCatalogPath, Get-SreScenarioCatalog, Test-SreScenarioCatalog, Get-SreScenarioDefaultSwitches,
-Get-SreSkinSwitches, Get-SreSwitchTraits, Get-SreSwitchesWith, Test-SreSwitchTrait, Get-SreSwitchRequirementErrors,
-Get-SreScenarioForSwitch, Get-SreScenariosForSwitches, Test-SreScenarioBuilt, Resolve-SreScenarioSelection,
-Get-SreArcDependentScenarios, Get-SreScenarioScores, Get-SreScenarioRanking, Get-SreEvidenceLabel, Get-SreFirstSentence,
+Get-SreSkinSwitchList, Get-SreSwitchTrait, Get-SreSwitchList, Test-SreSwitchTrait, Get-SreSwitchRequirementError,
+Get-SreScenarioForSwitch, Get-SreScenarioForSwitchSet, Test-SreScenarioBuilt, Resolve-SreScenarioSelection,
+Get-SreArcDependentScenario, Get-SreScenarioScore, Get-SreScenarioRanking, Get-SreEvidenceLabel, Get-SreFirstSentence,
 Get-SreScenarioNeedsText, Get-SreScenarioDocPath

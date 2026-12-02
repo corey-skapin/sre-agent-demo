@@ -27,7 +27,7 @@ function Read-SreRunsheetFragment {
     return ([IO.File]::ReadAllText($path) -replace "`r`n", "`n")
 }
 
-function Get-SreRunsheetSwitches {
+function Get-SreRunsheetSwitchList {
     <#
     .SYNOPSIS
     The switches a saved context turns on. A context with a requiredScenarios list uses it; an older one is read the way it always was:
@@ -55,7 +55,7 @@ function Get-SreRunsheetTemplate {
         [object]$Catalog = (Get-SreScenarioCatalog),
         [string]$RepoRoot = $script:RepoRoot
     )
-    $modules = @(Get-SreSwitchesWith -Kind module -Catalog $Catalog | Where-Object { $_ -in $Switches })
+    $modules = @(Get-SreSwitchList -Kind module -Catalog $Catalog | Where-Object { $_ -in $Switches })
     $ordered = @($Catalog.scenarios | Sort-Object { [int]$_.runsheet.order })
     $selectedParts = { param($Part) @($Part.switches | Where-Object { $_ -in $Switches }).Count -gt 0 }
     $partsOf = { param($Scenario) @($Scenario.runsheet.parts) }
@@ -125,4 +125,4 @@ function Get-SreRunsheetTemplate {
     return ($blocks -join "`n")
 }
 
-Export-ModuleMember -Function Read-SreRunsheetFragment, Get-SreRunsheetSwitches, Get-SreRunsheetTemplate
+Export-ModuleMember -Function Read-SreRunsheetFragment, Get-SreRunsheetSwitchList, Get-SreRunsheetTemplate

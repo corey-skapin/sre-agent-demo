@@ -90,24 +90,24 @@ try {
     }
 
     # ---- skins behave as before: the lists the scripts used to hard-code ----
-    Check ((@(Get-SreSwitchesWith -Kind module) -join ',') -ceq 'ASK,MEMORY,PROACTIVE,ARC') 'The act modules are ASK, MEMORY, PROACTIVE and ARC, in that order'
-    Check ((@(Get-SreSwitchesWith -Trait baseHandler) -join ',') -ceq 'T09,T10,T11,SQL') 'The base handler covers T09, T10, T11 and SQL'
-    Check ((@(Get-SreSwitchesWith -Trait responsePlan) -join ',') -ceq 'T09,T11,SQL') 'Response plans belong to T09, T11 and SQL'
-    Check ((@(Get-SreSwitchesWith -Trait arcMachine) -join ',') -ceq 'T10,T11') 'The Arc machine is read for T10 and T11'
+    Check ((@(Get-SreSwitchList -Kind module) -join ',') -ceq 'ASK,MEMORY,PROACTIVE,ARC') 'The act modules are ASK, MEMORY, PROACTIVE and ARC, in that order'
+    Check ((@(Get-SreSwitchList -Trait baseHandler) -join ',') -ceq 'T09,T10,T11,SQL') 'The base handler covers T09, T10, T11 and SQL'
+    Check ((@(Get-SreSwitchList -Trait responsePlan) -join ',') -ceq 'T09,T11,SQL') 'Response plans belong to T09, T11 and SQL'
+    Check ((@(Get-SreSwitchList -Trait arcMachine) -join ',') -ceq 'T10,T11') 'The Arc machine is read for T10 and T11'
     $skinFiles = @('config\demo-skin.json', 'config\dummy-customer.demo-skin.json')
     foreach ($file in $skinFiles) {
         $skin = Get-DemoSkin -Path (Join-Path $root $file)
         $legacy = @(Get-DemoSkinValue -Skin $skin -Path 'sre.requiredScenarios' -Default @('T09', 'T11'))
-        Check ((@(Get-SreSkinSwitches -Skin $skin) -join ',') -ceq ($legacy -join ',')) "$file keeps the switches it always had"
+        Check ((@(Get-SreSkinSwitchList -Skin $skin) -join ',') -ceq ($legacy -join ',')) "$file keeps the switches it always had"
         Check ((@(Get-SreActsModules -Skin $skin) -join ',') -ceq (@($legacy | Where-Object { $_ -in @('ASK', 'MEMORY', 'PROACTIVE', 'ARC') }) -join ',')) "$file keeps the same act modules"
         Check ((Test-SreReleaseScenario -Skin $skin) -eq ('T12' -in $legacy)) "$file keeps the same T12 answer"
     }
-    Check ((@(Get-SreSkinSwitches -Skin @{ sre = @{} }) -join ',') -ceq 'T09,T11') 'A skin that names no scenarios builds T09 and T11'
+    Check ((@(Get-SreSkinSwitchList -Skin @{ sre = @{} }) -join ',') -ceq 'T09,T11') 'A skin that names no scenarios builds T09 and T11'
     Check ((@(Get-SreActsModules -Skin @{ sre = @{ requiredScenarios = @('T12', 'ARC', 'ASK') } }) -join ',') -ceq 'ARC,ASK') 'Act modules keep the order the skin lists them in'
-    $messages = @(Get-SreSwitchRequirementErrors -Switches @('PROACTIVE', 'ARC') | ForEach-Object { $_.Message })
+    $messages = @(Get-SreSwitchRequirementError -Switches @('PROACTIVE', 'ARC') | ForEach-Object { $_.Message })
     Check ($messages[0] -ceq 'PROACTIVE scans the ticketing workload, so the skin must also require T12 (docs/proactive-checks.md).') 'The PROACTIVE dependency message is unchanged'
     Check ($messages[1] -ceq 'ARC repairs the LOB app on the Arc server, so the skin must also require T11 (docs/arc-server-room.md).') 'The ARC dependency message is unchanged'
-    Check (@(Get-SreSwitchRequirementErrors -Switches @('PROACTIVE', 'T12', 'ARC', 'T11')).Count -eq 0) 'No message when the required switches are on'
+    Check (@(Get-SreSwitchRequirementError -Switches @('PROACTIVE', 'T12', 'ARC', 'T11')).Count -eq 0) 'No message when the required switches are on'
     $actsSkin = @{ azure = @{ namePrefix = 'x' }; customer = @{ name = 'x' }; sre = @{ requiredScenarios = @('ARC'); accessLevel = 'High' } }
     Reject { Get-SreActsDesired -Skin $actsSkin -SubscriptionId '00000000-0000-0000-0000-000000000001' } 'ARC repairs the LOB app on the Arc server, so the skin must also require T11 \(docs/arc-server-room\.md\)' 'The acts module still refuses ARC without T11 with the same words'
     $actsSkin.sre.requiredScenarios = @('PROACTIVE')
@@ -139,8 +139,8 @@ try {
     $conflictCatalog = Copy-Catalog
     (Get-Scenario $conflictCatalog 'ask-anything').needs.conflicts = @('it-remembers')
     Check ((@((Resolve-SreScenarioSelection -Ids @('ask-anything', 'it-remembers') -Catalog $conflictCatalog).Errors) -join ' ') -match 'ask-anything conflicts with it-remembers') 'Conflicting scenarios are reported'
-    Check ((((@(Get-SreArcDependentScenarios -Switches @('T09', 'T11', 'T12')).id) | Sort-Object) -join ',') -ceq 'base-investigations,friday-release,server-room') 'Scenarios that need the Arc estate are found from the switches'
-    Check (@(Get-SreArcDependentScenarios -Switches @()).Count -eq 0) 'No switches, no Arc dependency'
+    Check ((((@(Get-SreArcDependentScenario -Switches @('T09', 'T11', 'T12')).id) | Sort-Object) -join ',') -ceq 'base-investigations,friday-release,server-room') 'Scenarios that need the Arc estate are found from the switches'
+    Check (@(Get-SreArcDependentScenario -Switches @()).Count -eq 0) 'No switches, no Arc dependency'
 
     # ---- signals ----
     $ranking = @(Get-SreScenarioRanking -Tokens @('infra', 'servers-arc'))
@@ -177,7 +177,7 @@ try {
     foreach ($needle in 'sre.requiredScenarios: ASK, MEMORY', 'What will be built', 'Lead times', 'Azure Agent Units', 'Approve clicks', 'Not yet proven', 'Preview features', 'Wrote ') {
         Check ($written.Contains($needle)) "-Select prints: $needle"
     }
-    Check (((Get-SreSkinSwitches -Skin (Get-DemoSkin -Path $skinPath)) -join ',') -ceq 'ASK,MEMORY') 'The written skin loads and names only what was chosen'
+    Check (((Get-SreSkinSwitchList -Skin (Get-DemoSkin -Path $skinPath)) -join ',') -ceq 'ASK,MEMORY') 'The written skin loads and names only what was chosen'
     $dependent = (& $select -Select nothing-broken -SkinPath $skinPath) -join "`n"
     Check ($dependent -match 'needed by nothing-broken' -and (Get-Content -LiteralPath $skinPath -Raw) -match '"requiredScenarios": \["T12", "PROACTIVE"\]' -and $dependent -match 'Required properties \["release"\]') '-Select adds what a scenario requires and says which skin section is still missing'
     $before = Get-Content -LiteralPath $skinPath -Raw
@@ -194,7 +194,7 @@ try {
     Set-Content -LiteralPath $noKey -Value $withoutKey -NoNewline
     Check ($withoutKey -notmatch 'requiredScenarios') 'The fixture skin has no requiredScenarios'
     $null = & $select -Select ask-anything -SkinPath $noKey
-    Check (((Get-SreSkinSwitches -Skin (Get-DemoSkin -Path $noKey)) -join ',') -ceq 'ASK') '-Select adds sre.requiredScenarios when the skin has none'
+    Check (((Get-SreSkinSwitchList -Skin (Get-DemoSkin -Path $noKey)) -join ',') -ceq 'ASK') '-Select adds sre.requiredScenarios when the skin has none'
 
     # ---- every switch has a docs page (or a marker), a runsheet fragment and a diagram ----
     foreach ($s in $catalog.scenarios) {

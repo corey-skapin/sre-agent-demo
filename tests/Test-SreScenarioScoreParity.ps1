@@ -22,7 +22,7 @@ foreach ($case in $cases) {
     $json = $case.Answers | ConvertTo-Json -Compress -Depth 5
     $js = (& $node.Source (Join-Path $PSScriptRoot 'tools\gallery-score.js') $root $json) | ConvertFrom-Json -AsHashtable
     if ($LASTEXITCODE -ne 0) { throw 'The gallery score script failed.' }
-    foreach ($row in Get-SreScenarioScores -Tokens $case.Tokens) {
+    foreach ($row in Get-SreScenarioScore -Tokens $case.Tokens) {
         if ($js[$row.Id] -ne $row.Total) { throw "Score parity failed for $($row.Id) with [$($case.Tokens -join ', ')]: gallery $($js[$row.Id]), PowerShell $($row.Total)." }
         $checks++
     }

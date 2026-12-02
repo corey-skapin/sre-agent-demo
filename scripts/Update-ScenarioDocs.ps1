@@ -31,7 +31,7 @@ $targets = @(
     @{ File = 'README.md'; Block = 'pick-your-demo'; Body = { Get-SrePickYourDemoTable -Catalog $catalog }; Required = $true },
     @{ File = 'docs\README.md'; Block = 'demos'; Body = { Get-SreDocsDemosTable -Catalog $catalog }; Required = $true },
     # The status page keeps its own wording until the catalog and the page agree; it is generated only once it carries the markers.
-    @{ File = 'docs\status-and-evidence.md'; Block = 'status'; Body = { Get-SreStatusLines -Catalog $catalog }; Required = $false },
+    @{ File = 'docs\status-and-evidence.md'; Block = 'status'; Body = { Get-SreStatusTable -Catalog $catalog }; Required = $false },
     @{ File = 'docs\choosing-a-demo.md'; Whole = { Get-SreChoosingADemoPage -Catalog $catalog }; Required = $true }
 )
 $stale = [Collections.Generic.List[string]]::new()
@@ -45,7 +45,7 @@ foreach ($target in $targets) {
         $wanted = & $target.Whole
     } else {
         if (-not $exists) { throw "$($target.File) is missing." }
-        $wanted = Set-SreMarkedBlock -Text $current -Name $target.Block -Body (& $target.Body)
+        $wanted = Get-SreTextWithBlock -Text $current -Name $target.Block -Body (& $target.Body)
         if ($null -eq $wanted) {
             if ($target.Required) { throw "$($target.File) has no <!-- scenarios:$($target.Block):start --> and <!-- scenarios:$($target.Block):end --> markers." }
             Write-Output "Skipped $($target.File): no scenarios:$($target.Block) markers."
