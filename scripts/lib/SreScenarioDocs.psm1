@@ -116,7 +116,8 @@ function Get-SreChoosingADemoPage {
         $lines.Add($s.pitch)
         $lines.Add('')
         $lines.Add("- **Switches:** $(Get-SreSwitchText $s)")
-        $lines.Add("- **Evidence:** $(Get-SreEvidenceCell -Scenario $s -Catalog $Catalog). $($s.status.summary)")
+        $level = @($Catalog.evidenceLevels | Where-Object { $_.id -eq $s.status.evidence })[0]
+        $lines.Add("- **Evidence:** $(Get-SreEvidenceCell -Scenario $s -Catalog $Catalog). $($level.meaning) What has and hasn't run is in [status and evidence](status-and-evidence.md).")
         $lines.Add("- **Needs:** $(Get-SreScenarioNeedsSentence -Scenario $s -Catalog $Catalog)")
         $arc = if ($s.needs.arc.today) { 'needs the Arc estate today' } else { 'does not need the Arc estate' }
         $arcTarget = if ($s.needs.arc.target) { 'the target design keeps it' } else { 'the target design can run it on a small stand-alone base' }

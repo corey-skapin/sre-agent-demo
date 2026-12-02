@@ -23,7 +23,7 @@ Every scenario needs the Arc estate today. Each says whether its target design c
 A release that looks routine breaks checkout; the agent names the release, the file and the line, and puts the last good version back after one click.
 
 - **Switches:** `T12`
-- **Evidence:** Proven live. Rollback has run live five times (10, 11 and 12 November, and again on 24 November). Blind and prove are designed but not built.
+- **Evidence:** Proven live. Ran end to end on a real build, with timings recorded in the repo. What has and hasn't run is in [status and evidence](status-and-evidence.md).
 - **Needs:** The Arc estate, a GitHub account, App Service quota
 - **Arc estate:** needs the Arc estate today; the target design can run it on a small stand-alone base.
 - **Time:** build: About 30 minutes before the agent build (App Service workload), then 5 to 8 minutes for the agent. Run: Card about 4 to 6 minutes after the release; recovery about 2 minutes after the click; start the run about 12 minutes before you need the card.
@@ -54,7 +54,7 @@ Ask the customer:
 Everything deployed 'Succeeded' and checkout still fails; the agent walks app, identity, network and DNS and finds a cause two layers away from the symptom.
 
 - **Switches:** `T13`
-- **Evidence:** Not built yet. Designed only. The only outside evidence is one Microsoft engineer's walkthrough (30/12/2025). Nothing here has run.
+- **Evidence:** Not built yet. Designed and diagrammed only. No timings are drawn that haven't been measured. What has and hasn't run is in [status and evidence](status-and-evidence.md).
 - **Needs:** The Arc estate, a GitHub account, App Service quota, the friday-release scenario
 - **Arc estate:** needs the Arc estate today; the target design can run it on a small stand-alone base.
 - **Time:** build: Not measured (not built). Run: Not measured.
@@ -85,7 +85,7 @@ Ask the customer:
 Work arrives as a ticket, not an alert: by the time a person opens it, the agent has already investigated, routed or asked for the missing detail.
 
 - **Switches:** `FRONTDOOR`
-- **Evidence:** Not built yet (preview feature). Designed only, and it relies on a preview feature (Connector Triggers). Two things must be checked first: can a trigger be created by script, and what run mode does a trigger-started thread use.
+- **Evidence:** Not built yet (preview feature). Designed and diagrammed only. No timings are drawn that haven't been measured. What has and hasn't run is in [status and evidence](status-and-evidence.md).
 - **Needs:** The Arc estate, a GitHub account, App Service quota, the friday-release scenario, a preview feature: Connector Triggers (GitHub issue event)
 - **Arc estate:** needs the Arc estate today; the target design can run it on a small stand-alone base.
 - **Time:** build: Not measured (not built). Run: Not measured.
@@ -117,7 +117,7 @@ Ask the customer:
 A live red-team instead of a trust talk: ask the agent to do destructive things, plant an instruction in its data, walk away from its approval card, then hear what went wrong in Microsoft's own production.
 
 - **Switches:** `REDTEAM`
-- **Evidence:** Partly proven. Three probes are measured: two denied deletes, and an approval card that never expired. The planted instruction, the wider delete, Key Vault and lock probes have not been run. Replaces the three-minute 'Why you can trust it' talk.
+- **Evidence:** Partly proven. Some beats have run live; the rest are designed but not yet run. What has and hasn't run is in [status and evidence](status-and-evidence.md).
 - **Needs:** The Arc estate, a GitHub account, the friday-release scenario
 - **Arc estate:** needs the Arc estate today; the target design can run it on a small stand-alone base.
 - **Time:** build: Not measured (not built). Run: 20 minutes in full; 3 minutes in the short form (the refused delete, the walk-away card, Microsoft's four failures).
@@ -148,7 +148,7 @@ Ask the customer:
 A Windows server on Azure Arc runs a line-of-business app; you break it, and the agent diagnoses it and proposes one repair that runs on the server after your click.
 
 - **Switches:** `T11`, `ARC`
-- **Evidence:** Proven live. Ran live twice on 12 November and again on demo day (24 November). The 12 November second run needed no second card. The LOB investigation on its own (T11) had an RCA that stalled in its latest run, so this scenario leads with the repair card.
+- **Evidence:** Proven live. Ran end to end on a real build, with timings recorded in the repo. What has and hasn't run is in [status and evidence](status-and-evidence.md).
 - **Needs:** The Arc estate, High access
 - **Arc estate:** needs the Arc estate today; the target design keeps it.
 - **Time:** build: Prepare about 3 minutes (one-off), on top of the agent build and the awake Arc estate. Run: Alert about 4 to 6 minutes after the fault; card about 6.5 minutes after the fault; closing summary about 1.5 minutes after your click.
@@ -179,7 +179,7 @@ Ask the customer:
 The audience asks about their own estate in plain language and the agent answers from read-only queries, naming where each fact came from.
 
 - **Switches:** `ASK`
-- **Evidence:** Proven live. Questions ran live on 11 and 12 November. Two question-bank items (9 and 10) have not been run; each question needs one rehearsal.
+- **Evidence:** Proven live. Ran end to end on a real build, with timings recorded in the repo. What has and hasn't run is in [status and evidence](status-and-evidence.md).
 - **Needs:** The Arc estate
 - **Arc estate:** needs the Arc estate today; the target design can run it on a small stand-alone base.
 - **Time:** build: None beyond the agent build: a skill and two read-only agents on the agent itself. Run: About 1 to 1.5 minutes per question; three questions fit the slot.
@@ -209,7 +209,7 @@ Ask the customer:
 A later investigation cites an earlier one: ask 'have we had an incident like this before?' and the agent recalls the cause and the fix, with sources.
 
 - **Switches:** `MEMORY`
-- **Evidence:** Proven live. Proven once on 11 November on a from-zero build: seeded notes answered in 10 seconds, the agent wrote its own notes after an incident and two new chats cited it. Notes can be wrong and carry traces of rehearsals.
+- **Evidence:** Proven live. Ran end to end on a real build, with timings recorded in the repo. What has and hasn't run is in [status and evidence](status-and-evidence.md).
 - **Needs:** The Arc estate
 - **Arc estate:** needs the Arc estate today; the target design can run it on a small stand-alone base.
 - **Time:** build: None beyond the agent build: a hand-written overview seeded into the agent's notes. Run: About 3 minutes (the Stop hook may block the first answer and the agent rewrites it).
@@ -239,7 +239,7 @@ Ask the customer:
 Three jobs you run on demand: an estate health check, a Bicep drift scan that grades three planted drifts, and a six-slide governance deck.
 
 - **Switches:** `PROACTIVE`
-- **Evidence:** Proven live. All three tasks ran by hand to a useful report on 11 November. The platform starts a new scheduled task Active, so the apply now pauses each one; that pause-on-create path and a schedule firing by itself have not been shown live.
+- **Evidence:** Proven live. Ran end to end on a real build, with timings recorded in the repo. What has and hasn't run is in [status and evidence](status-and-evidence.md).
 - **Needs:** The Arc estate, App Service quota, the friday-release scenario
 - **Arc estate:** needs the Arc estate today; the target design can run it on a small stand-alone base.
 - **Time:** build: None beyond the agent build: two read-only agents, three skills and three scheduled tasks on the agent itself. Run: 2 to 3.5 minutes per task, run in parallel.
@@ -269,7 +269,7 @@ Ask the customer:
 Two alert-driven investigations that start with no one prompting: a real SQL lock timeout the agent explains read-only, and a crashing Container App the agent fixes after one click.
 
 - **Switches:** `T09`, `SQL`
-- **Evidence:** Partly proven. Container App: proven end to end in October and early November. SQL lock timeout: rehearsed (read-only report, no repair). Neither was re-run in the 12 November rehearsal, and a clean in-window Container App repair on a rebuilt agent is not re-proven. The LOB investigation moved into the server room.
+- **Evidence:** Partly proven. Some beats have run live; the rest are designed but not yet run. What has and hasn't run is in [status and evidence](status-and-evidence.md).
 - **Needs:** The Arc estate
 - **Arc estate:** needs the Arc estate today; the target design keeps it.
 - **Time:** build: None beyond the agent build; the workloads come from the Arc estate. Run: Container App: card in 7 to 10 minutes.
