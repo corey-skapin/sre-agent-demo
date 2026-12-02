@@ -60,6 +60,8 @@ Assert-True ((Get-SreAzWarningText -Text "ERROR: real problem`n$extensionWarning
 Assert-True ((Get-SreAzWarningText -Text "WARNING: keep this`r`n") -eq "WARNING: keep this`r`n" -and (Get-SreAzWarningText -Text $null) -eq '') 'Unrelated stderr text and empty input are untouched'
 $skin = Get-DemoSkin -RepoRoot $root
 & (Join-Path $PSScriptRoot 'Test-RepoDefaults.ps1')
+& (Join-Path $PSScriptRoot 'Test-SreScenarios.ps1')
+& (Join-Path $PSScriptRoot 'Test-SreScenarioScoreParity.ps1')
 & (Join-Path $PSScriptRoot 'Test-PresenterRunsheet.ps1')
 & (Join-Path $PSScriptRoot 'Test-RunsheetGolden.ps1')
 & (Join-Path $PSScriptRoot 'Test-LobWarning.ps1')
