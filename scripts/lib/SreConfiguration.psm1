@@ -3,6 +3,7 @@ Import-Module (Join-Path $PSScriptRoot 'DemoSkin.psm1')
 Import-Module (Join-Path $PSScriptRoot 'SreRuntime.psm1')
 Import-Module (Join-Path $PSScriptRoot 'SreRelease.psm1')
 Import-Module (Join-Path $PSScriptRoot 'SreActs.psm1')
+Import-Module (Join-Path $PSScriptRoot 'SreScenarios.psm1')
 
 # Protocol contracts and re-pin/fallback procedure: docs/sre-response-plan-automation.md.
 $script:TemplateRevision = 'ff317310cca5894fcd42ccc32f5452c3f408cc3c'
@@ -12,7 +13,7 @@ function Get-SreDesiredConfiguration {
     Assert-SreContextIds -SubscriptionId $SubscriptionId -TenantId $TenantId
     $skin = Get-DemoSkin -Path $SkinPath
     $prefix = $skin.azure.namePrefix
-    $scenarios = @(Get-DemoSkinValue -Skin $skin -Path 'sre.requiredScenarios' -Default @('T09', 'T11'))
+    $scenarios = @(Get-SreSkinSwitches -Skin $skin)
     $tokens = @{
         arcGroup = "rg-$prefix"; infraGroup = "rg-$prefix-infra"; containerApp = "ca-$prefix-fault"
         eventSource = $skin.labels.lobEventSource
@@ -44,7 +45,7 @@ function Get-SreDesiredConfiguration {
     foreach ($key in $tokens.Keys) { $instructions = $instructions.Replace("{$key}", $tokens[$key]) }
     $plans = @()
     foreach ($scenario in $scenarios) {
-        if ($scenario -notin @('T09', 'T11', 'SQL')) { continue }
+        if (-not (Test-SreSwitchTrait -Switch $scenario -Trait responsePlan)) { continue }
         $name = switch ($scenario) { 'T09' { $skin.labels.containerResponsePlan }; 'T11' { $skin.labels.lobResponsePlan }; 'SQL' { $skin.labels.sqlResponsePlan } }
         $title = switch ($scenario) { 'T09' { 'containerapp-restarts' }; 'T11' { $skin.labels.lobAlertTitleContains }; 'SQL' { $skin.labels.sqlAlertTitleContains } }
         $service = if ($scenario -eq 'T09') { 'Azure Container Apps' } else { 'Azure Arc' }
@@ -71,7 +72,7 @@ function Get-SreDesiredConfiguration {
         }
     }
     $release = $null
-    $needsBaseHandler = @($scenarios | Where-Object { $_ -in @('T09', 'T10', 'T11', 'SQL') }).Count -gt 0
+    $needsBaseHandler = @($scenarios | Where-Object { Test-SreSwitchTrait -Switch $_ -Trait baseHandler }).Count -gt 0
     if ('T12' -in $scenarios) {
         $release = Get-SreReleaseDesired -Skin $skin -SubscriptionId $SubscriptionId
         $plans += $release.plan

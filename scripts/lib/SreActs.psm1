@@ -2,14 +2,14 @@ Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'DemoSkin.psm1')
 Import-Module (Join-Path $PSScriptRoot 'SreRuntime.psm1')
 Import-Module (Join-Path $PSScriptRoot 'SreRelease.psm1')
+Import-Module (Join-Path $PSScriptRoot 'SreScenarios.psm1')
 
-# Acts 1, 3, 4 and 6 of the demo, as four modules a skin turns on in sre.requiredScenarios:
+# Acts 1, 3, 4 and 6 of the demo, as four modules (the catalog's module switches) a skin turns on in sre.requiredScenarios:
 #   ASK        a skill for open questions about the estate (Act 1)
 #   MEMORY     a hand-written overview.md seeded into an empty notes folder (Act 3)
 #   PROACTIVE  two read-only agents, three skills and three Review-mode scheduled tasks: health check, drift scan, governance deck (Act 4)
 #   ARC        a skill that repairs the faulted Arc LOB app with one Run Command Review card, and the repair script it runs (Act 6)
 # This module only renders them from config/acts and the skin; nothing here calls Azure. SreActsExtras.psm1 applies them.
-$script:ActsModules = @('ASK', 'MEMORY', 'PROACTIVE', 'ARC')
 $script:NotesBudget = 2000
 $script:GitHubHost = 'github.com'
 # The T11 default app folder (Invoke-LobArcAppOnArc.ps1 -AppRoot). The repair script sits beside the app, and the Run Command names it by path.
@@ -18,7 +18,8 @@ $script:ArcRepairFile = 'Repair-LobApp.ps1'
 
 function Get-SreActsModules {
     param([Parameter(Mandatory)][object]$Skin)
-    @(@(Get-DemoSkinValue -Skin $Skin -Path 'sre.requiredScenarios' -Default @('T09', 'T11')) | Where-Object { $_ -in $script:ActsModules })
+    $modules = @(Get-SreSwitchesWith -Kind module)
+    @(@(Get-SreSkinSwitches -Skin $Skin) | Where-Object { $_ -in $modules })
 }
 
 function Get-SreArcConfig {
@@ -48,7 +49,7 @@ function Get-SreActsSettings {
     The names and flags the files in config/acts refer to, from the skin. Ticketing names exist only when the skin requires T12.
     #>
     param([Parameter(Mandatory)][object]$Skin, [Parameter(Mandatory)][string]$SubscriptionId)
-    $scenarios = @(Get-DemoSkinValue -Skin $Skin -Path 'sre.requiredScenarios' -Default @('T09', 'T11'))
+    $scenarios = @(Get-SreSkinSwitches -Skin $Skin)
     $prefix = [string]$Skin.azure.namePrefix
     $tags = Get-SreReleaseDemoTags -Skin $Skin
     $tokens = @{
@@ -195,13 +196,10 @@ function Get-SreActsDesired {
     param([Parameter(Mandatory)][object]$Skin, [Parameter(Mandatory)][string]$SubscriptionId)
     $modules = @(Get-SreActsModules -Skin $Skin)
     if (-not $modules.Count) { return $null }
-    if ('PROACTIVE' -in $modules -and -not (Test-SreReleaseScenario -Skin $Skin)) {
-        throw 'PROACTIVE scans the ticketing workload, so the skin must also require T12 (docs/proactive-checks.md).'
-    }
+    # Which switch needs which is declared in the catalog (switchTraits.*.needs); the message is built from it.
+    $missing = @(Get-SreSwitchRequirementErrors -Switches @(Get-SreSkinSwitches -Skin $Skin) | Where-Object { $_.Switch -in $modules })
+    if ($missing.Count) { throw $missing[0].Message }
     if ('ARC' -in $modules) {
-        if ('T11' -notin @(Get-DemoSkinValue -Skin $Skin -Path 'sre.requiredScenarios' -Default @())) {
-            throw 'ARC repairs the LOB app on the Arc server, so the skin must also require T11 (docs/arc-server-room.md).'
-        }
         if ([string]$Skin.sre.accessLevel -cne 'High') {
             throw 'ARC proposes a Run Command, which the agent can only create with the High access profile (Contributor on the Arc group): set sre.accessLevel to High (docs/arc-server-room.md).'
         }

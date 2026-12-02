@@ -58,4 +58,6 @@ workshop or PoC around the demo.
 | [sre-sales-rollout-guidance.md](sre-sales-rollout-guidance.md) | Workshop and PoC planning |
 | [reskin-guide.md](reskin-guide.md) | Names, labels and region in your private skin |
 | [contributing.md](contributing.md) | Layout, private-value rules and checks |
+| [scenarios/README.md](scenarios/README.md) | The scenario catalog, how to rebuild it and its diagrams |
+| [scenarios/out/README.md](scenarios/out/README.md) | The interactive diagrams: how to open, rebuild and verify them |
 | The demo pages above | [T09](t09-native-containerapp-closed-loop.md), [T11](t11-lob-app-on-arc-bridge.md), [T12](t12-friday-release.md), [Act 1](ask-anything.md), [Act 3](it-remembers.md), [Act 4](proactive-checks.md), [Act 6](arc-server-room.md) |

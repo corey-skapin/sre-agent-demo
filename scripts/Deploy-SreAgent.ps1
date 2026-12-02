@@ -126,6 +126,7 @@ Import-Module (Join-Path $PSScriptRoot 'lib\SreRuntime.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'lib\SreLifecycle.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'lib\SreConfiguration.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'lib\SreRelease.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'lib\SreScenarios.psm1') -Force
 $skinModule = Join-Path $PSScriptRoot 'lib\DemoSkin.psm1'
 if (Test-Path -LiteralPath $skinModule) {
     Import-Module $skinModule -Force
@@ -208,12 +209,12 @@ foreach ($id in $AdditionalManagedResourceIds) {
     Assert-ArmId -ResourceId $id -Description 'Additional managed resource ID'
 }
 
-$requiredScenarios = @(Get-DemoSkinValue -Skin $skin -Path 'sre.requiredScenarios' -Default @('T09', 'T11'))
+$requiredScenarios = @(Get-SreSkinSwitches -Skin $skin)
 if ('T09' -in $requiredScenarios) {
     $containerId = Get-AzTsv -Arguments @('containerapp', 'show', '-g', $InfraResourceGroupName, '-n', "ca-$NamePrefix-fault", '--query', 'id') -Description 'required T09 Container App'
     $AdditionalManagedResourceIds += $containerId
 }
-if ('T10' -in $requiredScenarios -or 'T11' -in $requiredScenarios) {
+if (@($requiredScenarios | Where-Object { Test-SreSwitchTrait -Switch $_ -Trait arcMachine }).Count) {
     $machineName = Get-DemoSkinValue -Skin $skin -Path 'sre.targetArcMachine'
     $machineId = Get-AzTsv -Arguments @('connectedmachine', 'show', '-g', $ArcResourceGroupName, '-n', $machineName, '--query', 'id') -Description 'required Arc machine'
     $AdditionalManagedResourceIds += $machineId
