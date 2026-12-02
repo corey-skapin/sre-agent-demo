@@ -22,6 +22,22 @@ jobs:
           $issues = @(Invoke-ScriptAnalyzer -Path .\scripts -Recurse -Severity Error,Warning)
           $issues | Format-Table ScriptName, Line, RuleName, Severity
           if (@($issues | Where-Object Severity -eq Error).Count) { exit 1 }
+      - name: Scenario catalog, diagrams and generated docs are current
+        shell: pwsh
+        run: |
+          python -m pip install --quiet jsonschema
+          foreach ($script in @('docs/scenarios/build-catalog.py', 'docs/scenarios/out/build-diagrams.py', 'docs/scenarios/out/bundle.py')) {
+            python $script
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          $changed = @(git status --porcelain -- config/scenarios docs/scenarios)
+          if ($changed.Count) {
+            $changed
+            Write-Error 'Rebuilding the catalog and diagrams changed files. Run the three build commands (docs/scenarios/README.md) and commit the result.'
+            exit 1
+          }
+          .\scripts\Update-ScenarioDocs.ps1 -Check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Markdown conventions
         shell: pwsh
         run: |
