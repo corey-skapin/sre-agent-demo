@@ -1,0 +1,93 @@
+{
+  "id": "ask-anything",
+  "order": 6,
+  "name": "Ask it anything",
+  "pitch": "The audience asks about their own estate in plain language and the agent answers from read-only queries, naming where each fact came from.",
+  "switches": ["ASK"],
+  "status": {
+    "evidence": "proven",
+    "summary": "Questions ran live on 11 and 12 November. Two question-bank items (9 and 10) have not been run; each question needs one rehearsal.",
+    "lastRunLive": "12/11/2026",
+    "preview": false,
+    "newInV2": false
+  },
+  "value": {
+    "shows": "Open questions about an estate answered live: how many Arc servers and what state each is in, which stopped reporting, which are busiest, the Windows error events, what changed in 24 hours and who changed it, who has access, how the ticketing app is doing and which release it runs.",
+    "proves": [
+      "It is not scripted: the room picks the questions.",
+      "Every answer names the query or source behind it.",
+      "It is read-only: no clicks and no grants.",
+      "It can use what it already knows about the estate."
+    ],
+    "impressive": [
+      { "test": "unscripted", "how": "The audience chooses the question." },
+      { "test": "unasked", "how": "Where the data is thin, it says so rather than inventing." }
+    ],
+    "canClaim": [
+      "Answers came from read-only queries (Resource Graph, Log Analytics, Activity Log) and named their source.",
+      "Typical answers took 50 seconds to about 1 minute 50 seconds."
+    ],
+    "mustNotClaim": [
+      "That 'busiest over 24 hours' reflects a day of data on a just-woken estate: it has minutes of data.",
+      "That questions naming people are instant: two needed a nudge ('skip the name lookups') the first time; the skill has since been changed.",
+      "That the agent's notes are stable: a question can rewrite an earlier note."
+    ],
+    "realWorld": "Natural-language questions answered with grounded citations is one of the three documented work patterns (investigate and advise). Microsoft's FinOps post shows the same pattern for cost questions (documentation, no metrics)."
+  },
+  "fit": {
+    "audience": ["Operations leaders", "Platform engineers", "A safe opener for any audience", "The moment that proves it is not scripted"],
+    "goodWhen": [
+      "The customer wants to see value without a fault or a risky action.",
+      "You need a low-risk opener before a heavier demo.",
+      "Stakeholders are sceptical that the agent is real."
+    ],
+    "poorWhen": [
+      "The room wants to see the agent fix something: this one only answers.",
+      "The Arc estate is not awake: several questions will look silent.",
+      "The estate holds names or IDs you can't show on a shared screen."
+    ],
+    "questions": [
+      "What questions do your operations people ask about your estate every week?",
+      "How do they get those answers today?",
+      "Is the estate on a shared screen? Names and subscription IDs can appear in answers."
+    ],
+    "signals": ["opener", "low-risk", "read-only", "questions", "inventory", "estate-visibility"]
+  },
+  "needs": {
+    "arc": { "today": true, "target": false, "note": "Questions 1 to 4 and 6 need the Arc estate awake (about 30 minutes for 'stopped reporting'). The question bank also has Azure-only questions." },
+    "github": false,
+    "appServiceQuota": false,
+    "worksBestWith": ["friday-release", "it-remembers"],
+    "extraResources": [],
+    "previewFeatures": []
+  },
+  "run": {
+    "buildTime": "None beyond the agent build: a skill and two read-only agents on the agent itself.",
+    "runTime": "About 1 to 1.5 minutes per question; three questions fit the slot.",
+    "leadTime": "Wake the Arc estate about 30 minutes before.",
+    "approveClicks": "0",
+    "humanSteps": ["Type the questions into the agent's chat in the portal (no script sends a chat message).", "Open the agent once so its welcome thread finishes.", "Run each question once beforehand."],
+    "cost": "Each question is active work; its Azure Agent Units can't be read back.",
+    "resetTime": "None."
+  },
+  "steps": [
+    { "id": "wake", "lane": "you", "title": "Wake the estate early", "detail": "A freshly woken estate looks silent: Windows heartbeats arrive 15 to 20 minutes late. Look at the estate before taking questions.", "evidence": "measured", "timing": "About 30 minutes before" },
+    { "id": "pick", "lane": "trigger", "title": "The room picks a question", "detail": "Questions 1 to 11 from the bank, or the audience's own. You type it into the agent's chat.", "evidence": "measured", "timing": "At the start of the beat" },
+    { "id": "query", "lane": "agent", "title": "The agent runs read-only queries", "detail": "Resource Graph for inventory, Heartbeat/Perf/Event queries in Log Analytics, the Activity Log for changes, role assignments for access, request telemetry by release for the ticketing app. It needs no grants beyond its normal access.", "evidence": "measured", "timing": "50 seconds to about 1 min 50 s per answer", "value": "Real answers from real queries." },
+    { "id": "answer", "lane": "screen", "title": "A grounded answer", "detail": "The answer names each source. Where data is missing it says so.", "onScreen": "The answer, with each fact tied to its source.", "evidence": "measured", "timing": "As above", "risk": "Questions that name people can stall on name lookups; the skill labels principals by type to avoid it." },
+    { "id": "recall", "lane": "agent", "title": "Optional: what do you already know?", "detail": "Question 11 answers from the agent's notes with no commands.", "evidence": "measured", "timing": "About 20 seconds (needs the MEMORY module)" }
+  ],
+  "build": {
+    "resources": [
+      { "name": "Estate-query skill", "kind": "Teaches the agent how to answer an open question", "state": "agent" },
+      { "name": "Two read-only custom agents", "kind": "Shared with the proactive scenario", "state": "agent" },
+      { "name": "Arc estate", "kind": "Servers, workspace, workbooks", "state": "estate", "note": "Needed for questions 1 to 4 and 6" }
+    ],
+    "links": [
+      { "from": "Estate-query skill", "to": "Arc estate", "label": "read-only queries" }
+    ],
+    "grants": ["None."],
+    "guardrails": ["Read-only agents and skill: no writes, so no cards", "The question bank lists what each question needs before you ask it"]
+  },
+  "links": { "doc": "docs/ask-anything.md", "evidenceNote": "docs/ask-anything.md#what-is-proven-and-what-isnt" }
+}

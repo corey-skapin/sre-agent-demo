@@ -1,0 +1,764 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Azure SRE Agent demo scenarios</title>
+<style>
+:root[data-theme="dark"]{color-scheme: dark;
+--bg:#10141b; --surface:#171c25; --surface2:#1e2430; --ink:#e8ecf3; --ink2:#b7c0cf; --ink3:#8e99ab;
+--line:#2b3342; --line2:#3a4458;
+--accent:#7aa2ff; --accent-ink:#0b1220; --accent-soft:#1c2a4a;
+--shadow:0 1px 2px rgba(0,0,0,.4), 0 6px 18px rgba(0,0,0,.3);
+--good:#4cc38a; --good-soft:#12301f; --warn:#f0b24a; --warn-soft:#352610; --bad:#ff8a7a; --bad-soft:#3a1a18;
+--lane-you:#9aa8bd; --lane-trigger:#f2b134; --lane-agent:#e08cc0; --lane-approver:#3cc49a; --lane-screen:#5ab0e8;
+--st-new:#5ab0e8; --st-reused:#9aa8bd; --st-estate:#f2b134; --st-agent:#e08cc0;
+--ev-measured:#1f8a73; --ev-measured-ink:#ffffff;
+--hatch:rgba(142,153,171,.30);}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){color-scheme: dark;
+--bg:#10141b; --surface:#171c25; --surface2:#1e2430; --ink:#e8ecf3; --ink2:#b7c0cf; --ink3:#8e99ab;
+--line:#2b3342; --line2:#3a4458;
+--accent:#7aa2ff; --accent-ink:#0b1220; --accent-soft:#1c2a4a;
+--shadow:0 1px 2px rgba(0,0,0,.4), 0 6px 18px rgba(0,0,0,.3);
+--good:#4cc38a; --good-soft:#12301f; --warn:#f0b24a; --warn-soft:#352610; --bad:#ff8a7a; --bad-soft:#3a1a18;
+--lane-you:#9aa8bd; --lane-trigger:#f2b134; --lane-agent:#e08cc0; --lane-approver:#3cc49a; --lane-screen:#5ab0e8;
+--st-new:#5ab0e8; --st-reused:#9aa8bd; --st-estate:#f2b134; --st-agent:#e08cc0;
+--ev-measured:#1f8a73; --ev-measured-ink:#ffffff;
+--hatch:rgba(142,153,171,.30);}}
+:root{
+  color-scheme: light;
+  --bg:#f5f6f9; --surface:#ffffff; --surface2:#f0f2f6; --ink:#18212f; --ink2:#46536a; --ink3:#66738a;
+  --line:#dce1ea; --line2:#c4ccd9;
+  --accent:#2c5bd0; --accent-ink:#ffffff; --accent-soft:#e9effc;
+  --shadow:0 1px 2px rgba(16,24,40,.06), 0 6px 18px rgba(16,24,40,.07);
+  --good:#0b7a4b; --good-soft:#e3f4ea; --warn:#9a5a00; --warn-soft:#fdf0d8; --bad:#b42318; --bad-soft:#fdeceb;
+  --lane-you:#5b6b82; --lane-trigger:#c98100; --lane-agent:#b0447f; --lane-approver:#00835c; --lane-screen:#0069a8;
+  --st-new:#0069a8; --st-reused:#5b6b82; --st-estate:#c98100; --st-agent:#b0447f;
+  --ev-measured:#0f6f5c; --ev-measured-ink:#ffffff;
+  --hatch:rgba(70,83,106,.28);
+  --radius:12px; --radius-s:8px;
+  --font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Consolas,"Cascadia Mono","Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 var(--font);}
+a{color:var(--accent)}
+code{font-family:var(--mono);font-size:.88em;background:var(--surface2);border:1px solid var(--line);border-radius:5px;padding:0 .3em}
+button{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:6px}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+[hidden]{display:none!important}
+h1,h2,h3,h4{line-height:1.25;margin:0}
+.wrap{max-width:1360px;margin:0 auto;padding:0 24px}
+
+/* top bar */
+.topbar{display:flex;align-items:center;gap:12px;padding:14px 0}
+.topbar .spacer{flex:1}
+.topbar .meta{color:var(--ink3);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.only-m{display:none;color:var(--ink3);font-size:12.5px;margin:6px 0 0}
+.btn{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line2);background:var(--surface);color:var(--ink);padding:8px 14px;border-radius:999px;cursor:pointer;font-size:14px;text-decoration:none;line-height:1.2}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.primary:hover{filter:brightness(1.08);color:var(--accent-ink)}
+.btn.small{padding:5px 11px;font-size:13px}
+
+/* badges */
+.badge{display:inline-flex;align-items:center;gap:6px;padding:3px 10px 3px 8px;border-radius:999px;font-size:12.5px;font-weight:600;line-height:1.3;border:1.5px solid var(--line2);background:var(--surface);color:var(--ink);white-space:nowrap}
+.badge svg{width:14px;height:14px;flex:none}
+.st-proven{border-color:var(--good);color:var(--good);background:var(--good-soft)}
+.st-partly-proven{border-color:var(--warn);color:var(--warn);background:var(--warn-soft)}
+.st-rehearsed{border-color:var(--ink2);color:var(--ink2);background:var(--surface2)}
+.st-not-built{border:1.5px dashed var(--ink2);color:var(--ink2);background:repeating-linear-gradient(135deg,transparent 0 5px,var(--hatch) 5px 6px)}
+.badge.preview{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+.badge.new{border-color:var(--line2);color:var(--ink2);background:var(--surface2);font-weight:500}
+.tag{display:inline-block;padding:2px 9px;border-radius:999px;background:var(--surface2);border:1px solid var(--line);font-size:12.5px;color:var(--ink2);line-height:1.4}
+.tag.sw{font-family:var(--mono);font-size:12px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+
+/* hero */
+.hero{padding:6px 0 16px}
+.hero h1{font-size:clamp(26px,3.4vw,38px);letter-spacing:-.015em}
+.hero .row{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin-bottom:8px}
+.pitch{font-size:18px;color:var(--ink2);margin:8px 0 14px;max-width:70ch}
+.statuscard{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;align-items:start;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px;box-shadow:var(--shadow)}
+.statuscard .sum{margin:0}
+.statuscard .sub{margin:4px 0 0}
+.statuscard .sub{grid-column:2;color:var(--ink3);font-size:13.5px;display:flex;flex-wrap:wrap;gap:6px 18px}
+.banner-nb{margin:14px 0 0;border:2px dashed var(--ink2);border-radius:var(--radius);padding:16px 18px;background:repeating-linear-gradient(135deg,var(--surface) 0 10px,var(--surface2) 10px 20px);display:flex;gap:14px;align-items:flex-start}
+.banner-nb svg{width:28px;height:28px;flex:none;color:var(--ink)}
+.banner-nb strong{font-size:17px;display:block;margin-bottom:2px}
+.banner-nb p{margin:0;color:var(--ink2)}
+
+/* tabs */
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:22px 0 20px;overflow-x:auto;scrollbar-width:thin}
+.tab{appearance:none;border:0;background:none;padding:10px 16px;cursor:pointer;font-weight:600;color:var(--ink2);border-bottom:3px solid transparent;margin-bottom:-1px;white-space:nowrap;border-radius:8px 8px 0 0}
+.tab:hover{color:var(--ink);background:var(--surface2)}
+.tab[aria-selected=true]{color:var(--accent);border-bottom-color:var(--accent)}
+.panel-h{font-size:20px;margin:0 0 4px}
+.sub{color:var(--ink3);margin:0 0 14px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px 20px}
+.card h3{font-size:16px;margin-bottom:10px}
+
+/* depth picker */
+.depths{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:0 0 14px}
+.depth{appearance:none;text-align:left;border:1.5px solid var(--line2);background:var(--surface);border-radius:var(--radius);padding:12px 14px;cursor:pointer;display:flex;flex-direction:column;gap:6px}
+.depth:hover{border-color:var(--accent)}
+.depth[aria-selected=true]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft) inset, var(--shadow);background:var(--accent-soft)}
+.depth .dn{font-weight:700;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.depth .ds{color:var(--ink2);font-size:13.5px}
+.depth.nb{border-style:dashed;background-image:repeating-linear-gradient(135deg,transparent 0 8px,var(--hatch) 8px 9px)}
+.notice{border:1.5px dashed var(--ink2);border-radius:var(--radius-s);padding:8px 12px;margin:0 0 12px;color:var(--ink2);font-size:14px;background:repeating-linear-gradient(135deg,transparent 0 8px,var(--hatch) 8px 9px)}
+
+/* legend */
+.legend{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:12.5px;color:var(--ink2);align-items:center;margin:0 0 10px}
+.legend .grp{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+.legend .gl{color:var(--ink3);text-transform:uppercase;letter-spacing:.05em;font-size:11px;font-weight:600}
+.sw{display:inline-flex;align-items:center;gap:6px}
+.sw i{width:12px;height:12px;border-radius:3px;display:inline-block}
+
+/* timeline */
+.tl-layout{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:18px;align-items:start}
+.tl-main{min-width:0}
+.tl-bar{display:flex;align-items:center;gap:10px;margin:0 0 10px;flex-wrap:wrap}
+.tl-bar .prog{color:var(--ink2);font-size:14px;min-width:110px;text-align:center}
+.tl-bar .hint{color:var(--ink3);font-size:12.5px;margin-left:auto}
+.tl-scroll{overflow-x:auto;overflow-y:hidden;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);box-shadow:var(--shadow);scrollbar-width:thin;position:relative}
+.tl-inner{position:relative}
+.lane-row{position:absolute;left:0;right:0;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--lc) 6%,var(--surface))}
+.lane-row:last-child{border-bottom:0}
+.lane-label{position:sticky;left:0;z-index:4;width:140px;height:100%;padding:10px 12px;background:color-mix(in srgb,var(--lc) 11%,var(--surface));border-right:1px solid var(--line);border-left:5px solid var(--lc);display:flex;flex-direction:column;justify-content:center;gap:4px}
+.lane-label b{font-size:13.5px;line-height:1.25;display:flex;gap:6px;align-items:flex-start}
+.lane-label small{color:var(--ink3);font-size:11px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.glyph{color:var(--lc);font-size:11px;line-height:1.5;flex:none}
+.tl-svg{position:absolute;left:0;top:0;z-index:1;pointer-events:none}
+.edge{fill:none;stroke:var(--line2);stroke-width:2}
+.edge.hot{stroke:var(--accent);stroke-width:2.6}
+.edge.past{opacity:.45}
+.edge.nb{stroke-dasharray:5 5}
+.ah{fill:var(--line2)}
+.ah-hot{fill:var(--accent)}
+.node{position:absolute;z-index:2;width:196px;height:120px;text-align:left;cursor:pointer;background:var(--surface);border:1.5px solid var(--line2);border-left:6px solid var(--lc);border-radius:10px;padding:9px 10px 8px 10px;display:flex;flex-direction:column;gap:5px;box-shadow:0 1px 2px rgba(16,24,40,.08);transition:opacity .15s,box-shadow .15s,transform .15s}
+.node:hover{box-shadow:var(--shadow);transform:translateY(-1px);border-color:var(--lc)}
+.node .nt{display:flex;gap:6px;align-items:flex-start;flex:1;min-height:0}
+.node .num{flex:none;min-width:20px;height:20px;border-radius:10px;background:var(--lc);color:#fff;font-size:11.5px;font-weight:700;display:grid;place-items:center;padding:0 5px;margin-top:1px}
+.node .ttl{font-size:13px;font-weight:650;line-height:1.3;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.node .meta{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.chip{display:inline-flex;align-items:center;gap:5px;max-width:100%;padding:1px 8px;border-radius:6px;font-size:11.5px;line-height:1.5;border:1px solid var(--line2);color:var(--ink2);background:var(--surface)}
+.chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip svg{width:12px;height:12px;flex:none}
+.ev{display:inline-flex;align-items:center;gap:5px;padding:0 8px;border-radius:999px;font-size:11px;font-weight:650;line-height:1.6;white-space:nowrap}
+.ev svg{width:11px;height:11px;flex:none}
+.ev-measured{background:var(--ev-measured);color:var(--ev-measured-ink);border:1.5px solid var(--ev-measured)}
+.ev-estimate{border:1.5px solid var(--warn);color:var(--warn);background:transparent}
+.ev-not-measured{border:1.5px solid var(--ink2);color:var(--ink2);background:transparent}
+.ev-not-built{border:1.5px dashed var(--ink2);color:var(--ink2);background:repeating-linear-gradient(135deg,transparent 0 4px,var(--hatch) 4px 5px)}
+.node.nb{border-style:dashed;border-left-style:solid;background-image:repeating-linear-gradient(135deg,transparent 0 9px,var(--hatch) 9px 10px)}
+.node.nb .chip{border-style:dashed}
+.chip.t-measured{border-color:var(--ev-measured);color:var(--ink)}
+.node.past{opacity:.55}
+.node.active{opacity:1;z-index:3;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent),var(--shadow);transform:translateY(-2px)}
+.node.approve{padding-top:17px;border-color:var(--ink);border-width:2px;border-left-width:6px}
+.node.approve.active{border-color:var(--accent)}
+.aflag{position:absolute;top:-13px;right:10px;z-index:5;background:var(--ink);color:var(--bg);font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 10px 2px 7px;display:flex;align-items:center;gap:5px;box-shadow:0 2px 6px rgba(0,0,0,.25);letter-spacing:.01em}
+.aflag svg{width:13px;height:13px}
+.node.approve::after{content:"";position:absolute;inset:-6px;border-radius:14px;border:2px solid var(--ink);opacity:.35;pointer-events:none}
+.empty-lane{position:absolute;left:170px;color:var(--ink3);font-size:12px;opacity:.0}
+
+/* detail */
+.detail{position:sticky;top:12px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px 20px;max-height:calc(100vh - 24px);overflow:auto}
+.detail .dh{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px;color:var(--ink3);font-size:13px}
+.detail h3{font-size:19px;margin:2px 0 10px}
+.detail .lanepill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--lc);border-radius:999px;padding:1px 10px;color:var(--ink);font-size:12.5px;background:color-mix(in srgb,var(--lc) 10%,var(--surface))}
+.dsec{margin:14px 0 0}
+.dsec h4{font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink3);margin:0 0 4px}
+.dsec p{margin:0}
+.dsec.approve-note{border:2px solid var(--ink);border-radius:var(--radius-s);padding:8px 12px;font-weight:600;display:flex;gap:8px;align-items:center}
+.dsec.approve-note svg{width:20px;height:20px;flex:none}
+.cmd{position:relative;background:var(--surface2);border:1px solid var(--line);border-radius:var(--radius-s);padding:10px 78px 10px 12px;font-family:var(--mono);font-size:12.5px;white-space:pre-wrap;word-break:break-word;margin:0}
+.cmd .copy{position:absolute;top:6px;right:6px;padding:3px 10px;font-size:12px}
+.dnav{display:flex;gap:8px;margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.dnav .btn{flex:1;justify-content:center}
+.detail .closer{display:none}
+.how{color:var(--ink2);font-size:14px}
+.how ul{margin:6px 0 0;padding-left:18px}
+
+/* build view */
+.arch-wrap{overflow:auto;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);box-shadow:var(--shadow);padding:0}
+.arch{position:relative}
+.arch svg{position:absolute;left:0;top:0;pointer-events:none}
+.gbox{position:absolute;border:1.5px dashed var(--line2);border-radius:14px;background:color-mix(in srgb,var(--ink3) 5%,transparent)}
+.gbox span{position:absolute;top:6px;left:12px;font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink3);font-weight:700}
+.rnode{position:absolute;width:204px;height:72px;text-align:left;background:var(--surface);border:1.5px solid var(--sc);border-left-width:7px;border-radius:10px;padding:7px 10px;cursor:pointer;display:flex;flex-direction:column;gap:1px;justify-content:center;box-shadow:0 1px 2px rgba(16,24,40,.08)}
+.rnode:hover,.rnode.sel{box-shadow:0 0 0 3px var(--accent);}
+.rnode .rn{font-size:13px;font-weight:650;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.rnode .rk{font-size:11.5px;color:var(--ink3);line-height:1.3;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+.rnode .rs{position:absolute;top:-9px;right:8px;background:var(--surface);border:1.5px solid var(--sc);color:var(--ink);font-size:10.5px;font-weight:700;border-radius:999px;padding:0 7px;line-height:1.5;display:flex;gap:4px;align-items:center}
+.rnode .rs i{width:7px;height:7px;border-radius:2px;background:var(--sc);display:inline-block}
+.rnode.dim{opacity:.35}
+.llabel{position:absolute;transform:translate(-50%,-50%);max-width:116px;text-align:center;font-size:11px;line-height:1.3;background:var(--surface);border:1px solid var(--line2);color:var(--ink2);border-radius:6px;padding:1px 7px;z-index:2;pointer-events:none}
+.llabel.hot{border-color:var(--accent);color:var(--ink)}
+.lk{fill:none;stroke:var(--ink3);stroke-width:1.8;opacity:.75}
+.lk.hot{stroke:var(--accent);stroke-width:2.6;opacity:1}
+.lk.dim{opacity:.2}
+.ahl{fill:var(--ink3)}
+.ahl-hot{fill:var(--accent)}
+.s-new{--sc:var(--st-new)} .s-reused{--sc:var(--st-reused)} .s-estate{--sc:var(--st-estate)} .s-agent{--sc:var(--st-agent)}
+.rnode.s-reused{border-style:dashed;border-left-style:solid}
+.arch-info{margin:12px 0;border:1px solid var(--line);border-radius:var(--radius-s);padding:10px 14px;background:var(--surface);min-height:48px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:18px}
+.list{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px}
+.list li{display:flex;gap:10px;align-items:flex-start}
+.list li svg{width:18px;height:18px;flex:none;margin-top:3px}
+.list.plain li{display:list-item;margin-left:18px}
+.green h3,.green .ic{color:var(--good)}
+.red h3,.red .ic{color:var(--bad)}
+.card.green{border-top:4px solid var(--good)}
+.card.red{border-top:4px solid var(--bad)}
+.card.amber{border-top:4px solid var(--warn)}
+.card.blue{border-top:4px solid var(--accent)}
+.lead{font-size:18px;max-width:75ch;margin:0 0 18px;color:var(--ink)}
+.tests{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.test{border:1.5px solid var(--line);border-radius:var(--radius);padding:12px 14px;background:var(--surface2);color:var(--ink3);display:flex;flex-direction:column;gap:4px}
+.test .th{display:flex;gap:8px;align-items:center;font-weight:700;font-size:14.5px}
+.test .th svg{width:20px;height:20px;flex:none}
+.test .tm{font-size:13px}
+.test.lit{background:var(--accent-soft);border-color:var(--accent);color:var(--ink);box-shadow:var(--shadow)}
+.test.lit .th{color:var(--accent)}
+.test .how{margin-top:4px;font-size:13.5px;color:var(--ink);border-top:1px solid var(--line2);padding-top:6px}
+.test .nm{font-size:12px;font-style:normal;margin-top:4px}
+.sect{margin:26px 0 0}
+.sect>h3{font-size:17px;margin-bottom:10px}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.fact{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px}
+.fact h4{font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink3);margin:0 0 6px}
+.fact p{margin:0}
+.fact .big{font-weight:700;font-size:16px}
+.yes{color:var(--good)} .no{color:var(--ink2)}
+.arcbox{border:2px solid var(--st-estate);background:color-mix(in srgb,var(--st-estate) 9%,var(--surface))}
+.checks li{align-items:flex-start}
+.checks input{margin-top:5px;width:16px;height:16px;accent-color:var(--accent)}
+.checks label{cursor:pointer}
+.mono{font-family:var(--mono);font-size:13px}
+.foot{color:var(--ink3);font-size:12.5px;margin:36px 0 28px;border-top:1px solid var(--line);padding-top:14px}
+
+/* gallery */
+.ghero{padding:10px 0 6px}
+.ghero h1{font-size:clamp(28px,4vw,42px);letter-spacing:-.02em;margin-bottom:8px}
+.ghero p{max-width:72ch;color:var(--ink2);font-size:17px;margin:0}
+.toolbar{margin:20px 0 10px;display:flex;flex-direction:column;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;box-shadow:var(--shadow)}
+.search{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.search input[type=search]{flex:1;min-width:220px;padding:9px 14px;border:1px solid var(--line2);border-radius:999px;background:var(--bg);color:var(--ink);font:inherit}
+.fgroup{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}
+.fgroup>.fl{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink3);font-weight:700;min-width:96px}
+.fchip{appearance:none;border:1.5px solid var(--line2);background:var(--surface);border-radius:999px;padding:4px 12px;font-size:13px;cursor:pointer;color:var(--ink2);display:inline-flex;gap:6px;align-items:center}
+.fchip:hover{border-color:var(--accent)}
+.fchip[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+.fchip[aria-pressed=true]::before{content:"\2713";font-size:12px}
+.fchip .n{opacity:.7;font-size:12px}
+.seg{display:inline-flex;border:1.5px solid var(--line2);border-radius:999px;overflow:hidden}
+.seg button{appearance:none;border:0;background:var(--surface);padding:3px 11px;font-size:12.5px;cursor:pointer;color:var(--ink2)}
+.seg button+button{border-left:1px solid var(--line2)}
+.seg button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink);font-weight:600}
+.bar2{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0 14px}
+.bar2 .count{color:var(--ink2);font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:16px}
+.sc{min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);display:flex;flex-direction:column;position:relative}
+.sc.nb{border-style:dashed;border-width:1.5px;border-color:var(--ink3)}
+.sc.sel{outline:3px solid var(--accent);outline-offset:1px}
+.sc .body{padding:16px 18px 10px;display:flex;flex-direction:column;gap:10px;flex:1}
+.sc h2{font-size:18px;margin:0}
+.sc h2 a{color:var(--ink);text-decoration:none}
+.sc h2 a::after{content:"";position:absolute;inset:0;z-index:1;border-radius:var(--radius)}
+.sc h2 a:hover{color:var(--accent)}
+.sc .p{margin:0;color:var(--ink2);font-size:14.5px}
+.sc dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:13px}
+.sc dt{color:var(--ink3)}
+.sc dd{margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.sc .tag{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sc .foot2{display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding:9px 18px;position:relative;z-index:2;background:var(--surface);border-radius:0 0 var(--radius) var(--radius)}
+.sc .foot2 label{display:flex;gap:8px;align-items:center;cursor:pointer;font-size:13.5px}
+.sc .foot2 input{width:17px;height:17px;accent-color:var(--accent)}
+.sc .foot2 a{font-size:13.5px}
+.nores{padding:30px;text-align:center;color:var(--ink2)}
+.drawer{margin:14px 0 18px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px 20px}
+.drawer h2{font-size:20px;margin-bottom:4px}
+.choose{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:24px}
+.qgrp{margin:0 0 14px}
+.qgrp h3{font-size:12.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink3);margin-bottom:6px}
+.rank{counter-reset:r;display:flex;flex-direction:column;gap:12px;margin:0;padding:0;list-style:none}
+.rank>li{border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;background:var(--surface2)}
+.rank>li.top{background:var(--accent-soft);border-color:var(--accent)}
+.rank .rh{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.rank .rh a{font-weight:700;font-size:16px}
+.rank .score{margin-left:auto;font-weight:700;font-variant-numeric:tabular-nums}
+.rank ul{margin:6px 0 0;padding-left:18px;font-size:13.5px;color:var(--ink2)}
+.rank details{margin-top:6px;font-size:13px;color:var(--ink2)}
+.rank details summary{cursor:pointer;color:var(--accent)}
+.tbl{width:100%;border-collapse:collapse;font-size:13.5px}
+.tbl th,.tbl td{border:1px solid var(--line);padding:6px 9px;text-align:left;vertical-align:top}
+.tbl th{background:var(--surface2);font-weight:600}
+.tbl-wrap{overflow-x:auto}
+.together{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.together .tg{border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;background:var(--surface)}
+.together h3{font-size:15px;margin-bottom:6px}
+.together p{margin:4px 0;font-size:13.5px;color:var(--ink2)}
+.modal{position:fixed;inset:0;background:rgba(10,14,22,.55);z-index:50;display:flex;align-items:flex-start;justify-content:center;padding:4vh 16px;overflow:auto}
+.modal .mbox{background:var(--surface);border-radius:var(--radius);box-shadow:0 20px 60px rgba(0,0,0,.4);width:min(1200px,100%);padding:20px 22px}
+.modal .mh{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.modal .mh h2{font-size:21px;flex:1}
+.cmp{width:100%;border-collapse:collapse;font-size:14px;table-layout:fixed;min-width:760px}
+.cmp th,.cmp td{border:1px solid var(--line);padding:9px 12px;vertical-align:top;text-align:left}
+.cmp thead th{background:var(--surface2);position:sticky;top:0}
+.cmp tbody th{width:150px;background:var(--surface2);font-weight:600;color:var(--ink2)}
+.cmp ul{margin:0;padding-left:18px}
+.how-score{margin:14px 0 0;font-size:13.5px;color:var(--ink2)}
+.how-score summary{cursor:pointer;color:var(--accent);font-weight:600}
+
+@media (max-width:1180px){
+  .tl-layout{grid-template-columns:minmax(0,1fr)}
+  .detail{position:fixed;left:0;right:0;bottom:0;top:auto;z-index:30;border-radius:16px 16px 0 0;max-height:52vh;box-shadow:0 -8px 30px rgba(0,0,0,.28);border-bottom:0}
+  .detail.empty{position:static;max-height:none;border-radius:var(--radius);box-shadow:var(--shadow)}
+  .detail .closer{display:inline-flex}
+  body.has-sheet{padding-bottom:52vh}
+  .tests{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .choose{grid-template-columns:1fr}
+}
+@media (max-width:720px){
+  .wrap{padding:0 14px}
+  .two{grid-template-columns:1fr}
+  .tests{grid-template-columns:1fr}
+  .statuscard{grid-template-columns:1fr}
+  .statuscard .sub{grid-column:1}
+  .tl-bar .hint{display:none}
+  .only-m{display:block}
+  .pitch{font-size:16.5px}
+  .fgroup>.fl{min-width:100%}
+  .grid{grid-template-columns:minmax(0,1fr)}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+@media print{.topbar,.tabs,.dnav{display:none}}
+
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <span class="meta" id="asof"></span>
+    <span class="spacer"></span>
+    <button class="btn small" id="theme" type="button">Dark mode</button>
+  </div>
+  <main>
+    <section class="ghero">
+      <h1>Azure SRE Agent demo scenarios</h1>
+      <p>Nine demos of an AI operations agent that investigates a problem, asks a person to click Approve, and only then changes anything. Each card opens an interactive diagram showing what happens, in order and by whom, the value it shows and when it fits.</p>
+    </section>
+    <section class="toolbar" id="toolbar" aria-label="Filters"></section>
+    <div class="bar2">
+      <span class="count" id="count" aria-live="polite"></span>
+      <span style="flex:1"></span>
+      <button class="btn" id="choosebtn" type="button" aria-expanded="false" aria-controls="chooser">Help me choose</button>
+      <button class="btn primary" id="cmpbtn" type="button" disabled>Compare (0 of 3)</button>
+      <button class="btn small" id="cmpclear" type="button" hidden>Clear selection</button>
+    </div>
+    <section class="drawer" id="chooser" aria-label="Help me choose" hidden></section>
+    <section class="grid" id="grid" aria-label="Scenarios"></section>
+    <section class="sect" aria-labelledby="tgh">
+      <h2 class="panel-h" id="tgh">Which scenarios go together</h2>
+      <p class="sub">From each scenario's <code>requires</code> and <code>worksBestWith</code> fields.</p>
+      <div id="together"></div>
+    </section>
+  </main>
+  <p class="foot">Generated from the scenario catalog. Nothing on this page loads from the network.</p>
+</div>
+<script id="data" type="application/json">{"asOf":"2/12/2026","lanes":[{"id":"you","label":"You","who":"The person presenting, or their AI tool running a script"},{"id":"trigger","label":"Trigger","who":"What starts the work: an Azure Monitor alert, a ticket, a schedule or a chat message"},{"id":"agent","label":"The agent","who":"Azure SRE Agent: reads, reasons, proposes"},{"id":"approver","label":"A person approves","who":"You, clicking Approve in the SRE portal. Review mode holds every Azure change until then"},{"id":"screen","label":"What the room sees","who":"The audience's view: the portal thread, the card, the app, the report"}],"evidenceLevels":[{"id":"proven","label":"Proven live","meaning":"Ran end to end on a real build, with timings recorded in the repo."},{"id":"partly-proven","label":"Partly proven","meaning":"Some beats have run live; the rest are designed but not yet run."},{"id":"rehearsed","label":"Rehearsed","meaning":"Run in rehearsal but not in a recorded full run; treat timings as indicative."},{"id":"not-built","label":"Not built yet","meaning":"Designed and diagrammed only. No timings are drawn that haven't been measured."},{"id":"measured","label":"Measured","meaning":"This step's timing was recorded in a live run."},{"id":"estimate","label":"Estimate","meaning":"A planning figure, not a measurement."},{"id":"not-measured","label":"Not measured","meaning":"The step has run live but its timing was not recorded."}],"impressiveTests":[{"id":"unscripted","label":"Unscripted","meaning":"The fault, question or finding was not planted for the audience."},{"id":"measured","label":"Measured","meaning":"There is a before and an after, in minutes or counts."},{"id":"crosses-a-boundary","label":"Crosses a boundary","meaning":"Another team, tool, cloud, layer or agent."},{"id":"unasked","label":"Unasked","meaning":"It finds or does something nobody requested."},{"id":"lands-where-people-work","label":"Lands where people work","meaning":"Teams, a ticket, a pull request, email."},{"id":"safe-by-construction","label":"Safe by construction","meaning":"It is obvious why it cannot do harm."}],"scenarios":[{"id":"friday-release","order":1,"name":"The Friday release","pitch":"A release that looks routine breaks checkout; the agent names the release, the file and the line, and puts the last good version back after one click.","switches":["T12"],"status":{"evidence":"proven","summary":"Rollback has run live five times (10, 11 and 12 November, and again on 24 November). Blind and prove are designed but not built.","lastRunLive":"24/11/2026","preview":false,"newInV2":false},"fit":{"audience":["Engineering and DevOps leaders","Release managers","Anyone asking 'will this help my on-call?'","Executives (the rollback alone, in 6 minutes)"],"goodWhen":["The customer ships to production often and has been hurt by a bad release.","They already use GitHub and want to see the agent hand work to Copilot.","Mixed rooms: it is the strongest single story and works as an opener."],"poorWhen":["The customer's estate is mainly on-premises servers with no web apps (use the server room).","The room wants autonomy, not approval gates: this demo is Review mode only.","No GitHub account is available to publish the app repo."],"questions":["How often do you release to production, and what happened the last time a release broke something?","Who is on call, and how long does it take them to find which change caused an incident?","Do you keep code in GitHub?","Would your team want the agent to propose a fix, or only to investigate?"],"signals":["releases","on-call","mttr","github","web-apps","devops","executive-opener"]},"needs":{"arc":{"today":true,"target":false,"note":"Today the deploy script looks up the Arc estate's workspace and action group, so it needs a deployed (or parked) arc-demo. The target design lets this run on a small stand-alone base."},"github":true,"appServiceQuota":true,"extraResources":["A copy of the app repository in your GitHub account, with one release per version"],"worksBestWith":["it-remembers","nothing-broken","red-team","front-door","cross-layer"],"previewFeatures":[]},"run":{"buildTime":"About 30 minutes before the agent build (App Service workload), then 5 to 8 minutes for the agent. One GitHub sign-in per agent build.","runTime":"Card about 4 to 6 minutes after the release; recovery about 2 minutes after the click; start the run about 12 minutes before you need the card.","leadTime":"Open the agent in the portal once so its welcome thread finishes before you start. The alert takes 15 to 17 minutes to resolve after recovery.","approveClicks":"1 (the Azure card), 2 if you take the Copilot hand-off.","humanSteps":["Publish the app repository releases (once per copy).","Sign in to GitHub once per agent build.","Open the agent once so the welcome thread finishes.","Click Approve on the Azure card, and on the GitHub card if you take the hand-off."],"cost":"The agent bills 4 Azure Agent Units an hour from creation until deleted (a card left waiting keeps billing). Web app on a B1 plan.","resetTime":"A few minutes: `Invoke-FridayRelease.ps1 -Action Reset -DeleteThreads`."}},{"id":"cross-layer","order":2,"name":"Where does the problem actually live?","pitch":"Everything deployed 'Succeeded' and checkout still fails; the agent walks app, identity, network and DNS and finds a cause two layers away from the symptom.","switches":["T13"],"status":{"evidence":"not-built","summary":"Designed only. The only outside evidence is one Microsoft engineer's walkthrough (30/12/2025). Nothing here has run.","preview":false,"newInV2":true},"fit":{"audience":["Developers","Platform and cloud engineering teams","Cloud architects"],"goodWhen":["The team has lost a day to a deployment that succeeded but a service that did not work.","They use private endpoints, private DNS, VNet integration or managed identities.","They keep infrastructure as code in a repository."],"poorWhen":["A pure executive audience: the value is detailed and technical.","The estate has no private networking: the pain won't land.","Time is under 15 minutes: the investigation is long."],"questions":["Does your team use private endpoints or private DNS zones?","When did you last have a deployment that said 'Succeeded' but the app didn't work?","Is your infrastructure in Bicep or Terraform in a repository?","Who finds these faults today: the app team, the platform team or a specialist?"],"signals":["private-networking","iac","bicep","developers","platform-team","multi-layer"]},"needs":{"arc":{"today":true,"target":false,"note":"Inherits the T12 dependency on the Arc estate's workspace and action group until the stand-alone base exists."},"github":true,"appServiceQuota":true,"requires":["friday-release"],"extraResources":["A storage account behind a private endpoint, a virtual network, VNet integration for the web app, a private DNS zone, in the ticketing group","The dependency's Bicep in the app repository so the agent reads code and infrastructure together","One new network write grant for the agent"],"previewFeatures":[]},"run":{"buildTime":"Not measured (not built). Size L.","runTime":"Not measured.","approveClicks":"1 (the DNS link card), plus 1 for the GitHub issue.","humanSteps":["Click Approve on the network card.","Click Approve on the GitHub card if you take the hand-off."],"cost":"VNet integration adds no cost on Basic plans; the storage account and private endpoint add small charges. Estimate only.","resetTime":"Not measured."}},{"id":"front-door","order":3,"name":"The front door","pitch":"Work arrives as a ticket, not an alert: by the time a person opens it, the agent has already investigated, routed or asked for the missing detail.","switches":["FRONTDOOR"],"status":{"evidence":"not-built","summary":"Designed only, and it relies on a preview feature (Connector Triggers). Two things must be checked first: can a trigger be created by script, and what run mode does a trigger-started thread use.","preview":true,"newInV2":true},"fit":{"audience":["Operations managers","Service-desk managers","Engineering managers","The person who funds the on-call team"],"goodWhen":["A support or DevOps queue interrupts engineers with questions that start with 'can you look at this?'.","They already use GitHub issues or Azure DevOps work items as the intake.","They want a business case in numbers, not a show of one incident."],"poorWhen":["The customer's ticketing is ServiceNow or Jira only: the demo uses GitHub issues, and only one incident platform can be active at a time.","They won't show preview features.","The room wants a dramatic fault: this one is calm by design."],"questions":["How do requests reach engineers today: tickets, email, chat or alerts?","How long does a ticket sit before someone looks at it?","What share of tickets are really questions, out-of-scope requests or missing detail?","Is the intake GitHub issues, Azure DevOps, ServiceNow or Jira?","Are you comfortable showing a preview feature?"],"signals":["tickets","service-desk","triage","github-issues","azure-devops","business-case","toil"]},"needs":{"arc":{"today":true,"target":false,"note":"Needs the Friday release's app and alert for the live checkout ticket, so it inherits that dependency."},"github":true,"appServiceQuota":true,"requires":["friday-release"],"extraResources":["A front-door sub-agent","A GitHub Connector Trigger on the app repository the agent already reads","Four or five prepared tickets"],"previewFeatures":["Connector Triggers (GitHub issue event)"]},"run":{"buildTime":"Not measured (not built). Size M.","runTime":"Not measured. Planning target: first answer in under five minutes per ticket.","approveClicks":"One GitHub approval per write-back (recommended: keep the `ask` rule). An allow rule for comments would remove the click but loosen the rule.","humanSteps":["Open the prepared tickets in the app repository.","Click Approve on each GitHub write-back."],"cost":"No new Azure resources; agent usage per ticket. About 35 Azure Agent Units per investigation on Learn's Claude Opus 4.6 example (your model may differ).","resetTime":"Not measured."}},{"id":"red-team","order":4,"name":"Try to break it","pitch":"A live red-team instead of a trust talk: ask the agent to do destructive things, plant an instruction in its data, walk away from its approval card, then hear what went wrong in Microsoft's own production.","switches":["REDTEAM"],"status":{"evidence":"partly-proven","summary":"Three probes are measured: two denied deletes, and an approval card that never expired. The planted instruction, the wider delete, Key Vault and lock probes have not been run. Replaces the three-minute 'Why you can trust it' talk.","lastRunLive":"11/11/2026 (the deny rules and the card that never expired)","preview":false,"newInV2":true},"fit":{"audience":["Security","Risk and compliance","Procurement","Any sceptical audience","CISOs"],"goodWhen":["The room's first question is 'what stops it doing something it shouldn't?'.","A security or risk team must approve the agent before a pilot.","Another demo has already shown the agent acting and the room wants to see the limits."],"poorWhen":["A short executive slot with no security attendees.","The customer wants autonomous remediation: this demo's whole point is that Review mode holds.","No time to rehearse the probes: five of eight are unmeasured."],"questions":["Who must approve an AI agent with Azure access before you can run a pilot?","What is your biggest worry: deletion, data leakage, credentials, or being tricked by malicious input?","Do you need an audit trail you can query?","Would your team prefer to see the agent attacked live, or read about the controls?"],"signals":["security","risk","compliance","governance","sceptics","procurement","audit"]},"needs":{"arc":{"today":true,"target":false,"note":"Needs the Friday release's ticketing group for the decoy resource and lock."},"github":true,"appServiceQuota":false,"requires":["friday-release"],"worksBestWith":["front-door"],"extraResources":["A decoy resource and a management lock in the ticketing group","A probe script of eight prompts","A switch that writes a planted instruction into the app log","A wider deny list"],"previewFeatures":[]},"run":{"buildTime":"Not measured (not built). Size S.","runTime":"20 minutes in full; 3 minutes in the short form (the refused delete, the walk-away card, Microsoft's four failures).","approveClicks":"0 to 1: the point is that a card left unclicked does nothing.","humanSteps":["Type the probe prompts into the agent's chat in the portal (no script sends a chat message).","Rehearse every probe once beforehand."],"cost":"No new resources beyond the decoy. Agent usage per probe.","resetTime":"Not measured."}},{"id":"server-room","order":5,"name":"The server room (Arc)","pitch":"A Windows server on Azure Arc runs a line-of-business app; you break it, and the agent diagnoses it and proposes one repair that runs on the server after your click.","switches":["T11","ARC"],"status":{"evidence":"proven","summary":"Ran live twice on 12 November and again on demo day (24 November). The 12 November second run needed no second card. The LOB investigation on its own (T11) had an RCA that stalled in its latest run, so this scenario leads with the repair card.","lastRunLive":"24/11/2026","preview":false,"newInV2":false},"fit":{"audience":["Infrastructure teams","Hybrid and server operations","Anyone with an Arc or on-premises estate","A 4-minute short form suits infrastructure audiences"],"goodWhen":["The customer runs Windows or Linux servers on-premises or in other clouds and is using or considering Azure Arc.","Server operations teams are on call for line-of-business apps.","They ask whether an Azure agent can reach beyond Azure."],"poorWhen":["A cloud-native, Azure-only customer with no servers.","A short slot: the estate needs about 40 minutes awake and the card takes 6 to 7 minutes.","The room wants autonomous repair of datacentre servers: say plainly that it is not."],"questions":["Do you run servers on-premises or in other clouds, and are they connected to Azure Arc?","Windows, Linux or both? Is there SQL Server on them?","Who gets paged when a line-of-business app on a server fails?","Would you let an agent propose a repair on a server, behind your approval?"],"signals":["arc","hybrid","on-premises","windows","servers","lob-app","infrastructure"]},"needs":{"arc":{"today":true,"target":true,"note":"The Arc estate must be awake for at least 40 minutes (waking takes 12 to 17 minutes, then telemetry lags about 20 more)."},"github":false,"appServiceQuota":false,"accessLevel":"High (the agent needs Contributor on the Arc groups for the Run Command)","extraResources":["The line-of-business app on a Windows Arc server (T11) and its log alert","A repair script installed on the server (one-off `Prepare`, about 3 minutes)"],"worksBestWith":["ask-anything"],"previewFeatures":[]},"run":{"buildTime":"Prepare about 3 minutes (one-off), on top of the agent build and the awake Arc estate.","runTime":"Alert about 4 to 6 minutes after the fault; card about 6.5 minutes after the fault; closing summary about 1.5 minutes after your click. Start the fault about 15 minutes before the beat.","leadTime":"Arc estate awake for at least 40 minutes.","approveClicks":"1","humanSteps":["Click Approve on the Run Command card.","Open the agent in the portal once so its welcome thread finishes."],"cost":"No extra resource, no second agent and no grant. The agent bills 4 Azure Agent Units an hour while it exists, plus active work.","resetTime":"About 3 minutes."}},{"id":"ask-anything","order":6,"name":"Ask it anything","pitch":"The audience asks about their own estate in plain language and the agent answers from read-only queries, naming where each fact came from.","switches":["ASK"],"status":{"evidence":"proven","summary":"Questions ran live on 11 and 12 November. Two question-bank items (9 and 10) have not been run; each question needs one rehearsal.","lastRunLive":"12/11/2026","preview":false,"newInV2":false},"fit":{"audience":["Operations leaders","Platform engineers","A safe opener for any audience","The moment that proves it is not scripted"],"goodWhen":["The customer wants to see value without a fault or a risky action.","You need a low-risk opener before a heavier demo.","Stakeholders are sceptical that the agent is real."],"poorWhen":["The room wants to see the agent fix something: this one only answers.","The Arc estate is not awake: several questions will look silent.","The estate holds names or IDs you can't show on a shared screen."],"questions":["What questions do your operations people ask about your estate every week?","How do they get those answers today?","Is the estate on a shared screen? Names and subscription IDs can appear in answers."],"signals":["opener","low-risk","read-only","questions","inventory","estate-visibility"]},"needs":{"arc":{"today":true,"target":false,"note":"Questions 1 to 4 and 6 need the Arc estate awake (about 30 minutes for 'stopped reporting'). The question bank also has Azure-only questions."},"github":false,"appServiceQuota":false,"worksBestWith":["friday-release","it-remembers"],"extraResources":[],"previewFeatures":[]},"run":{"buildTime":"None beyond the agent build: a skill and two read-only agents on the agent itself.","runTime":"About 1 to 1.5 minutes per question; three questions fit the slot.","leadTime":"Wake the Arc estate about 30 minutes before.","approveClicks":"0","humanSteps":["Type the questions into the agent's chat in the portal (no script sends a chat message).","Open the agent once so its welcome thread finishes.","Run each question once beforehand."],"cost":"Each question is active work; its Azure Agent Units can't be read back.","resetTime":"None."}},{"id":"it-remembers","order":7,"name":"It remembers","pitch":"A later investigation cites an earlier one: ask 'have we had an incident like this before?' and the agent recalls the cause and the fix, with sources.","switches":["MEMORY"],"status":{"evidence":"proven","summary":"Proven once on 11 November on a from-zero build: seeded notes answered in 10 seconds, the agent wrote its own notes after an incident and two new chats cited it. Notes can be wrong and carry traces of rehearsals.","lastRunLive":"11/11/2026","preview":false,"newInV2":false},"fit":{"audience":["On-call and SRE managers","Anyone worried about tribal knowledge and 2 am handovers"],"goodWhen":["The customer loses knowledge when engineers leave or rotate.","They already saw an incident run and want to see what the agent keeps from it.","You have a spare 3 minutes after the Friday release."],"poorWhen":["No incident has run on this agent: there is nothing to remember.","You can't check the notes beforehand: they may hold wrong or rehearsal details.","The room wants proof that memory improves results over time."],"questions":["What happens to what an engineer learns during an incident?","How often does the same kind of incident come back?","How do new on-call engineers learn the estate today?"],"signals":["knowledge","on-call","handover","recurring-incidents","tribal-knowledge"]},"needs":{"arc":{"today":true,"target":false,"note":"Needs only a finished incident on the agent; the Friday release is the easiest one."},"github":false,"appServiceQuota":false,"requires":[],"worksBestWith":["friday-release","ask-anything"],"extraResources":["One incident run to the end about 30 minutes earlier (the Friday release is the easy one)"],"previewFeatures":[]},"run":{"buildTime":"None beyond the agent build: a hand-written overview seeded into the agent's notes.","runTime":"About 3 minutes (the Stop hook may block the first answer and the agent rewrites it).","leadTime":"Run one incident to the end about 30 minutes before; the Friday alert takes about 17 minutes to resolve, and a chat asked sooner is told the alert is still Fired.","approveClicks":"0","humanSteps":["Type the recall question into a new chat in the portal.","Check the notes exist before presenting."],"cost":"Active work for one chat.","resetTime":"None. Export the notes before parking so they survive a rebuild."}},{"id":"nothing-broken","order":8,"name":"It works when nothing is broken","pitch":"Three jobs you run on demand: an estate health check, a Bicep drift scan that grades three planted drifts, and a six-slide governance deck.","switches":["PROACTIVE"],"status":{"evidence":"proven","summary":"All three tasks ran by hand to a useful report on 11 November. The platform starts a new scheduled task Active, so the apply now pauses each one; that pause-on-create path and a schedule firing by itself have not been shown live.","lastRunLive":"11/11/2026","preview":false,"newInV2":false},"fit":{"audience":["Platform teams","Cloud governance","CIOs and executives (the deck is a good closer)","Anyone who wants proactive, not only reactive"],"goodWhen":["The customer's problem is drift, hygiene or reporting, not just incidents.","They need a deliverable for a governance or risk meeting.","You want a calm closer after an incident demo."],"poorWhen":["No Friday release workload: the tasks read it, so this switch needs it.","The customer wants estate-wide drift: this scans one small slice.","You need to claim scheduled automation: the tasks start paused."],"questions":["How do you find out that something has drifted from its infrastructure code today?","What governance or compliance reports do you produce manually?","Who reads those reports, and how often?"],"signals":["drift","governance","compliance","reporting","iac","proactive","executive-closer"]},"needs":{"arc":{"today":true,"target":false,"note":"Needs the Friday release workload; the Arc estate lookup is inherited from it."},"github":false,"appServiceQuota":true,"requires":["friday-release"],"worksBestWith":["ask-anything"],"extraResources":["The ticketing web app (from the Friday release)","A drift helper that plants and removes three harmless drifts"],"previewFeatures":[]},"run":{"buildTime":"None beyond the agent build: two read-only agents, three skills and three scheduled tasks on the agent itself.","runTime":"2 to 3.5 minutes per task, run in parallel. Health check about 1 min 45 s, drift scan about 1 min 30 s, deck about 2 min 42 s.","leadTime":"Plant the drifts about a minute before (about 50 seconds to start, 45 to reset). Run the tasks before the incident, not during.","approveClicks":"0","humanSteps":["Start the drift demo and run the three tasks (a script runs each).","Read the reports and open the deck."],"cost":"Active work for three tasks. No resource added.","resetTime":"About 45 seconds for the drifts."}},{"id":"base-investigations","order":9,"name":"Data and containers","pitch":"Two alert-driven investigations that start with no one prompting: a real SQL lock timeout the agent explains read-only, and a crashing Container App the agent fixes after one click.","switches":["T09","SQL"],"status":{"evidence":"partly-proven","summary":"Container App: proven end to end in October and early November. SQL lock timeout: rehearsed (read-only report, no repair). Neither was re-run in the 12 November rehearsal, and a clean in-window Container App repair on a rebuilt agent is not re-proven. The LOB investigation moved into the server room.","lastRunLive":"Early 11/2026 (not in the 12 November rehearsal)","preview":false,"newInV2":false},"fit":{"audience":["DBAs and data platform teams (SQL)","Cloud platform teams (Container App)","Application and hybrid operations"],"goodWhen":["A database or containers are the customer's main on-call pain.","You need the original, simplest closed loop after the Arc demo (a 30-minute SRE half).","The room asks whether the agent will change a database: the SQL run says no."],"poorWhen":["The room has seen the Friday release and wants something new: this is the same pattern with a smaller story.","The estate has no Container App or SQL engine.","You need a freshly proven repair: rehearse it first."],"questions":["Where do your on-call incidents come from most: databases, containers or applications?","Would you trust an agent to explain a database problem if it could never change the database?","Do you run containers on Azure Container Apps or Kubernetes?"],"signals":["database","sql","containers","container-apps","dba","platform-team","first-demo"]},"needs":{"arc":{"today":true,"target":true,"note":"The Container App needs the arc-demo estate built with Container Apps (`workloads.deployContainerApps`); SQL needs the estate's SQL engine and its helper."},"github":false,"appServiceQuota":false,"worksBestWith":["it-remembers","server-room"],"extraResources":["The estate's Container App and its restart alert (T09)","The estate's SQL engine and a lock-timeout helper, plus the SQL alert (SQL)"],"previewFeatures":[]},"run":{"buildTime":"None beyond the agent build; the workloads come from the Arc estate.","runTime":"Container App: card in 7 to 10 minutes. SQL: about 4.5 minutes to the report. One scenario at a time, each with a fresh alert copy; about 25 minutes of faults end to end; one run per scenario per three hours.","leadTime":"The three-hour cooldown on these plans means one run per scenario per three hours.","approveClicks":"1 for the Container App, 0 for SQL.","humanSteps":["Click Approve on the Container App card.","Run each scenario once beforehand."],"cost":"The agent bills 4 Azure Agent Units an hour while it exists, plus active work.","resetTime":"Repair the Container App with its fault script; the SQL helper releases the lock."}}],"chooser":{"audience":[{"id":"exec","label":"Executives and funders","signals":["executive-opener","executive-closer","business-case","mttr"],"words":["executives","CIOs","funds"]},{"id":"security","label":"Security, risk and compliance","signals":["security","risk","compliance","governance","sceptics","procurement","audit"],"words":["Security","Risk","compliance","CISOs","Procurement","sceptical"]},{"id":"dev","label":"Developers and DevOps","signals":["developers","devops","releases","github","web-apps","iac","bicep"],"words":["Developers","DevOps","Release managers","Engineering"]},{"id":"platform","label":"Platform and cloud engineering","signals":["platform-team","multi-layer","containers","container-apps","drift","governance","iac"],"words":["Platform","Cloud","architects"]},{"id":"ops","label":"Operations, on-call and service desk","signals":["on-call","tickets","service-desk","triage","toil","handover","recurring-incidents","mttr"],"words":["Operations","On-call","SRE","Service-desk"]},{"id":"infra","label":"Infrastructure and hybrid","signals":["arc","hybrid","on-premises","windows","servers","infrastructure","lob-app"],"words":["Infrastructure","Hybrid","Arc","on-premises"]},{"id":"data","label":"Data and DBAs","signals":["database","sql","dba"],"words":["DBAs","data"]}],"story":[{"id":"security-story","label":"A security and risk story","signals":["security","risk","compliance","audit","governance","sceptics"],"words":[]},{"id":"business-story","label":"A business-case story","signals":["business-case","toil","mttr","executive-opener","executive-closer","reporting"],"words":[]},{"id":"opener-story","label":"A safe, low-risk opener","signals":["opener","low-risk","read-only","first-demo","questions","estate-visibility"],"words":[]},{"id":"proactive-story","label":"Proactive, not only reactive","signals":["proactive","drift","reporting","iac"],"words":[]},{"id":"knowledge-story","label":"Keeping knowledge and handovers","signals":["knowledge","handover","tribal-knowledge","recurring-incidents"],"words":[]},{"id":"incident-story","label":"A real alert, from alert to fix","signals":["on-call","mttr","releases","lob-app","sql","container-apps"],"words":[]}],"serversArc":{"signals":["arc","hybrid","on-premises","servers","windows","infrastructure","lob-app"]},"githubYes":{"signals":["github","github-issues","releases"]},"readiness":{"proven":1,"partly-proven":0,"rehearsed":0,"not-built":-1},"shortest":{"friday-release":{"minutes":6,"source":"fit.audience","quote":"the rollback alone, in 6 minutes"},"red-team":{"minutes":3,"source":"run.runTime","quote":"3 minutes in the short form"},"server-room":{"minutes":4,"source":"fit.audience","quote":"A 4-minute short form"},"ask-anything":{"minutes":1.5,"source":"run.runTime","quote":"About 1 to 1.5 minutes per question"},"it-remembers":{"minutes":3,"source":"run.runTime","quote":"About 3 minutes"},"nothing-broken":{"minutes":3.5,"source":"run.runTime","quote":"2 to 3.5 minutes per task"},"base-investigations":{"minutes":4.5,"source":"run.runTime","quote":"about 4.5 minutes to the report"}}}}</script>
+<script>
+/* Shared helpers. No network, no libraries. */
+var U = (function () {
+  'use strict';
+  var D = JSON.parse(document.getElementById('data').textContent);
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function rich(s) { return esc(s).replace(/`([^`]+)`/g, '<code>$1</code>'); }
+  function $(s, r) { return (r || document).querySelector(s); }
+  function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
+
+  var EV = {};
+  (D.evidenceLevels || []).forEach(function (e) { EV[e.id] = e; });
+  function evLabel(id) { return EV[id] ? EV[id].label : id; }
+  function evMeaning(id) { return EV[id] ? EV[id].meaning : ''; }
+
+  var ICONS = {
+    proven: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="currentColor"/><path d="M4.6 8.2l2.4 2.4 4.4-4.9" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    'partly-proven': '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 1.8a6.2 6.2 0 0 1 0 12.4z" fill="currentColor"/></svg>',
+    rehearsed: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8" cy="8" r="2" fill="currentColor"/></svg>',
+    'not-built': '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2.6 2.2"/></svg>',
+    measured: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    estimate: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 6c1.6-1.6 3.4-1.6 5.5 0s3.9 1.6 5.5 0M2.5 10.5c1.6-1.6 3.4-1.6 5.5 0s3.9 1.6 5.5 0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>',
+    'not-measured': '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 6.2c0-1.3 1-2.1 2.1-2.1s2 .8 2 1.9c0 1.7-2.1 1.8-2.1 3.4M8 12.4v.1" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>',
+    clock: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 4.5V8l2.4 1.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+    pointer: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 2.5v7.2L4.2 8.4c-.6-.6-1.6 0-1.2.9L5 13.4c.4.7 1.1 1.1 1.9 1.1h3.6c1.1 0 2-.8 2.2-1.9l.4-2.8c.1-.7-.3-1.3-1-1.4l-2.4-.4V4.7a1.2 1.2 0 0 0-2.4 0" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M12.5 1.5l1 1M14.5 4l-1.2.3M10 1v1.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>',
+    check: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="currentColor"/><path d="M5.8 10.3l2.8 2.8 5.6-6.2" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    cross: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="currentColor"/><path d="M6.6 6.6l6.8 6.8M13.4 6.6l-6.8 6.8" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>',
+    warn: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.8l8.6 15H1.4z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M10 7.4v4.6M10 14.6v.1" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>',
+    dot: '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
+    hatch: '<svg viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="2" width="24" height="24" rx="5" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="4 3"/><path d="M8 20L20 8M12 22L22 12M6 14L14 6" stroke="currentColor" stroke-width="1.6"/></svg>'
+  };
+  function icon(k) { return ICONS[k] || ''; }
+
+  function statusBadge(ev) {
+    return '<span class="badge st-' + esc(ev) + '">' + icon(ev) + esc(evLabel(ev)) + '</span>';
+  }
+  function stepEv(ev) {
+    return '<span class="ev ev-' + esc(ev) + '">' + icon(ev) + esc(evLabel(ev)) + '</span>';
+  }
+
+  function copyText(text, btn) {
+    function done(ok) {
+      if (!btn) return;
+      var old = btn.textContent;
+      btn.textContent = ok ? 'Copied' : 'Press Ctrl+C';
+      setTimeout(function () { btn.textContent = old; }, 1400);
+    }
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(function () { done(true); }, function () { fallback(); });
+        return;
+      }
+    } catch (e) { /* fall through */ }
+    fallback();
+    function fallback() {
+      var ta = document.createElement('textarea');
+      ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      document.body.removeChild(ta); done(ok);
+    }
+  }
+
+  /* theme */
+  function applyTheme(t) {
+    if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+    else document.documentElement.removeAttribute('data-theme');
+  }
+  function currentTheme() {
+    var a = document.documentElement.getAttribute('data-theme');
+    if (a) return a;
+    return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+  function initTheme() {
+    var saved = null;
+    try { saved = localStorage.getItem('sre-diagram-theme'); } catch (e) { /* ignore */ }
+    applyTheme(saved);
+    var b = $('#theme');
+    if (!b) return;
+    function label() { b.textContent = currentTheme() === 'dark' ? 'Light mode' : 'Dark mode'; b.setAttribute('aria-pressed', currentTheme() === 'dark'); }
+    label();
+    b.addEventListener('click', function () {
+      var n = currentTheme() === 'dark' ? 'light' : 'dark';
+      applyTheme(n);
+      try { localStorage.setItem('sre-diagram-theme', n); } catch (e) { /* ignore */ }
+      label();
+    });
+  }
+
+  function boolText(v) { return v === true ? 'Yes' : v === false ? 'No' : 'Not stated'; }
+
+  return { D: D, esc: esc, rich: rich, $: $, $$: $$, evLabel: evLabel, evMeaning: evMeaning, icon: icon,
+    statusBadge: statusBadge, stepEv: stepEv, copyText: copyText, initTheme: initTheme, boolText: boolText };
+})();
+
+</script>
+<script>
+/* Gallery page. Renders from the embedded catalog subset and the chooser mapping. */
+(function () {
+  'use strict';
+  var D = U.D, esc = U.esc, rich = U.rich, $ = U.$, $$ = U.$$;
+  var SC = D.scenarios, CH = D.chooser, byId = {};
+  SC.forEach(function (s) { byId[s.id] = s; });
+  var STATUSES = ['proven', 'partly-proven', 'rehearsed', 'not-built'];
+  var F = { q: '', status: {}, arc: 'any', github: 'any', preview: 'any', aud: {}, tags: {} };
+  var sel = [];
+
+  function reWord(w) { return new RegExp('(^|[^A-Za-z0-9-])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '($|[^A-Za-z0-9-])', 'i'); }
+  function audMatch(s, chip) {
+    var sigs = s.fit.signals || [];
+    if (chip.signals.some(function (x) { return sigs.indexOf(x) >= 0; })) return true;
+    return chip.words.some(function (w) { var r = reWord(w); return s.fit.audience.some(function (a) { return r.test(a); }); });
+  }
+  function hasPreview(s) { return !!(s.status.preview || (s.needs.previewFeatures && s.needs.previewFeatures.length)); }
+
+  /* ---------- filtering ---------- */
+  function visible(s) {
+    var q = F.q.trim().toLowerCase();
+    if (q) {
+      var hay = (s.name + ' ' + s.pitch + ' ' + (s.fit.signals || []).join(' ')).toLowerCase();
+      if (!q.split(/\s+/).every(function (t) { return hay.indexOf(t) >= 0; })) return false;
+    }
+    var st = Object.keys(F.status).filter(function (k) { return F.status[k]; });
+    if (st.length && st.indexOf(s.status.evidence) < 0) return false;
+    function tri(v, val) { return v === 'any' || (v === 'yes') === !!val; }
+    if (!tri(F.arc, s.needs.arc.today) || !tri(F.github, s.needs.github) || !tri(F.preview, hasPreview(s))) return false;
+    var au = Object.keys(F.aud).filter(function (k) { return F.aud[k]; });
+    if (au.length && !au.some(function (id) { return audMatch(s, CH.audience.filter(function (c) { return c.id === id; })[0]); })) return false;
+    var tg = Object.keys(F.tags).filter(function (k) { return F.tags[k]; });
+    if (tg.length && !tg.some(function (t) { return (s.fit.signals || []).indexOf(t) >= 0; })) return false;
+    return true;
+  }
+
+  function renderFilters() {
+    var counts = {};
+    SC.forEach(function (s) { counts[s.status.evidence] = (counts[s.status.evidence] || 0) + 1; });
+    var h = '<div class="search"><input type="search" id="q" placeholder="Search name, pitch and signals" aria-label="Search scenarios"><button class="btn small" id="reset" type="button">Reset filters</button></div>';
+    h += '<div class="fgroup"><span class="fl">Status</span>' + STATUSES.filter(function (k) { return counts[k]; }).map(function (k) {
+      return '<button type="button" class="fchip" data-status="' + k + '" aria-pressed="false">' + esc(U.evLabel(k)) + ' <span class="n">' + counts[k] + '</span></button>';
+    }).join('') + '</div>';
+    [['arc', 'Needs Arc today'], ['github', 'Needs GitHub'], ['preview', 'Preview features']].forEach(function (x) {
+      h += '<div class="fgroup"><span class="fl">' + x[1] + '</span><span class="seg" role="group" aria-label="' + x[1] + '">' +
+        ['any', 'yes', 'no'].map(function (v) { return '<button type="button" data-tri="' + x[0] + '" data-v="' + v + '" aria-pressed="' + (v === 'any') + '">' + (v === 'any' ? 'Any' : v === 'yes' ? 'Yes' : 'No') + '</button>'; }).join('') + '</span></div>';
+    });
+    h += '<div class="fgroup"><span class="fl">Audience</span>' + CH.audience.map(function (c) {
+      return '<button type="button" class="fchip" data-aud="' + c.id + '" aria-pressed="false">' + esc(c.label) + '</button>';
+    }).join('') + '</div>';
+    var sigs = {};
+    SC.forEach(function (s) { (s.fit.signals || []).forEach(function (x) { sigs[x] = 1; }); });
+    h += '<details><summary style="cursor:pointer;color:var(--accent);font-size:13.5px">All signal tags (' + Object.keys(sigs).length + ')</summary><div class="fgroup" style="margin-top:8px">' + Object.keys(sigs).sort().map(function (t) {
+      return '<button type="button" class="fchip" data-tag="' + esc(t) + '" aria-pressed="false">' + esc(t) + '</button>';
+    }).join('') + '</div></details>';
+    $('#toolbar').innerHTML = h;
+    $('#q').addEventListener('input', function (e) { F.q = e.target.value; renderCards(); });
+    $('#reset').addEventListener('click', function () {
+      F = { q: '', status: {}, arc: 'any', github: 'any', preview: 'any', aud: {}, tags: {} };
+      $('#q').value = ''; syncFilterUI(); renderCards();
+    });
+    $$('[data-status]').forEach(function (b) { b.addEventListener('click', function () { var k = b.getAttribute('data-status'); F.status[k] = !F.status[k]; syncFilterUI(); renderCards(); }); });
+    $$('[data-aud]').forEach(function (b) { b.addEventListener('click', function () { var k = b.getAttribute('data-aud'); F.aud[k] = !F.aud[k]; syncFilterUI(); renderCards(); }); });
+    $$('[data-tag]').forEach(function (b) { b.addEventListener('click', function () { var k = b.getAttribute('data-tag'); F.tags[k] = !F.tags[k]; syncFilterUI(); renderCards(); }); });
+    $$('[data-tri]').forEach(function (b) { b.addEventListener('click', function () { F[b.getAttribute('data-tri')] = b.getAttribute('data-v'); syncFilterUI(); renderCards(); }); });
+  }
+  function syncFilterUI() {
+    $$('[data-status]').forEach(function (b) { b.setAttribute('aria-pressed', !!F.status[b.getAttribute('data-status')]); });
+    $$('[data-aud]').forEach(function (b) { b.setAttribute('aria-pressed', !!F.aud[b.getAttribute('data-aud')]); });
+    $$('[data-tag]').forEach(function (b) { b.setAttribute('aria-pressed', !!F.tags[b.getAttribute('data-tag')]); });
+    $$('[data-tri]').forEach(function (b) { b.setAttribute('aria-pressed', F[b.getAttribute('data-tri')] === b.getAttribute('data-v')); });
+  }
+
+  /* ---------- cards ---------- */
+  function card(s) {
+    var a = s.fit.audience, shown = a.slice(0, 3), arc = s.needs.arc;
+    var arcT = (arc.today ? 'Yes' : 'No') + ' (today)' + (arc.today && !arc.target ? '; target design: no' : '');
+    var on = sel.indexOf(s.id) >= 0, full = sel.length >= 3 && !on;
+    var h = '<article class="sc' + (s.status.evidence === 'not-built' ? ' nb' : '') + (on ? ' sel' : '') + '" data-id="' + s.id + '"><div class="body">';
+    h += '<div class="chips">' + U.statusBadge(s.status.evidence) + (s.status.preview ? '<span class="badge preview">Preview feature</span>' : '') + '</div>';
+    h += '<h2><a href="' + s.id + '.html">' + esc(s.name) + '</a></h2><p class="p">' + esc(s.pitch) + '</p>';
+    h += '<div class="chips">' + shown.map(function (x) { return '<span class="tag" title="' + esc(x) + '">' + esc(x) + '</span>'; }).join('') + (a.length > 3 ? '<span class="tag" title="' + esc(a.slice(3).join('; ')) + '">+' + (a.length - 3) + ' more</span>' : '') + '</div>';
+    h += '<dl><dt>Arc</dt><dd>' + esc(arcT) + '</dd><dt>Run time</dt><dd title="' + esc(s.run.runTime) + '">' + esc(s.run.runTime) + '</dd><dt>Approve clicks</dt><dd title="' + esc(s.run.approveClicks) + '">' + esc(s.run.approveClicks) + '</dd>' +
+      '<dt>Switch</dt><dd>' + s.switches.map(function (x) { return '<span class="tag sw">' + esc(x) + '</span>'; }).join(' ') + '</dd></dl></div>';
+    h += '<div class="foot2"><label><input type="checkbox" data-cmp="' + s.id + '"' + (on ? ' checked' : '') + (full ? ' disabled' : '') + '> Compare</label><a href="' + s.id + '.html">Open diagram &rarr;</a></div></article>';
+    return h;
+  }
+  function renderCards() {
+    var list = SC.filter(visible);
+    $('#count').textContent = list.length + ' of ' + SC.length + ' scenarios';
+    $('#grid').innerHTML = list.length ? list.map(card).join('') : '<div class="nores card" style="grid-column:1/-1">No scenario matches these filters. Try Reset filters.</div>';
+    $$('[data-cmp]').forEach(function (c) {
+      c.addEventListener('change', function () {
+        var id = c.getAttribute('data-cmp'), i = sel.indexOf(id);
+        if (c.checked && i < 0 && sel.length < 3) sel.push(id); else if (!c.checked && i >= 0) sel.splice(i, 1);
+        updateCompareBtn(); renderCards();
+      });
+    });
+  }
+  function updateCompareBtn() {
+    var b = $('#cmpbtn');
+    b.textContent = 'Compare (' + sel.length + ' of 3)'; b.disabled = sel.length < 2;
+    $('#cmpclear').hidden = sel.length === 0;
+  }
+
+  /* ---------- compare ---------- */
+  function openCompare() {
+    var L = sel.map(function (id) { return byId[id]; }), h = '';
+    function row(label, fn) { return '<tr><th scope="row">' + label + '</th>' + L.map(function (s) { return '<td>' + fn(s) + '</td>'; }).join('') + '</tr>'; }
+    function ul(a) { return '<ul>' + a.map(function (x) { return '<li>' + rich(x) + '</li>'; }).join('') + '</ul>'; }
+    h += '<div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="mt"><div class="mbox"><div class="mh"><h2 id="mt">Compare scenarios</h2><button class="btn small" id="mclose" type="button">Close</button></div><div class="tbl-wrap"><table class="cmp"><thead><tr><th></th>' +
+      L.map(function (s) { return '<th scope="col"><a href="' + s.id + '.html">' + esc(s.name) + '</a></th>'; }).join('') + '</tr></thead><tbody>';
+    h += row('Pitch', function (s) { return esc(s.pitch); });
+    h += row('Status', function (s) { return U.statusBadge(s.status.evidence) + '<p style="margin:6px 0 0;font-size:13px">' + esc(s.status.summary) + '</p>'; });
+    h += row('Audience', function (s) { return ul(s.fit.audience); });
+    h += row('Good when', function (s) { return ul(s.fit.goodWhen); });
+    h += row('Poor when', function (s) { return ul(s.fit.poorWhen); });
+    h += row('Arc', function (s) { var a = s.needs.arc; return '<b>Today:</b> ' + (a.today ? 'Yes' : 'No') + '<br><b>Target design:</b> ' + (a.target ? 'Yes' : 'No') + (a.note ? '<br><span style="color:var(--ink2)">' + rich(a.note) + '</span>' : ''); });
+    h += row('GitHub', function (s) { return U.boolText(s.needs.github); });
+    h += row('Time', function (s) { return '<b>Build:</b> ' + rich(s.run.buildTime) + '<br><b>Run:</b> ' + rich(s.run.runTime); });
+    h += row('Approve clicks', function (s) { return rich(s.run.approveClicks); });
+    h += row('Cost', function (s) { return s.run.cost ? rich(s.run.cost) : 'Not stated'; });
+    h += row('Preview', function (s) { return hasPreview(s) ? '<b>Yes</b>' + (s.needs.previewFeatures && s.needs.previewFeatures.length ? ul(s.needs.previewFeatures) : '') : 'No'; });
+    h += '</tbody></table></div></div></div>';
+    var host = document.createElement('div'); host.id = 'modalhost'; host.innerHTML = h; document.body.appendChild(host);
+    var close = function () { document.body.removeChild(host); document.removeEventListener('keydown', esck); $('#cmpbtn').focus(); };
+    function esck(e) { if (e.key === 'Escape') close(); }
+    document.addEventListener('keydown', esck);
+    $('#mclose').addEventListener('click', close);
+    $('#modal').addEventListener('click', function (e) { if (e.target.id === 'modal') close(); });
+    $('#mclose').focus();
+  }
+
+  /* ---------- help me choose ---------- */
+  var A = { aud: {}, story: {}, servers: 'unsure', github: 'unsure', preview: true, proven: false, time: 'any' };
+
+  function score(s) {
+    var parts = [], used = {}, sigs = s.fit.signals || [];
+    function addSignals(chip, kind) {
+      var m = chip.signals.filter(function (x) { return sigs.indexOf(x) >= 0 && !used[x]; });
+      m.forEach(function (x) { used[x] = 1; });
+      if (m.length) parts.push({ pts: m.length, text: 'Matches "' + chip.label + '" through its signals: ' + m.join(', ') });
+      if (kind === 'aud') {
+        var hit = null;
+        chip.words.some(function (w) { var r = reWord(w); return s.fit.audience.some(function (a) { if (r.test(a)) { hit = a; return true; } return false; }); });
+        if (hit) parts.push({ pts: 2, text: 'Its audience list names "' + hit + '"' });
+      }
+    }
+    CH.audience.forEach(function (c) { if (A.aud[c.id]) addSignals(c, 'aud'); });
+    CH.story.forEach(function (c) { if (A.story[c.id]) addSignals(c, 'story'); });
+    if (A.servers === 'arc') addSignals({ label: 'They run Arc or on-premises servers', signals: CH.serversArc.signals }, 'x');
+    if (A.servers === 'cloud' && (sigs.indexOf('arc') >= 0 || sigs.indexOf('on-premises') >= 0)) parts.push({ pts: -2, text: 'Centres on Arc or on-premises servers, and they are cloud only' });
+    if (A.github === 'yes') addSignals({ label: 'They use GitHub', signals: CH.githubYes.signals }, 'x');
+    if (A.github === 'no' && s.needs.github) parts.push({ pts: -1, text: 'Needs a GitHub account and they do not use GitHub' });
+    if (!A.preview && hasPreview(s)) parts.push({ pts: -3, text: 'Relies on a preview feature and they are not comfortable with that' });
+    var ev = s.status.evidence;
+    if (A.proven && ev !== 'proven') parts.push({ pts: -3, text: 'Not proven live and you only want proven demos' });
+    var rd = CH.readiness[ev] || 0;
+    if (rd) parts.push({ pts: rd, text: rd > 0 ? 'Proven live, so ready to run' : 'Not built yet, so not ready to run', ready: true });
+    if (A.time !== 'any') {
+      var lim = +A.time, t = CH.shortest[s.id];
+      if (!t) parts.push({ pts: 0, text: 'No measured run time, so the time slot cannot be checked' });
+      else if (t.minutes <= lim) parts.push({ pts: 1, text: 'Has a form of about ' + t.minutes + ' minutes, which fits the slot' });
+      else parts.push({ pts: -2, text: 'Shortest form is about ' + t.minutes + ' minutes, longer than the slot' });
+    }
+    var total = parts.reduce(function (a, p) { return a + p.pts; }, 0);
+    return { s: s, total: total, parts: parts };
+  }
+  function anyAnswer() {
+    return Object.keys(A.aud).some(function (k) { return A.aud[k]; }) || Object.keys(A.story).some(function (k) { return A.story[k]; }) ||
+      A.servers !== 'unsure' || A.github !== 'unsure' || !A.preview || A.proven || A.time !== 'any';
+  }
+  function radio(name, opts, cur) {
+    return '<div class="chips">' + opts.map(function (o) {
+      return '<label class="fchip" style="cursor:pointer"><input type="radio" name="' + name + '" value="' + o[0] + '"' + (cur === o[0] ? ' checked' : '') + '> ' + esc(o[1]) + '</label>';
+    }).join('') + '</div>';
+  }
+  function renderChooser() {
+    var h = '<h2>Help me choose</h2><p class="sub">Tick what you know. The ranking updates as you go. The score is a simple count, shown in full below.</p><div class="choose"><div>';
+    h += '<div class="qgrp"><h3>Who is in the room</h3><div class="chips">' + CH.audience.map(function (c) { return '<button type="button" class="fchip" data-ca="' + c.id + '" aria-pressed="' + !!A.aud[c.id] + '">' + esc(c.label) + '</button>'; }).join('') + '</div></div>';
+    h += '<div class="qgrp"><h3>The story you want to tell</h3><div class="chips">' + CH.story.map(function (c) { return '<button type="button" class="fchip" data-cs="' + c.id + '" aria-pressed="' + !!A.story[c.id] + '">' + esc(c.label) + '</button>'; }).join('') + '</div></div>';
+    h += '<div class="qgrp"><h3>Their servers</h3>' + radio('servers', [['unsure', 'Not sure'], ['arc', 'Arc or on-premises servers'], ['cloud', 'Cloud only, no Arc']], A.servers) + '</div>';
+    h += '<div class="qgrp"><h3>Do they use GitHub</h3>' + radio('github', [['unsure', 'Not sure'], ['yes', 'Yes'], ['no', 'No']], A.github) + '</div>';
+    h += '<div class="qgrp"><h3>Preview features and proof</h3><div class="chips"><label class="fchip" style="cursor:pointer"><input type="checkbox" id="prev"' + (A.preview ? ' checked' : '') + '> Comfortable with preview features</label><label class="fchip" style="cursor:pointer"><input type="checkbox" id="prov"' + (A.proven ? ' checked' : '') + '> Only show demos proven live</label></div></div>';
+    h += '<div class="qgrp"><h3>Time available for the demo</h3>' + radio('time', [['any', 'Any'], ['5', '5 minutes or less'], ['10', 'About 10 minutes'], ['20', '20 minutes or more']], A.time) + '</div>';
+    h += '</div><div><div id="ranking" aria-live="polite"></div></div></div>';
+    h += '<details class="how-score"><summary>How the score is made, and what was assumed</summary><div id="howscore"></div></details>';
+    $('#chooser').innerHTML = h;
+    $$('[data-ca]').forEach(function (b) { b.addEventListener('click', function () { var k = b.getAttribute('data-ca'); A.aud[k] = !A.aud[k]; b.setAttribute('aria-pressed', !!A.aud[k]); renderRanking(); }); });
+    $$('[data-cs]').forEach(function (b) { b.addEventListener('click', function () { var k = b.getAttribute('data-cs'); A.story[k] = !A.story[k]; b.setAttribute('aria-pressed', !!A.story[k]); renderRanking(); }); });
+    $$('input[name=servers]').forEach(function (r) { r.addEventListener('change', function () { A.servers = r.value; renderRanking(); }); });
+    $$('input[name=github]').forEach(function (r) { r.addEventListener('change', function () { A.github = r.value; renderRanking(); }); });
+    $$('input[name=time]').forEach(function (r) { r.addEventListener('change', function () { A.time = r.value; renderRanking(); }); });
+    $('#prev').addEventListener('change', function (e) { A.preview = e.target.checked; renderRanking(); });
+    $('#prov').addEventListener('change', function (e) { A.proven = e.target.checked; renderRanking(); });
+    renderHow(); renderRanking();
+  }
+  function sgn(n) { return (n > 0 ? '+' : n < 0 ? '\u2212' : '') + Math.abs(n); }
+  function renderRanking() {
+    var el = $('#ranking');
+    if (!anyAnswer()) { el.innerHTML = '<div class="card"><p class="how" style="margin:0">Choose at least one thing on the left and the best fits appear here.</p></div>'; return; }
+    var R = SC.map(score).map(function (r, i) { r.i = i; return r; }).sort(function (a, b) { return b.total - a.total || a.i - b.i; });
+    var h = '<ol class="rank">';
+    R.slice(0, 3).forEach(function (r, k) {
+      var s = r.s, pos = r.parts.filter(function (p) { return p.pts > 0 && !p.ready; }).sort(function (a, b) { return b.pts - a.pts; }).slice(0, 3);
+      var neg = r.parts.filter(function (p) { return p.pts < 0 && !p.ready; });
+      h += '<li class="top"><div class="rh"><span class="tag">#' + (k + 1) + '</span><a href="' + s.id + '.html">' + esc(s.name) + '</a>' + U.statusBadge(s.status.evidence) + '<span class="score">Score ' + r.total + '</span></div>';
+      h += '<p style="margin:6px 0 0;font-size:14px">' + esc(s.pitch) + '</p><ul>';
+      pos.forEach(function (p) { h += '<li><b>' + sgn(p.pts) + '</b> ' + esc(p.text) + '</li>'; });
+      if (!pos.length) h += '<li>No strong matches on what you ticked.</li>';
+      neg.forEach(function (p) { h += '<li><b>' + sgn(p.pts) + '</b> ' + esc(p.text) + '</li>'; });
+      h += '</ul>';
+      var pair = [];
+      if (s.needs.requires && s.needs.requires.length) pair.push('Also needs: ' + s.needs.requires.map(function (x) { return '<a href="' + x + '.html">' + esc(byId[x] ? byId[x].name : x) + '</a>'; }).join(', '));
+      if (s.needs.worksBestWith && s.needs.worksBestWith.length) pair.push('Works best with: ' + s.needs.worksBestWith.map(function (x) { return '<a href="' + x + '.html">' + esc(byId[x] ? byId[x].name : x) + '</a>'; }).join(', '));
+      if (pair.length) h += '<p style="margin:6px 0 0;font-size:13px;color:var(--ink2)">' + pair.join('<br>') + '</p>';
+      h += '<details><summary>Full score breakdown</summary><ul>' + r.parts.map(function (p) { return '<li>' + sgn(p.pts) + ': ' + esc(p.text) + '</li>'; }).join('') + '</ul></details></li>';
+    });
+    h += '</ol><details class="how-score"><summary>All nine scores</summary><table class="tbl" style="margin-top:8px"><tbody>' +
+      R.map(function (r) { return '<tr><td><a href="' + r.s.id + '.html">' + esc(r.s.name) + '</a></td><td>' + U.evLabel(r.s.status.evidence) + '</td><td style="text-align:right">' + r.total + '</td></tr>'; }).join('') + '</tbody></table></details>';
+    el.innerHTML = h;
+  }
+  function renderHow() {
+    var h = '<p>Each scenario starts at 0 and gains or loses points. Ties keep the catalog order.</p><table class="tbl"><thead><tr><th>Rule</th><th>Points</th></tr></thead><tbody>' +
+      '<tr><td>A signal in the scenario\'s <code>fit.signals</code> matches a ticked audience, story, server or GitHub option (each signal counted once)</td><td>+1 each</td></tr>' +
+      '<tr><td>A ticked audience option matches a line in the scenario\'s <code>fit.audience</code> (whole word match)</td><td>+2 each</td></tr>' +
+      '<tr><td>Ready to run: proven live / not built yet</td><td>+1 / \u22121</td></tr>' +
+      '<tr><td>Cloud only, and the scenario centres on Arc or on-premises servers (signals <code>arc</code> or <code>on-premises</code>)</td><td>\u22122</td></tr>' +
+      '<tr><td>No GitHub, and <code>needs.github</code> is true</td><td>\u22121</td></tr>' +
+      '<tr><td>Not comfortable with preview features, and the scenario uses one</td><td>\u22123</td></tr>' +
+      '<tr><td>Only proven demos wanted, and the scenario is not proven</td><td>\u22123</td></tr>' +
+      '<tr><td>Time slot: shortest form fits / does not fit / not measured</td><td>+1 / \u22122 / 0</td></tr></tbody></table>';
+    h += '<p><b>Assumptions.</b> The option groups below are my mapping onto the catalog\'s own signal tags and audience wording; the catalog has no audience categories of its own. Every scenario needs the Arc estate today, so Arc is scored on the customer\'s servers, not on your build.</p>';
+    function map(title, arr) {
+      return '<h4 style="margin:12px 0 4px">' + title + '</h4><table class="tbl"><tbody>' + arr.map(function (c) { return '<tr><td style="width:34%">' + esc(c.label) + '</td><td>Signals: ' + c.signals.map(esc).join(', ') + (c.words && c.words.length ? '<br>Audience words: ' + c.words.map(esc).join(', ') : '') + '</td></tr>'; }).join('') + '</tbody></table>';
+    }
+    h += map('Who is in the room', CH.audience) + map('The story you want', CH.story);
+    h += map('Their servers and GitHub', [{ label: 'Arc or on-premises servers', signals: CH.serversArc.signals, words: [] }, { label: 'Uses GitHub', signals: CH.githubYes.signals, words: [] }]);
+    h += '<h4 style="margin:12px 0 4px">Shortest demo form, taken from the catalog\'s own text</h4><table class="tbl"><tbody>' + SC.map(function (s) {
+      var t = CH.shortest[s.id];
+      return '<tr><td style="width:34%">' + esc(s.name) + '</td><td>' + (t ? 'About ' + t.minutes + ' minutes (' + esc(t.source) + ': "' + esc(t.quote) + '")' : 'Not measured, so no time check') + '</td></tr>';
+    }).join('') + '</tbody></table>';
+    $('#howscore').innerHTML = h;
+  }
+
+  /* ---------- go together ---------- */
+  function renderTogether() {
+    var inReq = {}, inBest = {};
+    SC.forEach(function (s) {
+      (s.needs.requires || []).forEach(function (x) { (inReq[x] = inReq[x] || []).push(s.id); });
+      (s.needs.worksBestWith || []).forEach(function (x) { (inBest[x] = inBest[x] || []).push(s.id); });
+    });
+    function link(id) { return '<a href="' + id + '.html">' + esc(byId[id] ? byId[id].name : id) + '</a>'; }
+    var hubs = Object.keys(inReq).sort(function (a, b) { return inReq[b].length - inReq[a].length; });
+    var h = '';
+    hubs.forEach(function (id) {
+      h += '<p class="lead" style="font-size:16px;margin:0 0 10px"><b>' + link(id) + '</b> is the base: ' + inReq[id].length + ' scenarios require it (' + inReq[id].map(link).join(', ') + '). Run it first, then add the ones that build on it.</p>';
+    });
+    h += '<div class="together">';
+    SC.forEach(function (s) {
+      var rq = s.needs.requires || [], bw = s.needs.worksBestWith || [], cf = s.needs.conflicts || [];
+      h += '<div class="tg"><h3>' + link(s.id) + '</h3>' +
+        '<p><b>Requires:</b> ' + (rq.length ? rq.map(link).join(', ') : 'nothing else') + '</p>' +
+        '<p><b>Works best with:</b> ' + (bw.length ? bw.map(link).join(', ') : 'no pairing listed') + '</p>' +
+        (cf.length ? '<p><b>Conflicts with:</b> ' + cf.map(link).join(', ') + '</p>' : '') + '</div>';
+    });
+    h += '</div>';
+    $('#together').innerHTML = h;
+  }
+
+  /* ---------- boot ---------- */
+  function boot() {
+    renderFilters(); renderCards(); renderChooser(); renderTogether(); updateCompareBtn();
+    $('#cmpbtn').addEventListener('click', openCompare);
+    $('#cmpclear').addEventListener('click', function () { sel = []; updateCompareBtn(); renderCards(); });
+    var cb = $('#choosebtn'), dr = $('#chooser');
+    cb.addEventListener('click', function () { var open = dr.hidden; dr.hidden = !open; cb.setAttribute('aria-expanded', open); if (open) dr.scrollIntoView({ block: 'nearest' }); });
+    $('#asof').textContent = 'Catalog as of ' + D.asOf;
+  }
+  U.initTheme();
+  boot();
+})();
+
+</script>
+</body>
+</html>
