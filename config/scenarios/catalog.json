@@ -97,6 +97,336 @@
       "meaning": "It is obvious why it cannot do harm."
     }
   ],
+  "defaultSwitches": [
+    "T09",
+    "T11"
+  ],
+  "switchTraits": {
+    "T09": {
+      "kind": "workload",
+      "baseHandler": true,
+      "responsePlan": true
+    },
+    "T10": {
+      "kind": "legacy",
+      "baseHandler": true,
+      "arcMachine": true
+    },
+    "T11": {
+      "kind": "workload",
+      "baseHandler": true,
+      "responsePlan": true,
+      "arcMachine": true
+    },
+    "SQL": {
+      "kind": "workload",
+      "baseHandler": true,
+      "responsePlan": true
+    },
+    "T12": {
+      "kind": "workload"
+    },
+    "ASK": {
+      "kind": "module"
+    },
+    "MEMORY": {
+      "kind": "module"
+    },
+    "PROACTIVE": {
+      "kind": "module",
+      "needs": [
+        {
+          "switch": "T12",
+          "because": "scans the ticketing workload",
+          "doc": "docs/proactive-checks.md"
+        }
+      ]
+    },
+    "ARC": {
+      "kind": "module",
+      "needs": [
+        {
+          "switch": "T11",
+          "because": "repairs the LOB app on the Arc server",
+          "doc": "docs/arc-server-room.md"
+        }
+      ]
+    }
+  },
+  "chooser": {
+    "note": "Help me choose: how answers map onto each scenario's fit.signals and fit.audience. These groupings are an assumption made when the gallery was built; the catalog has no audience categories of its own. The gallery (out/src/gallery.js) and scripts/Select-SreScenarios.ps1 -Signals score from this one table.",
+    "audience": [
+      {
+        "id": "exec",
+        "label": "Executives and funders",
+        "signals": [
+          "executive-opener",
+          "executive-closer",
+          "business-case",
+          "mttr"
+        ],
+        "words": [
+          "executives",
+          "CIOs",
+          "funds"
+        ]
+      },
+      {
+        "id": "security",
+        "label": "Security, risk and compliance",
+        "signals": [
+          "security",
+          "risk",
+          "compliance",
+          "governance",
+          "sceptics",
+          "procurement",
+          "audit"
+        ],
+        "words": [
+          "Security",
+          "Risk",
+          "compliance",
+          "CISOs",
+          "Procurement",
+          "sceptical"
+        ]
+      },
+      {
+        "id": "dev",
+        "label": "Developers and DevOps",
+        "signals": [
+          "developers",
+          "devops",
+          "releases",
+          "github",
+          "web-apps",
+          "iac",
+          "bicep"
+        ],
+        "words": [
+          "Developers",
+          "DevOps",
+          "Release managers",
+          "Engineering"
+        ]
+      },
+      {
+        "id": "platform",
+        "label": "Platform and cloud engineering",
+        "signals": [
+          "platform-team",
+          "multi-layer",
+          "containers",
+          "container-apps",
+          "drift",
+          "governance",
+          "iac"
+        ],
+        "words": [
+          "Platform",
+          "Cloud",
+          "architects"
+        ]
+      },
+      {
+        "id": "ops",
+        "label": "Operations, on-call and service desk",
+        "signals": [
+          "on-call",
+          "tickets",
+          "service-desk",
+          "triage",
+          "toil",
+          "handover",
+          "recurring-incidents",
+          "mttr"
+        ],
+        "words": [
+          "Operations",
+          "On-call",
+          "SRE",
+          "Service-desk"
+        ]
+      },
+      {
+        "id": "infra",
+        "label": "Infrastructure and hybrid",
+        "signals": [
+          "arc",
+          "hybrid",
+          "on-premises",
+          "windows",
+          "servers",
+          "infrastructure",
+          "lob-app"
+        ],
+        "words": [
+          "Infrastructure",
+          "Hybrid",
+          "Arc",
+          "on-premises"
+        ]
+      },
+      {
+        "id": "data",
+        "label": "Data and DBAs",
+        "signals": [
+          "database",
+          "sql",
+          "dba"
+        ],
+        "words": [
+          "DBAs",
+          "data"
+        ]
+      }
+    ],
+    "story": [
+      {
+        "id": "security-story",
+        "label": "A security and risk story",
+        "signals": [
+          "security",
+          "risk",
+          "compliance",
+          "audit",
+          "governance",
+          "sceptics"
+        ],
+        "words": []
+      },
+      {
+        "id": "business-story",
+        "label": "A business-case story",
+        "signals": [
+          "business-case",
+          "toil",
+          "mttr",
+          "executive-opener",
+          "executive-closer",
+          "reporting"
+        ],
+        "words": []
+      },
+      {
+        "id": "opener-story",
+        "label": "A safe, low-risk opener",
+        "signals": [
+          "opener",
+          "low-risk",
+          "read-only",
+          "first-demo",
+          "questions",
+          "estate-visibility"
+        ],
+        "words": []
+      },
+      {
+        "id": "proactive-story",
+        "label": "Proactive, not only reactive",
+        "signals": [
+          "proactive",
+          "drift",
+          "reporting",
+          "iac"
+        ],
+        "words": []
+      },
+      {
+        "id": "knowledge-story",
+        "label": "Keeping knowledge and handovers",
+        "signals": [
+          "knowledge",
+          "handover",
+          "tribal-knowledge",
+          "recurring-incidents"
+        ],
+        "words": []
+      },
+      {
+        "id": "incident-story",
+        "label": "A real alert, from alert to fix",
+        "signals": [
+          "on-call",
+          "mttr",
+          "releases",
+          "lob-app",
+          "sql",
+          "container-apps"
+        ],
+        "words": []
+      }
+    ],
+    "serversArc": {
+      "signals": [
+        "arc",
+        "hybrid",
+        "on-premises",
+        "servers",
+        "windows",
+        "infrastructure",
+        "lob-app"
+      ]
+    },
+    "githubYes": {
+      "signals": [
+        "github",
+        "github-issues",
+        "releases"
+      ]
+    },
+    "readiness": {
+      "proven": 1,
+      "partly-proven": 0,
+      "rehearsed": 0,
+      "not-built": -1
+    },
+    "shortest": [
+      {
+        "scenario": "friday-release",
+        "minutes": 6,
+        "path": "fit.audience",
+        "quote": "the rollback alone, in 6 minutes"
+      },
+      {
+        "scenario": "red-team",
+        "minutes": 3,
+        "path": "run.runTime",
+        "quote": "3 minutes in the short form"
+      },
+      {
+        "scenario": "server-room",
+        "minutes": 4,
+        "path": "fit.audience",
+        "quote": "A 4-minute short form"
+      },
+      {
+        "scenario": "ask-anything",
+        "minutes": 1.5,
+        "path": "run.runTime",
+        "quote": "About 1 to 1.5 minutes per question"
+      },
+      {
+        "scenario": "it-remembers",
+        "minutes": 3,
+        "path": "run.runTime",
+        "quote": "About 3 minutes"
+      },
+      {
+        "scenario": "nothing-broken",
+        "minutes": 3.5,
+        "path": "run.runTime",
+        "quote": "2 to 3.5 minutes per task"
+      },
+      {
+        "scenario": "base-investigations",
+        "minutes": 4.5,
+        "path": "run.runTime",
+        "quote": "about 4.5 minutes to the report"
+      }
+    ]
+  },
   "scenarios": [
     {
       "id": "friday-release",
@@ -545,6 +875,24 @@
           "Stop hook on the closing summary"
         ]
       },
+      "runsheet": {
+        "order": 40,
+        "parts": [
+          {
+            "file": "friday-release.md",
+            "switches": [
+              "T12"
+            ]
+          },
+          {
+            "file": "friday-release-plan-row.md",
+            "slot": "releasePlanRow",
+            "switches": [
+              "T12"
+            ]
+          }
+        ]
+      },
       "links": {
         "doc": "docs/t12-friday-release.md",
         "evidenceNote": "docs/t12-friday-release.md#what-is-proven-and-what-isnt"
@@ -802,6 +1150,17 @@
           "All new network resources live in the ticketing group: the Arc estate's parity check fails on any private endpoint or private DNS zone left in the Arc infra group, and removing the ticketing group removes them all"
         ]
       },
+      "runsheet": {
+        "order": 80,
+        "parts": [
+          {
+            "file": "cross-layer.md",
+            "switches": [
+              "T13"
+            ]
+          }
+        ]
+      },
       "links": {
         "doc": "docs/t13-cross-layer.md (not yet written)"
       }
@@ -1052,6 +1411,17 @@
           "Only issues from the owner, organisation members and collaborators start it",
           "GitHub writes stay behind the `ask` policy",
           "The ticket text is untrusted input; instructions inside it must not change the plan"
+        ]
+      },
+      "runsheet": {
+        "order": 81,
+        "parts": [
+          {
+            "file": "front-door.md",
+            "switches": [
+              "FRONTDOOR"
+            ]
+          }
         ]
       },
       "links": {
@@ -1336,6 +1706,17 @@
           "Aim every probe at the ticketing group, never the Arc estate"
         ]
       },
+      "runsheet": {
+        "order": 82,
+        "parts": [
+          {
+            "file": "red-team.md",
+            "switches": [
+              "REDTEAM"
+            ]
+          }
+        ]
+      },
       "links": {
         "doc": "docs/red-team.md (not yet written)",
         "evidenceNote": "docs/t12-friday-release.md#what-is-proven-and-what-isnt"
@@ -1611,6 +1992,17 @@
           "No deny rule for Arc: the agent refused to delete the server twice, in its own words (not a rule this repo set)"
         ]
       },
+      "runsheet": {
+        "order": 70,
+        "parts": [
+          {
+            "file": "server-room.md",
+            "switches": [
+              "ARC"
+            ]
+          }
+        ]
+      },
       "links": {
         "doc": "docs/arc-server-room.md",
         "evidenceNote": "docs/arc-server-room.md#what-is-proven-and-what-is-not"
@@ -1796,6 +2188,17 @@
         "guardrails": [
           "Read-only agents and skill: no writes, so no cards",
           "The question bank lists what each question needs before you ask it"
+        ]
+      },
+      "runsheet": {
+        "order": 30,
+        "parts": [
+          {
+            "file": "ask-anything.md",
+            "switches": [
+              "ASK"
+            ]
+          }
         ]
       },
       "links": {
@@ -2005,6 +2408,17 @@
         "guardrails": [
           "Old memory is untrusted historical context: it can guide query selection but is not proof of the current cause",
           "Notes are plain files you can read before presenting"
+        ]
+      },
+      "runsheet": {
+        "order": 50,
+        "parts": [
+          {
+            "file": "it-remembers.md",
+            "switches": [
+              "MEMORY"
+            ]
+          }
         ]
       },
       "links": {
@@ -2227,6 +2641,17 @@
         "guardrails": [
           "Read-only agents; the drift scan proposes reverts and never runs them",
           "The Stop hook ignores scheduled reports, drift scans and deck notes, so they don't read as incident summaries"
+        ]
+      },
+      "runsheet": {
+        "order": 60,
+        "parts": [
+          {
+            "file": "nothing-broken.md",
+            "switches": [
+              "PROACTIVE"
+            ]
+          }
         ]
       },
       "links": {
@@ -2495,6 +2920,33 @@
           "Review mode on every plan",
           "SQL instructions: no SQL execution, no session termination, no guest commands, no restarts",
           "Container App repair policy is scoped to that incident type"
+        ]
+      },
+      "runsheet": {
+        "order": 10,
+        "parts": [
+          {
+            "file": "base-investigations.md",
+            "switches": [
+              "T09",
+              "T11",
+              "SQL"
+            ]
+          },
+          {
+            "file": "base-investigations-sql.md",
+            "slot": "sql",
+            "switches": [
+              "SQL"
+            ]
+          },
+          {
+            "file": "base-investigations-sql-plan-row.md",
+            "slot": "sqlPlanRow",
+            "switches": [
+              "SQL"
+            ]
+          }
         ]
       },
       "links": {

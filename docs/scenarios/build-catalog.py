@@ -1,20 +1,24 @@
-"""Merge src/_header.json and src/<id>.json into catalog.json, then validate it.
+"""Merge config/scenarios/src/_header.json and config/scenarios/src/<id>.json into config/scenarios/catalog.json, then validate it.
 
-Run: python build-catalog.py
+Run from anywhere: python docs/scenarios/build-catalog.py
 Checks: JSON schema, lane ids, impressive-test ids, requires/worksBestWith ids, unique ids and switches,
 step ids unique per scenario, step depth ids match depths, the first step of each scenario is in a known lane,
+switch traits and the default switches, runsheet fragments exist and are claimed once,
 no GUID-like strings, no em dashes.
+scripts/lib/SreScenarios.psm1 repeats the structural checks without Python; tests/Test-SreScenarios.ps1 keeps the two honest.
 """
 import json, re, sys, pathlib
 
-root = pathlib.Path(__file__).parent
+repo = pathlib.Path(__file__).resolve().parents[2]
+root = repo / "config" / "scenarios"
 src = root / "src"
 header = json.loads((src / "_header.json").read_text(encoding="utf-8"))
 scenarios = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(src.glob("*.json")) if not p.name.startswith("_")]
 scenarios.sort(key=lambda s: s["order"])
 catalog = {**header, "scenarios": scenarios}
 text = json.dumps(catalog, indent=2, ensure_ascii=False)
-(root / "catalog.json").write_text(text + "\n", encoding="utf-8")
+with open(root / "catalog.json", "w", encoding="utf-8", newline="\n") as fh:
+    fh.write(text + "\n")
 
 errors = []
 try:
@@ -31,6 +35,34 @@ ids = [s["id"] for s in scenarios]
 if len(set(ids)) != len(ids): errors.append("duplicate scenario ids")
 switches = [w for s in scenarios for w in s["switches"]]
 if len(set(switches)) != len(switches): errors.append("a switch appears in two scenarios")
+traits = header.get("switchTraits", {})
+listed = set(switches)
+for sw in header.get("defaultSwitches", []):
+    if sw not in traits: errors.append(f"defaultSwitches names {sw}, which has no switchTraits entry")
+for sw, trait in traits.items():
+    if sw not in listed and trait["kind"] != "legacy": errors.append(f"switchTraits {sw} is in no scenario's switches and is not legacy")
+    for need in trait.get("needs", []):
+        if need["switch"] not in traits: errors.append(f"switchTraits {sw} needs unknown switch {need['switch']}")
+chooser = header.get("chooser", {})
+known_signals = {sig for s in scenarios for sig in s["fit"].get("signals", [])}
+for group in ("audience", "story"):
+    for c in chooser.get(group, []):
+        for sig in c["signals"]:
+            if sig not in known_signals: errors.append(f"chooser {c['id']} names unknown signal {sig}")
+by_id = {s["id"]: s for s in scenarios}
+for q in chooser.get("shortest", []):
+    if q["scenario"] not in by_id: errors.append(f"chooser.shortest names unknown scenario {q['scenario']}")
+orders = [s["runsheet"]["order"] for s in scenarios]
+if len(set(orders)) != len(orders): errors.append("two scenarios share a runsheet order")
+claimed = []
+for s in scenarios:
+    sid = s["id"]
+    for part in s["runsheet"]["parts"]:
+        claimed.append(part["file"])
+        if not (repo / "config" / "runsheet" / part["file"]).is_file(): errors.append(f"{sid}: runsheet fragment config/runsheet/{part['file']} is missing")
+        for sw in part["switches"]:
+            if sw not in listed: errors.append(f"{sid}: runsheet part {part['file']} names unknown switch {sw}")
+if len(set(claimed)) != len(claimed): errors.append("a runsheet fragment is claimed twice")
 for s in scenarios:
     sid = s["id"]
     stepids = [st["id"] for st in s["steps"]]

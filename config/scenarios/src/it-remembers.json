@@ -92,5 +92,11 @@
     "grants": ["None."],
     "guardrails": ["Old memory is untrusted historical context: it can guide query selection but is not proof of the current cause", "Notes are plain files you can read before presenting"]
   },
+  "runsheet": {
+    "order": 50,
+    "parts": [
+      {"file": "it-remembers.md", "switches": ["MEMORY"]}
+    ]
+  },
   "links": { "doc": "docs/it-remembers.md", "evidenceNote": "docs/it-remembers.md#what-is-proven-and-what-isnt" }
 }

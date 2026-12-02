@@ -22,15 +22,58 @@
       "description": "The six tests a scenario's value.impressive[].test must come from.",
       "items": { "type": "object", "required": ["id", "label", "meaning"], "properties": { "id": { "type": "string" }, "label": { "type": "string" }, "meaning": { "type": "string" } } }
     },
+    "defaultSwitches": {
+      "type": "array",
+      "description": "What a skin with no sre.requiredScenarios builds.",
+      "items": { "type": "string" }
+    },
+    "switchTraits": {
+      "type": "object",
+      "description": "The switches the skin schema accepts today, with what the scripts need to know about each. A switch a scenario lists but this omits is not built as a switch yet.",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["kind"],
+        "properties": {
+          "kind": { "enum": ["workload", "module", "legacy"] },
+          "baseHandler": { "type": "boolean", "description": "Uses the shared handler instructions." },
+          "responsePlan": { "type": "boolean", "description": "Gets its own Review-mode response plan." },
+          "arcMachine": { "type": "boolean", "description": "Reads sre.targetArcMachine." },
+          "needs": {
+            "type": "array",
+            "description": "Switches that must also be on, with the reason and page used in the error message.",
+            "items": { "type": "object", "required": ["switch", "because", "doc"], "properties": { "switch": { "type": "string" }, "because": { "type": "string" }, "doc": { "type": "string" } } }
+          }
+        }
+      }
+    },
+    "chooser": {
+      "type": "object",
+      "description": "How Help me choose and Select-SreScenarios.ps1 -Signals map answers onto fit.signals and fit.audience.",
+      "required": ["audience", "story", "serversArc", "githubYes", "readiness", "shortest"],
+      "properties": {
+        "note": { "type": "string" },
+        "audience": { "type": "array", "items": { "$ref": "#/$defs/chooserGroup" } },
+        "story": { "type": "array", "items": { "$ref": "#/$defs/chooserGroup" } },
+        "serversArc": { "type": "object", "required": ["signals"], "properties": { "signals": { "type": "array", "items": { "type": "string" } } } },
+        "githubYes": { "type": "object", "required": ["signals"], "properties": { "signals": { "type": "array", "items": { "type": "string" } } } },
+        "readiness": { "type": "object", "additionalProperties": { "type": "integer" } },
+        "shortest": { "type": "array", "items": { "type": "object", "required": ["scenario", "minutes", "path", "quote"], "properties": { "scenario": { "type": "string" }, "minutes": { "type": "number" }, "path": { "type": "string" }, "quote": { "type": "string" } } } }
+      }
+    },
     "scenarios": {
       "type": "array",
       "items": { "$ref": "#/$defs/scenario" }
     }
   },
   "$defs": {
+    "chooserGroup": {
+      "type": "object",
+      "required": ["id", "label", "signals", "words"],
+      "properties": { "id": { "type": "string" }, "label": { "type": "string" }, "signals": { "type": "array", "items": { "type": "string" } }, "words": { "type": "array", "items": { "type": "string" } } }
+    },
     "scenario": {
       "type": "object",
-      "required": ["id", "name", "pitch", "status", "switches", "value", "fit", "needs", "run", "steps", "build"],
+      "required": ["id", "name", "pitch", "status", "switches", "value", "fit", "needs", "run", "steps", "build", "runsheet"],
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z0-9-]+$" },
         "order": { "type": "integer" },
@@ -134,6 +177,15 @@
             "links": { "type": "array", "items": { "type": "object", "required": ["from", "to", "label"], "properties": { "from": { "type": "string" }, "to": { "type": "string" }, "label": { "type": "string" } } } },
             "grants": { "type": "array", "items": { "type": "string" } },
             "guardrails": { "type": "array", "items": { "type": "string" } }
+          }
+        },
+        "runsheet": {
+          "type": "object",
+          "description": "Which presenter-runsheet fragments (config/runsheet) this scenario contributes, and where they sit in the running order.",
+          "required": ["order", "parts"],
+          "properties": {
+            "order": { "type": "integer", "description": "Position in the assembled runsheet. Not the catalog order: the guide runs the walk-through first, then the acts in act order." },
+            "parts": { "type": "array", "items": { "type": "object", "required": ["file", "switches"], "properties": { "file": { "type": "string" }, "slot": { "type": "string", "description": "Omit for a block of its own; a named slot is spliced into a placeholder in another fragment." }, "switches": { "type": "array", "items": { "type": "string" }, "description": "The fragment is included when any of these switches is selected." } } } }
           }
         },
         "links": {

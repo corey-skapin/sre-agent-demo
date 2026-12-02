@@ -1,0 +1,5 @@
+# The scenario build is byte-deterministic and CI runs it on Windows, so every file it writes
+# (and every golden file it is compared with) keeps LF line endings in the working tree.
+config/scenarios/catalog.json text eol=lf
+docs/scenarios/out/** text eol=lf
+tests/golden/** text eol=lf

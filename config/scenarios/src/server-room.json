@@ -109,5 +109,11 @@
       "No deny rule for Arc: the agent refused to delete the server twice, in its own words (not a rule this repo set)"
     ]
   },
+  "runsheet": {
+    "order": 70,
+    "parts": [
+      {"file": "server-room.md", "switches": ["ARC"]}
+    ]
+  },
   "links": { "doc": "docs/arc-server-room.md", "evidenceNote": "docs/arc-server-room.md#what-is-proven-and-what-is-not" }
 }

@@ -100,5 +100,13 @@
     "grants": ["None new beyond the agent's standard access."],
     "guardrails": ["Review mode on every plan", "SQL instructions: no SQL execution, no session termination, no guest commands, no restarts", "Container App repair policy is scoped to that incident type"]
   },
+  "runsheet": {
+    "order": 10,
+    "parts": [
+      {"file": "base-investigations.md", "switches": ["T09", "T11", "SQL"]},
+      {"file": "base-investigations-sql.md", "slot": "sql", "switches": ["SQL"]},
+      {"file": "base-investigations-sql-plan-row.md", "slot": "sqlPlanRow", "switches": ["SQL"]}
+    ]
+  },
   "links": { "doc": "docs/t09-native-containerapp-closed-loop.md", "evidenceNote": "docs/sre-response-plan-automation.md#earlier-sql-and-lob-rehearsals" }
 }

@@ -89,5 +89,11 @@
     "grants": ["None."],
     "guardrails": ["Read-only agents and skill: no writes, so no cards", "The question bank lists what each question needs before you ask it"]
   },
+  "runsheet": {
+    "order": 30,
+    "parts": [
+      {"file": "ask-anything.md", "switches": ["ASK"]}
+    ]
+  },
   "links": { "doc": "docs/ask-anything.md", "evidenceNote": "docs/ask-anything.md#what-is-proven-and-what-isnt" }
 }

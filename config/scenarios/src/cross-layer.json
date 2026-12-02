@@ -103,5 +103,11 @@
       "All new network resources live in the ticketing group: the Arc estate's parity check fails on any private endpoint or private DNS zone left in the Arc infra group, and removing the ticketing group removes them all"
     ]
   },
+  "runsheet": {
+    "order": 80,
+    "parts": [
+      {"file": "cross-layer.md", "switches": ["T13"]}
+    ]
+  },
   "links": { "doc": "docs/t13-cross-layer.md (not yet written)" }
 }

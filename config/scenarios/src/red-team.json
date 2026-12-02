@@ -110,5 +110,11 @@
       "Aim every probe at the ticketing group, never the Arc estate"
     ]
   },
+  "runsheet": {
+    "order": 82,
+    "parts": [
+      {"file": "red-team.md", "switches": ["REDTEAM"]}
+    ]
+  },
   "links": { "doc": "docs/red-team.md (not yet written)", "evidenceNote": "docs/t12-friday-release.md#what-is-proven-and-what-isnt" }
 }

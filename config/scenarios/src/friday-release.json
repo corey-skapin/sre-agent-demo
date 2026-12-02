@@ -141,6 +141,13 @@
       "Stop hook on the closing summary"
     ]
   },
+  "runsheet": {
+    "order": 40,
+    "parts": [
+      {"file": "friday-release.md", "switches": ["T12"]},
+      {"file": "friday-release-plan-row.md", "slot": "releasePlanRow", "switches": ["T12"]}
+    ]
+  },
   "links": {
     "doc": "docs/t12-friday-release.md",
     "evidenceNote": "docs/t12-friday-release.md#what-is-proven-and-what-isnt"

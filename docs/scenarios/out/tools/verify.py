@@ -10,7 +10,7 @@ from playwright.sync_api import sync_playwright
 
 OUT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 SCREENS = os.path.join(OUT, "screens")
-CATALOG = json.load(open(os.path.join(OUT, "..", "catalog.json"), encoding="utf-8"))
+CATALOG = json.load(open(os.path.join(OUT, "..", "..", "..", "config", "scenarios", "catalog.json"), encoding="utf-8"))
 SC = {s["id"]: s for s in CATALOG["scenarios"]}
 IDS = [s["id"] for s in CATALOG["scenarios"]]
 FILES = IDS + ["index"]

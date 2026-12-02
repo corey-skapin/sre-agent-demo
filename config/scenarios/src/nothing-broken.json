@@ -95,5 +95,11 @@
     "grants": ["None."],
     "guardrails": ["Read-only agents; the drift scan proposes reverts and never runs them", "The Stop hook ignores scheduled reports, drift scans and deck notes, so they don't read as incident summaries"]
   },
+  "runsheet": {
+    "order": 60,
+    "parts": [
+      {"file": "nothing-broken.md", "switches": ["PROACTIVE"]}
+    ]
+  },
   "links": { "doc": "docs/proactive-checks.md", "evidenceNote": "docs/proactive-checks.md" }
 }

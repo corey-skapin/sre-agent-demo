@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the scenario diagrams and the gallery from ../catalog.json.
+"""Build the scenario diagrams and the gallery from config/scenarios/catalog.json.
 
 Usage:  python build-diagrams.py
 Output: one <scenario id>.html per scenario plus index.html, in this folder.
@@ -13,67 +13,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, "src")
-CATALOG = os.path.join(HERE, "..", "catalog.json")
-
-# ---------------------------------------------------------------------------
-# Help me choose: mapping onto the catalog's own signal tags.
-# The catalog has no audience categories, so these groupings are an assumption
-# made here. Every signal named below is checked against the catalog at build
-# time, so a typo or a renamed signal fails the build instead of scoring zero.
-# ---------------------------------------------------------------------------
-CHOOSER = {
-    "audience": [
-        {"id": "exec", "label": "Executives and funders",
-         "signals": ["executive-opener", "executive-closer", "business-case", "mttr"],
-         "words": ["executives", "CIOs", "funds"]},
-        {"id": "security", "label": "Security, risk and compliance",
-         "signals": ["security", "risk", "compliance", "governance", "sceptics", "procurement", "audit"],
-         "words": ["Security", "Risk", "compliance", "CISOs", "Procurement", "sceptical"]},
-        {"id": "dev", "label": "Developers and DevOps",
-         "signals": ["developers", "devops", "releases", "github", "web-apps", "iac", "bicep"],
-         "words": ["Developers", "DevOps", "Release managers", "Engineering"]},
-        {"id": "platform", "label": "Platform and cloud engineering",
-         "signals": ["platform-team", "multi-layer", "containers", "container-apps", "drift", "governance", "iac"],
-         "words": ["Platform", "Cloud", "architects"]},
-        {"id": "ops", "label": "Operations, on-call and service desk",
-         "signals": ["on-call", "tickets", "service-desk", "triage", "toil", "handover", "recurring-incidents", "mttr"],
-         "words": ["Operations", "On-call", "SRE", "Service-desk"]},
-        {"id": "infra", "label": "Infrastructure and hybrid",
-         "signals": ["arc", "hybrid", "on-premises", "windows", "servers", "infrastructure", "lob-app"],
-         "words": ["Infrastructure", "Hybrid", "Arc", "on-premises"]},
-        {"id": "data", "label": "Data and DBAs",
-         "signals": ["database", "sql", "dba"],
-         "words": ["DBAs", "data"]},
-    ],
-    "story": [
-        {"id": "security-story", "label": "A security and risk story",
-         "signals": ["security", "risk", "compliance", "audit", "governance", "sceptics"], "words": []},
-        {"id": "business-story", "label": "A business-case story",
-         "signals": ["business-case", "toil", "mttr", "executive-opener", "executive-closer", "reporting"], "words": []},
-        {"id": "opener-story", "label": "A safe, low-risk opener",
-         "signals": ["opener", "low-risk", "read-only", "first-demo", "questions", "estate-visibility"], "words": []},
-        {"id": "proactive-story", "label": "Proactive, not only reactive",
-         "signals": ["proactive", "drift", "reporting", "iac"], "words": []},
-        {"id": "knowledge-story", "label": "Keeping knowledge and handovers",
-         "signals": ["knowledge", "handover", "tribal-knowledge", "recurring-incidents"], "words": []},
-        {"id": "incident-story", "label": "A real alert, from alert to fix",
-         "signals": ["on-call", "mttr", "releases", "lob-app", "sql", "container-apps"], "words": []},
-    ],
-    "serversArc": {"signals": ["arc", "hybrid", "on-premises", "servers", "windows", "infrastructure", "lob-app"]},
-    "githubYes": {"signals": ["github", "github-issues", "releases"]},
-    "readiness": {"proven": 1, "partly-proven": 0, "rehearsed": 0, "not-built": -1},
-    # Shortest demo form in minutes, read from the catalog's own text.
-    # (scenario id, minutes, field path, exact quote that must appear there)
-    "shortest": [
-        ("friday-release", 6, "fit.audience", "the rollback alone, in 6 minutes"),
-        ("red-team", 3, "run.runTime", "3 minutes in the short form"),
-        ("server-room", 4, "fit.audience", "A 4-minute short form"),
-        ("ask-anything", 1.5, "run.runTime", "About 1 to 1.5 minutes per question"),
-        ("it-remembers", 3, "run.runTime", "About 3 minutes"),
-        ("nothing-broken", 3.5, "run.runTime", "2 to 3.5 minutes per task"),
-        ("base-investigations", 4.5, "run.runTime", "about 4.5 minutes to the report"),
-    ],
-}
+CATALOG = os.path.join(HERE, "..", "..", "..", "config", "scenarios", "catalog.json")
 
 
 def read(path):
@@ -112,6 +52,10 @@ def fill(template, values):
 
 
 def chooser_config(cat):
+    # Help me choose: the mapping onto the catalog's signal tags lives in the catalog's own `chooser` block, so the gallery
+    # and scripts/Select-SreScenarios.ps1 -Signals score from the same table. Every signal named is checked against the
+    # catalog at build time, so a typo or a renamed signal fails the build instead of scoring zero.
+    CHOOSER = cat["chooser"]
     by_id = {s["id"]: s for s in cat["scenarios"]}
     known = set()
     for s in cat["scenarios"]:
@@ -124,7 +68,8 @@ def chooser_config(cat):
         for sig in CHOOSER[key]["signals"]:
             assert sig in known, "unknown signal %r in %s" % (sig, key)
     shortest = {}
-    for sid, minutes, path, quote in CHOOSER["shortest"]:
+    for entry in CHOOSER["shortest"]:
+        sid, minutes, path, quote = entry["scenario"], entry["minutes"], entry["path"], entry["quote"]
         val = dig(by_id[sid], path)
         text = " | ".join(val) if isinstance(val, list) else val
         assert quote in text, "quote for %s not found in %s" % (sid, path)
@@ -157,7 +102,8 @@ def main():
     js = read(os.path.join(SRC, "scenario.js"))
     for s in scenarios:
         data = dict(meta)
-        data["scenario"] = s
+        # The runsheet block is for scripts/New-PresenterRunsheet.ps1; the pages do not use it.
+        data["scenario"] = {k: v for k, v in s.items() if k != "runsheet"}
         data["index"] = index
         html = fill(tpl, dict(base, TITLE=s["name"] + " | SRE Agent demo scenario", DATA=embed(data), JS=js))
         write(os.path.join(HERE, s["id"] + ".html"), html)
