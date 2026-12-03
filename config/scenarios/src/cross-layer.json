@@ -58,9 +58,9 @@
     "appServiceQuota": true,
     "requires": ["friday-release"],
     "extraResources": [
-      "A storage account behind a private endpoint, a virtual network, VNet integration for the web app, a private DNS zone, in the ticketing group",
+      "A storage account behind a private endpoint, a virtual network, VNet integration for the web app, a private DNS zone and an identity for the app, in the ticketing group",
       "The dependency's Bicep in the app repository so the agent reads code and infrastructure together",
-      "One new network write grant for the agent"
+      "One new grant for the agent: Private DNS Zone Contributor on the one zone and the one virtual network"
     ],
     "previewFeatures": []
   },
@@ -78,7 +78,7 @@
     { "id": "alert", "lane": "trigger", "title": "The checkout-failure alert fires", "detail": "The same Sev2 rule the Friday release uses.", "evidence": "not-built", "timing": "Not built" },
     { "id": "walk", "lane": "agent", "title": "The agent walks the layers", "detail": "It reads the exception (the storage name resolves to a public address that is firewalled), then the app settings, the VNet integration, the private endpoint, the DNS zone and its links, and the Bicep in the repository. It rules each layer in or out with evidence.", "onScreen": "A layer-by-layer elimination ending at 'the zone has no link to this network'.", "evidence": "not-built", "timing": "Not built", "value": "Cross-layer reasoning with its working shown." },
     { "id": "card", "lane": "screen", "title": "One Review card", "detail": "One command to create the missing virtual network link on the private DNS zone. Nothing else.", "onScreen": "The exact command on a card.", "evidence": "not-built", "timing": "Not built" },
-    { "id": "approve", "lane": "approver", "title": "You click Approve", "detail": "The command runs under the agent's identity using one new network write grant, scoped to the ticketing group.", "approve": true, "evidence": "not-built", "timing": "Not built", "risk": "DNS caching may delay recovery; the delay is unmeasured." },
+    { "id": "approve", "lane": "approver", "title": "You click Approve", "detail": "The command runs under the agent's identity using one new grant, Private DNS Zone Contributor, scoped to the one zone and the one virtual network.", "approve": true, "evidence": "not-built", "timing": "Not built", "risk": "DNS caching may delay recovery; the delay is unmeasured." },
     { "id": "recover", "lane": "agent", "title": "The agent verifies recovery", "detail": "It checks fresh telemetry that checkouts store orders again, and says what it did and did not verify.", "evidence": "not-built", "timing": "Not built" },
     { "id": "pr", "lane": "agent", "title": "The permanent fix goes to Copilot", "detail": "The agent opens an issue (after an approval click) describing the missing link in the Bicep. Copilot's pull request adds it, and `what-if` shows exactly one added resource.", "approve": true, "evidence": "not-built", "timing": "Not built", "value": "The permanent fix is version-controlled and reviewable." }
   ],
@@ -86,10 +86,11 @@
     "resources": [
       { "name": "Ticketing web app", "kind": "From the Friday release", "state": "reused", "group": "Ticketing group" },
       { "name": "Virtual network and integration", "kind": "VNet integration for the web app", "state": "new", "group": "Ticketing group", "note": "No extra cost on Basic plans" },
-      { "name": "Storage account", "kind": "Behind a private endpoint", "state": "new", "group": "Ticketing group", "note": "Where the app stores orders" },
+      { "name": "Storage account", "kind": "Behind a private endpoint", "state": "new", "group": "Ticketing group", "note": "Where the app stores orders; no public access and no shared key" },
+      { "name": "Order identity", "kind": "The web app's own managed identity", "state": "new", "group": "Ticketing group", "note": "Storage Blob Data Contributor on the one container" },
       { "name": "Private DNS zone", "kind": "The link to the network is the planted fault", "state": "new", "group": "Ticketing group" },
       { "name": "Dependency Bicep", "kind": "In the app repository", "state": "new", "group": "GitHub", "note": "So the agent reads code and infrastructure together" },
-      { "name": "SRE Agent", "kind": "Review mode", "state": "agent", "note": "One new network write grant" }
+      { "name": "SRE Agent", "kind": "Review mode", "state": "agent", "note": "One new grant, on the zone and the network only" }
     ],
     "links": [
       { "from": "Ticketing web app", "to": "Virtual network and integration", "label": "outbound through the network" },
@@ -97,7 +98,7 @@
       { "from": "Private DNS zone", "to": "Storage account", "label": "name should resolve privately" },
       { "from": "SRE Agent", "to": "Private DNS zone", "label": "approved: create the link" }
     ],
-    "grants": ["One new network write grant for the agent, scoped to the ticketing group (like the grant T12 added)"],
+    "grants": ["One new grant for the agent: Private DNS Zone Contributor on the one private DNS zone and the one virtual network, narrower than the ticketing group (like the grant T12 added, an owner decision)"],
     "guardrails": [
       "Review mode: the link creation waits for a click",
       "All new network resources live in the ticketing group: the Arc estate's parity check fails on any private endpoint or private DNS zone left in the Arc infra group, and removing the ticketing group removes them all"
@@ -109,5 +110,5 @@
       {"file": "cross-layer.md", "switches": ["T13"]}
     ]
   },
-  "links": { "doc": "docs/t13-cross-layer.md (not yet written)" }
+  "links": { "doc": "docs/t13-cross-layer.md" }
 }

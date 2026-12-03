@@ -22,6 +22,7 @@ $script:Hooks = [ordered]@{
     Apply = 'Invoke'            # the slot's own agent writes, after the acts stage; follow the stage rules in docs/contributing.md
     ReadinessCheck = 'Get'      # readiness rows, from reads only
     PreRemove = 'Invoke'        # before Remove-TicketingWorkload.ps1 deletes the group (for example, take off a lock)
+    KnownGrants = 'Get'         # the exact role assignments the slot's Bicep gives the SRE identity, so park, wake and readiness treat them as owned
 }
 # A slot may add rules that make the agent more careful, never fewer.
 $script:PolicyKinds = @('ask', 'deny')
@@ -172,6 +173,26 @@ function Get-SreSlotDeploymentParameter {
     return $parameters
 }
 
+function Get-SreSlotKnownGrant {
+    <#
+    .SYNOPSIS
+    The grants the skin's active slots give the SRE identity on purpose, from each slot's KnownGrants hook: objects with scope, roleId and purpose.
+    Deploy-SreAgent.ps1 refuses a retained identity that holds a grant it does not know, and park and readiness report one as drift, so a slot that
+    adds a grant must list it here. Without a hook a slot adds none.
+    #>
+    param([Parameter(Mandatory)][object]$Skin, [Parameter(Mandatory)][string]$SubscriptionId, [string]$RepoRoot = $script:RepoRoot)
+    foreach ($slot in @(Get-SreSkinSlot -Skin $Skin)) {
+        $hook = Invoke-SreSlotHook -Slot $slot -Hook KnownGrants -Arguments @{ Skin = $Skin; SubscriptionId = $SubscriptionId } -RepoRoot $RepoRoot
+        if (-not $hook.Ran) { continue }
+        foreach ($grant in @($hook.Result | Where-Object { $null -ne $_ })) {
+            if (-not ($grant.PSObject.Properties['scope'] -and $grant.PSObject.Properties['roleId'] -and $grant.scope -and $grant.roleId)) {
+                throw "$($slot.Module): every known grant needs a scope and a roleId."
+            }
+            $grant
+        }
+    }
+}
+
 function Get-SreSlotReadinessCheck {
     <#
     .SYNOPSIS
@@ -244,4 +265,4 @@ function Write-SreSlotBackup {
 }
 
 Export-ModuleMember -Function Get-SreSlotModule, Invoke-SreSlotHook, Get-SreSlotConfiguration, Merge-SreSlotConfiguration, Get-SreSlotDeploymentParameter,
-Get-SreSlotReadinessCheck, Get-SreSlotPlan, Invoke-SreSlotStage, Write-SreSlotBackup
+Get-SreSlotKnownGrant, Get-SreSlotReadinessCheck, Get-SreSlotPlan, Invoke-SreSlotStage, Write-SreSlotBackup

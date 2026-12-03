@@ -173,6 +173,7 @@ the parameters it declares. All are optional. Shared code loads your module itse
 | `Invoke-Sre<Name>Apply` | `Initialize-SreConfiguration.ps1 -Apply`, after the acts stage | `-Context`, `-Desired`, `-BackupPath`, `-WhatIf` | A hashtable of what changed |
 | `Get-Sre<Name>ReadinessCheck` | `Test-SreReadiness.ps1 -DesiredState Active` | `-Skin`, `-SubscriptionId`, `-DataContext` | Readiness rows (below) |
 | `Invoke-Sre<Name>PreRemove` | `Remove-TicketingWorkload.ps1`, before it deletes the group | `-Skin`, `-SubscriptionId`, `-ResourceGroup`, `-WhatIf` | Anything. Use it for what would block the delete, such as a lock |
+| `Get-Sre<Name>KnownGrants` | `Deploy-SreAgent.ps1`, `Hibernate-SreAgent.ps1` and `Test-SreReadiness.ps1`, for a grant your Bicep gives the SRE identity | `-Skin`, `-SubscriptionId` | Objects with `scope`, `roleId` and `purpose`. Without it, a wake refuses the retained identity for holding a grant it does not know |
 
 ### Agent configuration
 

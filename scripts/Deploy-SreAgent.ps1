@@ -233,7 +233,7 @@ if (Test-SreReleaseScenario -Skin $skin) {
     $releaseGroupId = Get-AzTsv -Arguments @('group', 'show', '--name', $release.resourceGroup, '--query', 'id') -Description "T12 ticketing group '$($release.resourceGroup)' (run Deploy-TicketingWorkload.ps1 first)"
     $null = Get-AzTsv -Arguments @('resource', 'show', '--ids', $release.appId, '--query', 'id') -Description "T12 web app '$($release.appName)' (run Deploy-TicketingWorkload.ps1 first)"
     $AdditionalManagedResourceIds += $releaseGroupId
-    $releaseGrants = @(Get-SreReleaseKnownGrants -Settings $release)
+    $releaseGrants = @(Get-SreReleaseGrantsForSkin -Skin $skin -SubscriptionId $SubscriptionId)
 }
 $AdditionalManagedResourceIds = @($AdditionalManagedResourceIds | Sort-Object -Unique)
 

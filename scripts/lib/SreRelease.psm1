@@ -113,7 +113,10 @@ function Get-SreReleaseDemoTags {
 function Get-SreReleaseGrantsForSkin {
     param([Parameter(Mandatory)][object]$Skin, [Parameter(Mandatory)][string]$SubscriptionId)
     if (-not (Test-SreReleaseScenario -Skin $Skin)) { return @() }
-    return @(Get-SreReleaseKnownGrants -Settings (Get-SreReleaseSettings -Skin $Skin -SubscriptionId $SubscriptionId))
+    $grants = @(Get-SreReleaseKnownGrants -Settings (Get-SreReleaseSettings -Skin $Skin -SubscriptionId $SubscriptionId))
+    # The grants of the scenario slots the skin turns on. Imported here, not at the top: SreSlots imports SreActs, which imports this module.
+    Import-Module (Join-Path $PSScriptRoot 'SreSlots.psm1')
+    return @($grants) + @(Get-SreSlotKnownGrant -Skin $Skin -SubscriptionId $SubscriptionId)
 }
 
 function Assert-SreReleaseQuota {

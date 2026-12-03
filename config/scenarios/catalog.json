@@ -1049,9 +1049,9 @@
           "friday-release"
         ],
         "extraResources": [
-          "A storage account behind a private endpoint, a virtual network, VNet integration for the web app, a private DNS zone, in the ticketing group",
+          "A storage account behind a private endpoint, a virtual network, VNet integration for the web app, a private DNS zone and an identity for the app, in the ticketing group",
           "The dependency's Bicep in the app repository so the agent reads code and infrastructure together",
-          "One new network write grant for the agent"
+          "One new grant for the agent: Private DNS Zone Contributor on the one zone and the one virtual network"
         ],
         "previewFeatures": []
       },
@@ -1116,7 +1116,7 @@
           "id": "approve",
           "lane": "approver",
           "title": "You click Approve",
-          "detail": "The command runs under the agent's identity using one new network write grant, scoped to the ticketing group.",
+          "detail": "The command runs under the agent's identity using one new grant, Private DNS Zone Contributor, scoped to the one zone and the one virtual network.",
           "approve": true,
           "evidence": "not-built",
           "timing": "Not built",
@@ -1161,7 +1161,14 @@
             "kind": "Behind a private endpoint",
             "state": "new",
             "group": "Ticketing group",
-            "note": "Where the app stores orders"
+            "note": "Where the app stores orders; no public access and no shared key"
+          },
+          {
+            "name": "Order identity",
+            "kind": "The web app's own managed identity",
+            "state": "new",
+            "group": "Ticketing group",
+            "note": "Storage Blob Data Contributor on the one container"
           },
           {
             "name": "Private DNS zone",
@@ -1180,7 +1187,7 @@
             "name": "SRE Agent",
             "kind": "Review mode",
             "state": "agent",
-            "note": "One new network write grant"
+            "note": "One new grant, on the zone and the network only"
           }
         ],
         "links": [
@@ -1206,7 +1213,7 @@
           }
         ],
         "grants": [
-          "One new network write grant for the agent, scoped to the ticketing group (like the grant T12 added)"
+          "One new grant for the agent: Private DNS Zone Contributor on the one private DNS zone and the one virtual network, narrower than the ticketing group (like the grant T12 added, an owner decision)"
         ],
         "guardrails": [
           "Review mode: the link creation waits for a click",
@@ -1225,7 +1232,7 @@
         ]
       },
       "links": {
-        "doc": "docs/t13-cross-layer.md (not yet written)"
+        "doc": "docs/t13-cross-layer.md"
       }
     },
     {

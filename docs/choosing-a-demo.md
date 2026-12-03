@@ -59,7 +59,7 @@ Everything deployed 'Succeeded' and checkout still fails; the agent walks app, i
 - **Arc estate:** needs the Arc estate today; the target design can run it on a small stand-alone base.
 - **Time:** build: Not measured (not built). Run: Not measured.
 - **Approve clicks:** 1 (the DNS link card), plus 1 for the GitHub issue.
-- **Page:** Page not written yet. [Diagram](scenarios/out/cross-layer.html).
+- **Page:** [Page](t13-cross-layer.md). [Diagram](scenarios/out/cross-layer.html).
 
 Fits when:
 
