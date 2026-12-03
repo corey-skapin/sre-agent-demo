@@ -157,9 +157,14 @@ try {
 
     # ---- the selector script ----
     $list = @(& $select -List)
-    Check ($list.Count -eq 9 -and $list[0] -match '^friday-release \| ' -and $list[0] -match 'status: Existing' -and $list[0] -match 'needs: the Arc estate, a GitHub account' -and $list[0] -match 'time: build: ' -and $list[0] -match 'Approve clicks: 1') '-List gives one line per scenario with name, pitch, status, needs, time and clicks'
-    Check ((@(& $select) | Measure-Object).Count -eq 9) 'No parameters lists too'
-    Check (@($list | Where-Object { $_ -match '^front-door .*status: To build, preview feature' }).Count -eq 1) '-List says plainly which scenarios are not built and which use a preview feature'
+    $blocks = @(for ($i = 0; $i + 7 -lt $list.Count; $i += 8) { , @($list[$i..($i + 6)]) })
+    Check ($blocks.Count -eq 9 -and $list.Count -eq 72) '-List prints a short block of seven lines and a blank line for each of the nine scenarios'
+    Check ($blocks[0][0] -ceq 'The Friday release (friday-release)' -and $blocks[0][1] -match '^  A release that looks routine' -and $blocks[0][2] -ceq '  State: Existing' -and $blocks[0][3] -match '^  Needs: the Arc estate, a GitHub account' -and
+        $blocks[0][4] -match '^  Build: ' -and $blocks[0][5] -match '^  Run: ' -and $blocks[0][6] -match '^  Approve clicks: 1') '-List shows name, id, pitch, state, needs, build and run time and clicks'
+    Check (@($list | Where-Object { $_.Length -gt 330 }).Count -eq 0) '-List has no very long lines'
+    Check ((@(& $select) | Measure-Object).Count -eq 72) 'No parameters lists too'
+    $listText = $list -join "`n"
+    Check ($listText -match 'The front door \(front-door\)\s+\S[^\n]*\n  State: To build, preview feature' -and $listText -match 'Data and containers \(base-investigations\)[\s\S]*?Run: Container App: [^\n]*SQL: ') '-List says which scenarios are to build and use a preview feature, and the base investigations run time names both the Container App and SQL'
     $described = (& $select -Describe server-room) -join "`n"
     foreach ($needle in 'Questions to ask the customer:', 'Do you run servers on-premises', 'Good when:', 'Poor when:', 'Cost: No extra resource', 'Lead time: Arc estate awake for at least 40 minutes', 'You can claim:', 'You must not claim:', 'Page: docs/arc-server-room.md', 'Diagram: docs/scenarios/out/server-room.html') {
         Check ($described.Contains($needle)) "-Describe shows: $needle"
@@ -190,7 +195,7 @@ try {
     $planned = (& $select -Select front-door, ask-anything -SkinPath $skinPath -AllowUnbuilt) -join "`n"
     Check ($planned -match 'Not written, because the skin does not accept them yet: FRONTDOOR' -and (Get-Content -LiteralPath $skinPath -Raw) -match '"requiredScenarios": \["T12", "ASK"\]' -and $planned -match 'Connector Triggers') '-AllowUnbuilt plans with it, names the preview feature and never writes a switch the skin rejects'
     Reject { & $select -Select ask-anything -SkinPath (Join-Path $work 'missing.json') } 'Skin file not found' '-Select needs an existing skin'
-    Reject { & $select -Select ask-anything -SkinPath (Join-Path (Join-Path $root 'config') 'demo-skin.json') } 'Refusing to write to config.demo-skin.json: git tracks it' '-Select never writes to a tracked file'
+    Reject { & $select -Select ask-anything -SkinPath (Join-Path (Join-Path $root 'config') 'demo-skin.json') } 'Refusing to write to config.demo-skin.json: it is a skin this repo ships as a template' '-Select never writes to a shipped template skin'
     Check ((Get-Content -LiteralPath (Join-Path $root 'config\demo-skin.json') -Raw) -match '"requiredScenarios": \["T09", "T11"\]') 'The tracked default skin is untouched'
     Reject { & $select -Select 'ask-anything,nope' -SkinPath $skinPath } "Unknown scenario 'nope'" '-Select rejects an unknown id'
     $noKey = Join-Path $work 'no-key.json'
@@ -219,6 +224,81 @@ try {
         }
     }
     Check ($catalog.scenarios.Count -eq @(Get-ChildItem -LiteralPath (Join-Path $root 'docs\scenarios\out') -Filter '*.html' | Where-Object { $_.Name -notin 'index.html', 'gallery-bundle.html' }).Count) 'Every diagram page has a scenario'
+
+    # ---- the write guard fails closed ----
+    function New-RepoCopy([string]$Name, [switch]$Git) {
+        $copy = Join-Path $work $Name
+        New-Item -ItemType Directory -Path $copy | Out-Null
+        foreach ($folder in 'scripts', 'config') { Copy-Item -LiteralPath (Join-Path $root $folder) -Destination (Join-Path $copy $folder) -Recurse }
+        [IO.File]::WriteAllText((Join-Path $copy '.gitignore'), ".local/`n")
+        if ($Git) {
+            & git -C $copy init -q 2>$null | Out-Null
+            & git -C $copy add -A 2>$null | Out-Null
+        }
+        return $copy
+    }
+    $plainSkin = Get-Content -LiteralPath (Join-Path $root 'config\demo-skin.json') -Raw
+    # A copy of the repo with no .git (a zip download or an exported copy): git cannot say what is tracked, so only .local is writable.
+    $noGit = New-RepoCopy 'no-git'
+    $noGitSelect = Join-Path $noGit 'scripts\Select-SreScenarios.ps1'
+    $shippedBefore = Get-Content -LiteralPath (Join-Path $noGit 'config\demo-skin.json') -Raw
+    Reject { & $noGitSelect -Select ask-anything -SkinPath (Join-Path $noGit 'config\demo-skin.json') } 'ships as a template' 'Without .git the shipped template skin is still refused, by name'
+    Check ((Get-Content -LiteralPath (Join-Path $noGit 'config\demo-skin.json') -Raw) -ceq $shippedBefore) 'The shipped template skin in a copy without .git is untouched'
+    $otherShipped = Join-Path $noGit 'config\dummy-customer.demo-skin.json'
+    Reject { & $noGitSelect -Select ask-anything -SkinPath $otherShipped } 'ships as a template' 'The other shipped skin is refused too'
+    $insideCopy = Join-Path $noGit 'my-skin.json'
+    Set-Content -LiteralPath $insideCopy -Value $plainSkin -NoNewline
+    Reject { & $noGitSelect -Select ask-anything -SkinPath $insideCopy } 'not a git repository' 'Without .git any other file under the repo is refused'
+    New-Item -ItemType Directory -Path (Join-Path $noGit '.local') | Out-Null
+    $localSkin = Join-Path $noGit '.local\sre-skin.json'
+    Set-Content -LiteralPath $localSkin -Value $plainSkin -NoNewline
+    $null = & $noGitSelect -Select ask-anything -SkinPath $localSkin
+    Check ((Get-Content -LiteralPath $localSkin -Raw) -match '"requiredScenarios": \["ASK"\]') 'Without .git a skin under .local is still writable'
+    $outside = Join-Path $work 'outside-skin.json'
+    Set-Content -LiteralPath $outside -Value $plainSkin -NoNewline
+    $null = & $noGitSelect -Select ask-anything -SkinPath $outside
+    Check ((Get-Content -LiteralPath $outside -Raw) -match '"requiredScenarios": \["ASK"\]') 'A skin outside the repo is writable without .git'
+    # A real git repository: tracked files and unignored files are refused, ignored ones are not.
+    if (Get-Command git -ErrorAction SilentlyContinue) {
+        $withGit = New-RepoCopy 'with-git' -Git
+        $gitSelect = Join-Path $withGit 'scripts\Select-SreScenarios.ps1'
+        $trackedSkin = Join-Path $withGit 'config\team-skin.json'
+        Set-Content -LiteralPath $trackedSkin -Value $plainSkin -NoNewline
+        & git -C $withGit add -- 'config/team-skin.json' 2>$null | Out-Null
+        Reject { & $gitSelect -Select ask-anything -SkinPath $trackedSkin } 'git tracks it' 'A tracked file is refused'
+        $untracked = Join-Path $withGit 'scratch-skin.json'
+        Set-Content -LiteralPath $untracked -Value $plainSkin -NoNewline
+        Reject { & $gitSelect -Select ask-anything -SkinPath $untracked } 'git does not ignore it' 'An untracked file git does not ignore is refused'
+        New-Item -ItemType Directory -Path (Join-Path $withGit '.local') | Out-Null
+        $ignored = Join-Path $withGit '.local\sre-skin.json'
+        Set-Content -LiteralPath $ignored -Value $plainSkin -NoNewline
+        $null = & $gitSelect -Select ask-anything -SkinPath $ignored
+        Check ((Get-Content -LiteralPath $ignored -Raw) -match '"requiredScenarios": \["ASK"\]') 'A file in a git-ignored folder is writable'
+    }
+
+    # ---- editing the skin: only sre.requiredScenarios changes ----
+    $twoKeys = Join-Path $work 'two-keys.json'
+    $data = $plainSkin | ConvertFrom-Json -AsHashtable
+    $ordered = [ordered]@{ extra = [ordered]@{ requiredScenarios = @('KEEP') }; Other = [ordered]@{ RequiredScenarios = @('CASE') } }
+    foreach ($key in $data.Keys) { $ordered[$key] = $data[$key] }
+    [IO.File]::WriteAllText($twoKeys, ($ordered | ConvertTo-Json -Depth 30))
+    $null = & $select -Select ask-anything -SkinPath $twoKeys
+    $after = Get-Content -LiteralPath $twoKeys -Raw | ConvertFrom-Json -AsHashtable
+    Check (($after.sre.requiredScenarios -join ',') -ceq 'ASK' -and ($after.extra.requiredScenarios -join ',') -ceq 'KEEP' -and ($after.Other.RequiredScenarios -join ',') -ceq 'CASE') 'With two keys of that name only sre.requiredScenarios changes; the other key and a differently cased key keep their values'
+    $oneKey = Join-Path $work 'one-key.json'
+    $ordered2 = [ordered]@{ Other = [ordered]@{ RequiredScenarios = @('CASE') } }
+    foreach ($key in $data.Keys) { $ordered2[$key] = $data[$key] }
+    $oneText = $ordered2 | ConvertTo-Json -Depth 30
+    [IO.File]::WriteAllText($oneKey, $oneText)
+    $null = & $select -Select ask-anything, it-remembers -SkinPath $oneKey
+    $oneAfter = Get-Content -LiteralPath $oneKey -Raw
+    Check (($oneAfter | ConvertFrom-Json -AsHashtable).Other.RequiredScenarios -join ',' -ceq 'CASE' -and ($oneAfter | ConvertFrom-Json -AsHashtable).sre.requiredScenarios.Count -eq 2) 'A differently cased key is not touched when the real key is replaced in place'
+    $noSre = Join-Path $work 'no-sre.json'
+    [IO.File]::WriteAllText($noSre, '{ "azure": { "namePrefix": "demo" } }')
+    $noSreOutput = (& $select -Select ask-anything -SkinPath $noSre) -join "`n"
+    $noSreAfter = Get-Content -LiteralPath $noSre -Raw | ConvertFrom-Json -AsHashtable
+    Check (($noSreAfter.sre.requiredScenarios -join ',') -ceq 'ASK' -and $noSreAfter.azure.namePrefix -ceq 'demo' -and $noSreOutput -match 'had no "sre" section') 'A skin with no sre section gets one with requiredScenarios, and -Select says what else to copy'
+
     Write-Output "$count scenario catalog, selector and switch assertions passed; offline only."
 } finally {
     if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }

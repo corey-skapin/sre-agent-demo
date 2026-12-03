@@ -53,7 +53,33 @@ function Get-Scenario([string]$Id) {
     return $found[0]
 }
 function Get-StatusText($s) { "$(Get-SreStateLabel -State $s.status.state -Catalog $catalog)" + $(if ($s.status.preview -or @($s.needs['previewFeatures']).Count) { ', preview feature' } else { '' }) }
-function Get-TimeText($s) { "build: $(Get-SreFirstSentence $s.run.buildTime) run: $(Get-SreFirstSentence $s.run.runTime)" }
+function Get-SkinWriteRefusal([string]$FullPath) {
+    # Returns why this file must not be written, or $null when it may be. It fails closed: when it cannot tell, it refuses.
+    $root = [IO.Path]::GetFullPath($repoRoot).TrimEnd('\', '/')
+    $separator = [IO.Path]::DirectorySeparatorChar
+    if (-not $FullPath.StartsWith($root + $separator, [StringComparison]::OrdinalIgnoreCase)) { return $null }
+    $relative = [IO.Path]::GetRelativePath($root, $FullPath)
+    $shipped = @('config\demo-skin.json') + @(Get-ChildItem -LiteralPath (Join-Path $root 'config') -Filter '*.demo-skin.json' -File -ErrorAction SilentlyContinue | ForEach-Object { "config\$($_.Name)" })
+    if (($shipped | ForEach-Object { $_.Replace('\', [string]$separator) }) -contains $relative) {
+        return "Refusing to write to ${relative}: it is a skin this repo ships as a template. Copy it to a private folder outside the repo as sre-skin.json and pass that."
+    }
+    $git = Get-Command git -ErrorAction SilentlyContinue
+    $ownRepo = $false
+    if ($git) {
+        $top = (& git -C $root rev-parse --show-toplevel 2>$null)
+        if ($LASTEXITCODE -eq 0 -and $top) { $ownRepo = ([IO.Path]::GetFullPath($top).TrimEnd('\', '/') -ieq $root) }
+    }
+    if ($ownRepo) {
+        & git -C $root ls-files --error-unmatch -- $relative 2>$null | Out-Null
+        if ($LASTEXITCODE -eq 0) { return "Refusing to write to ${relative}: git tracks it. Keep your skin in a private folder outside the repo." }
+        & git -C $root check-ignore -q -- $relative 2>$null
+        if ($LASTEXITCODE -eq 0) { return $null }
+        return "Refusing to write to ${relative}: it is inside the repo and git does not ignore it. Keep your skin in a private folder outside the repo, or under .local/."
+    }
+    # No git repository of its own (a zip download or exported copy), or git is missing: only the ignored .local folder is known to be private.
+    if ($relative.StartsWith('.local' + $separator, [StringComparison]::OrdinalIgnoreCase)) { return $null }
+    return "Refusing to write to ${relative}: this folder is not a git repository (or git is missing), so I cannot tell whether the file is tracked. Keep your skin outside the repo, or under .local/."
+}
 function Write-BulletList([string]$Heading, [object[]]$Items) {
     if (-not @($Items).Count) { return }
     ''; $Heading
@@ -62,7 +88,14 @@ function Write-BulletList([string]$Heading, [object[]]$Items) {
 
 if ($PSCmdlet.ParameterSetName -eq 'List') {
     foreach ($s in $scenarios) {
-        "$($s.id) | $($s.name) | $($s.pitch) | status: $(Get-StatusText $s) | needs: $(Get-SreScenarioNeedsText -Scenario $s) | time: $(Get-TimeText $s) | Approve clicks: $($s.run.approveClicks)"
+        "$($s.name) ($($s.id))"
+        "  $($s.pitch)"
+        "  State: $(Get-StatusText $s)"
+        "  Needs: $(Get-SreScenarioNeedsText -Scenario $s)"
+        "  Build: $(Get-SreFirstSentence $s.run.buildTime)"
+        "  Run: $(Get-SreFirstSentence $s.run.runTime)"
+        "  Approve clicks: $($s.run.approveClicks)"
+        ''
     }
     return
 }
@@ -124,28 +157,25 @@ if (-not (Test-Path -LiteralPath $SkinPath -PathType Leaf)) {
     throw "Skin file not found: ${SkinPath}. Copy config\demo-skin.json to your private folder as sre-skin.json first, then run this again."
 }
 $fullSkinPath = (Resolve-Path -LiteralPath $SkinPath).ProviderPath
-$insideRepo = $fullSkinPath.StartsWith($repoRoot.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)
-if ($insideRepo) {
-    $relative = [IO.Path]::GetRelativePath($repoRoot, $fullSkinPath)
-    $tracked = $true
-    if (Get-Command git -ErrorAction SilentlyContinue) {
-        & git -C $repoRoot ls-files --error-unmatch -- $relative 2>$null | Out-Null
-        $tracked = $LASTEXITCODE -eq 0
-    }
-    if ($tracked) { throw "Refusing to write to ${relative}: git tracks it, or git is not available to check. Keep your skin in a private folder outside the repo (.local/ is ignored by git)." }
-}
+$refusal = Get-SkinWriteRefusal -FullPath $fullSkinPath
+if ($refusal) { throw $refusal }
 
 $switches = @($resolved.BuildableSwitches)
 $skipped = @($resolved.Switches | Where-Object { $_ -notin $switches })
 $original = [IO.File]::ReadAllText($fullSkinPath)
 $array = '[' + (($switches | ForEach-Object { '"' + $_ + '"' }) -join ', ') + ']'
-$pattern = '("requiredScenarios"\s*:\s*)\[[^\]]*\]'
+$matcher = [regex]::new('("requiredScenarios"\s*:\s*)\[[^\]]*\]')
+$addedSre = $false
 if (-not $switches.Count) {
     $updated = $null
-} elseif ([regex]::IsMatch($original, $pattern)) {
-    $updated = [regex]::Replace($original, $pattern, { param($m) $m.Groups[1].Value + $array }, 1)
+} elseif ($matcher.Matches($original).Count -eq 1) {
+    # Exactly one such key: change it in place and leave the rest of the file as you wrote it.
+    $evaluator = [Text.RegularExpressions.MatchEvaluator] { param($m) $m.Groups[1].Value + $array }
+    $updated = $matcher.Replace($original, $evaluator, 1)
 } else {
+    # None, or more than one (another section may carry the same key name): set sre.requiredScenarios and nothing else.
     $skin = $original | ConvertFrom-Json -Depth 30
+    if (-not $skin.PSObject.Properties['sre']) { $skin | Add-Member -NotePropertyName sre -NotePropertyValue ([pscustomobject]@{}); $addedSre = $true }
     $skin.sre | Add-Member -NotePropertyName requiredScenarios -NotePropertyValue $switches -Force
     $updated = ($skin | ConvertTo-Json -Depth 30) + "`n"
 }
@@ -160,6 +190,7 @@ if ($updated -and $PSCmdlet.ShouldProcess($fullSkinPath, "set sre.requiredScenar
     "Preview only: $fullSkinPath is unchanged."
 }
 
+if ($updated -and $addedSre) { 'Your skin had no "sre" section, so I added one with only requiredScenarios. Copy the rest (accessLevel, targetArcMachine and so on) from config\demo-skin.json.' }
 if ($updated) {
     $schemaPath = Join-Path $repoRoot 'config\demo-skin.schema.json'
     $errs = $null

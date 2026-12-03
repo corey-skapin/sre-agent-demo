@@ -272,7 +272,7 @@ Two alert-driven investigations that start with no one prompting: a real SQL loc
 - **State:** Existing. The Container App investigation (with a Review-approved repair) and the SQL lock timeout investigation (read-only, no repair). The LOB investigation moved into the server room.
 - **Needs:** The Arc estate
 - **Arc estate:** needs the Arc estate today; the target design keeps it.
-- **Time:** build: None beyond the agent build; the workloads come from the Arc estate. Run: Container App: card in 7 to 10 minutes.
+- **Time:** build: None beyond the agent build; the workloads come from the Arc estate. Run: Container App: card in 7 to 10 minutes; SQL: about 4.5 minutes to the report.
 - **Approve clicks:** 1 for the Container App, 0 for SQL.
 - **Page:** [Page](t09-native-containerapp-closed-loop.md). [Diagram](scenarios/out/base-investigations.html).
 

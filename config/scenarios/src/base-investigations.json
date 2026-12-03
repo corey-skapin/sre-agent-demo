@@ -65,7 +65,7 @@
   },
   "run": {
     "buildTime": "None beyond the agent build; the workloads come from the Arc estate.",
-    "runTime": "Container App: card in 7 to 10 minutes. SQL: about 4.5 minutes to the report. One scenario at a time, each with a fresh alert copy; about 25 minutes of faults end to end; one run per scenario per three hours.",
+    "runTime": "Container App: card in 7 to 10 minutes; SQL: about 4.5 minutes to the report. One scenario at a time, each with a fresh alert copy; about 25 minutes of faults end to end; one run per scenario per three hours.",
     "leadTime": "The three-hour cooldown on these plans means one run per scenario per three hours.",
     "approveClicks": "1 for the Container App, 0 for SQL.",
     "humanSteps": ["Click Approve on the Container App card.", "Run each scenario once beforehand."],
