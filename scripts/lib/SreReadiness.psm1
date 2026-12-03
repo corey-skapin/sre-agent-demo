@@ -9,6 +9,7 @@ Import-Module (Join-Path $PSScriptRoot 'SreReleaseExtras.psm1')
 Import-Module (Join-Path $PSScriptRoot 'SreActsExtras.psm1')
 Import-Module (Join-Path $PSScriptRoot 'SreActs.psm1')
 Import-Module (Join-Path $PSScriptRoot 'SreArcServerRoom.psm1')
+Import-Module (Join-Path $PSScriptRoot 'SreScenarios.psm1')
 
 function Get-SreSqlAlertQuery {
     param([string]$MachineResourceId)
@@ -151,18 +152,19 @@ function Get-SreReadinessReport {
             Add-Check 'identity' $identityId $(if ($identityMatches) { 'pass' } else { 'fail' }) $identityId $p.actionConfiguration.identity 'Action and knowledge graph must use the live user-assigned identity.'
             Add-Check 'parent-identity-type' $agentId $(if (($agent.identity.type -replace '\s', '') -eq 'SystemAssigned,UserAssigned') { 'pass' } else { 'fail' }) 'SystemAssigned,UserAssigned' $agent.identity.type 'Validated service compatibility shape; no external workload roles are assigned to the system identity by this repo.'
             $expectedManaged = @("$base/$($groups[1])", "$base/$($groups[2])", "$base/$($groups[1])/providers/Microsoft.OperationalInsights/workspaces/law-$prefix", "$base/$($groups[1])/providers/Microsoft.Insights/actionGroups/ag-$prefix")
-            $scenarios = @(Get-DemoSkinValue -Skin $skin -Path 'sre.requiredScenarios' -Default @('T09', 'T11'))
+            $scenarios = @(Get-SreSkinSwitchList -Skin $skin)
             if ('T09' -in $scenarios) { $expectedManaged += "$base/$($groups[2])/providers/Microsoft.App/containerApps/ca-$prefix-fault" }
-            if ('T10' -in $scenarios -or 'T11' -in $scenarios) { $expectedManaged += "$base/$($groups[1])/providers/Microsoft.HybridCompute/machines/$($skin.sre.targetArcMachine)" }
+            if (@($scenarios | Where-Object { Test-SreSwitchTrait -Switch $_ -Trait arcMachine }).Count) { $expectedManaged += "$base/$($groups[1])/providers/Microsoft.HybridCompute/machines/$($skin.sre.targetArcMachine)" }
             if ('SQL' -in $scenarios -and "$base/$($groups[1])" -notin $p.knowledgeGraphConfiguration.managedResources) {
                 $expectedManaged += "$base/$($groups[1])/providers/Microsoft.HybridCompute/machines/$($skin.sre.sqlTargetArcMachine)"
             }
             if ($release) { $expectedManaged += $release.groupId }
             $missing = @($expectedManaged | Where-Object { $_ -notin $p.knowledgeGraphConfiguration.managedResources })
             Add-Check 'managed-resources' $agentId $(if ($missing.Count) { 'fail' } else { 'pass' }) $expectedManaged $p.knowledgeGraphConfiguration.managedResources "Missing managed IDs: $($missing -join ', ')"
+            $moduleSwitches = @(Get-SreSwitchList -Kind module)
             foreach ($scenario in $scenarios) {
                 # The ASK, MEMORY and PROACTIVE modules have no Arc host or alert of their own; Get-SreActsDataChecks reports on them.
-                if ($scenario -in 'ASK', 'MEMORY', 'PROACTIVE') { continue }
+                if ($scenario -ne 'ARC' -and $scenario -in $moduleSwitches) { continue }
                 if ($scenario -eq 'ARC') {
                     # ARC reuses T11's server and alert (checked under T11). Its one extra is the repair script the agent asks to run on the server.
                     # Informational: the Arc estate may be parked, and the marker survives a park, so this reads the same either way.
@@ -314,9 +316,12 @@ function Get-SreReadinessReport {
                 Add-Check 'identity-grant-boundary' $identityId $(if ($excess.Count -or $platformGrants.Count -gt 1) { 'fail' } else { 'pass' }) 'Requested workload-group profile plus at most one exact AzMonitor platform grant, and the known T12 grants when T12 is required' @($excess | ForEach-Object { $_.id }) "Exact AzMonitor platform grants: $($platformGrants.Count); excess grants: $($excess.Count). Exact retained subscription Monitoring Contributor is permitted with or without a parent or connected incident platform. No role is created or revoked."
                 Add-Check 'azure-monitor-alert-access' $identityId $(if (-not $monitorConnected) { 'skipped' } elseif ($platformGrants.Count -eq 1) { 'pass' } else { 'fail' }) 'One exact platform grant when AzMonitor is selected' @($platformGrants | ForEach-Object { $_.id }) 'Azure Monitor scanning requires subscription Monitoring Contributor. Pass -GrantAzureMonitorAlertAccess to confirm you want that IAM grant; IaC supplies platform selection, not this grant.' $monitorConnected
             }
+            $arcGroupFound = $false
             foreach ($rg in $groups[1..2]) {
                 $scope = "$base/$rg"
-                if (-not (Read-AzJson @('group', 'exists', '-n', $rg))) {
+                $groupFound = [bool](Read-AzJson @('group', 'exists', '-n', $rg))
+                if ($rg -eq $groups[1]) { $arcGroupFound = $groupFound }
+                if (-not $groupFound) {
                     Add-Check "rbac-$rg" $scope 'fail' 'Scope available for Active' 'absent' 'Scope is absent.'
                     continue
                 }
@@ -331,6 +336,11 @@ function Get-SreReadinessReport {
                 $extraRoles = @($observed | Where-Object { $_ -notin $expectedRoles })
                 $valid = -not $missingRoles.Count -and -not $extraRoles.Count -and $observed.Count -eq $expectedRoles.Count -and @($owned | Where-Object scope -NE $scope).Count -eq 0
                 Add-Check "rbac-$rg" $scope $(if ($valid) { 'pass' } else { 'fail' }) $expectedRoles $observed 'Checks missing/excess/duplicate grants, including inherited grants; never revokes roles.'
+            }
+            # Every scenario in the catalog needs the Arc estate today (needs.arc.today). This repo never deploys it, so say so plainly when it is not there.
+            $arcScenarios = @(Get-SreArcDependentScenario -Switches @(Get-SreSkinSwitchList -Skin $skin))
+            if ($arcScenarios.Count) {
+                Add-Check 'estate-required-by-scenarios' "$base/$($groups[1])" $(if ($arcGroupFound) { 'pass' } else { 'fail' }) "The Arc estate group $($groups[1]) from arc-demo" $(if ($arcGroupFound) { 'present' } else { 'absent' }) $(if ($arcGroupFound) { "Needed by: $(($arcScenarios | ForEach-Object { $_.id }) -join ', ')." } else { "The selected scenarios ($(($arcScenarios | ForEach-Object { $_.id }) -join ', ')) need the Arc estate, and group $($groups[1]) was not found. Deploy and wake arc-demo first; this repo never deploys the estate." })
             }
         }
     } catch {

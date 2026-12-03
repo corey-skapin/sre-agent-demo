@@ -1,0 +1,204 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SRE demo scenario catalog",
+  "description": "Single source of truth for every demo scenario. Diagrams, README tables, the selector, readiness checks and runsheets all read this file.",
+  "type": "object",
+  "required": ["schemaVersion", "lanes", "stateLevels", "evidenceLevels", "scenarios"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "asOf": { "type": "string", "description": "d/M/yyyy the content was last checked against the repos" },
+    "lanes": {
+      "type": "array",
+      "description": "Swim lanes used by every scenario timeline, in display order.",
+      "items": { "type": "object", "required": ["id", "label", "who"], "properties": { "id": { "type": "string" }, "label": { "type": "string" }, "who": { "type": "string" } } }
+    },
+    "stateLevels": {
+      "type": "array",
+      "description": "The two states a scenario or depth can be in: existing (built and in the repo today) or to-build.",
+      "items": { "type": "object", "required": ["id", "label", "meaning"], "properties": { "id": { "enum": ["existing", "to-build"] }, "label": { "type": "string" }, "meaning": { "type": "string" } } }
+    },
+    "evidenceLevels": {
+      "type": "array",
+      "description": "How a step's timing is backed.",
+      "items": { "type": "object", "required": ["id", "label", "meaning"], "properties": { "id": { "type": "string" }, "label": { "type": "string" }, "meaning": { "type": "string" } } }
+    },
+    "impressiveTests": {
+      "type": "array",
+      "description": "The six tests a scenario's value.impressive[].test must come from.",
+      "items": { "type": "object", "required": ["id", "label", "meaning"], "properties": { "id": { "type": "string" }, "label": { "type": "string" }, "meaning": { "type": "string" } } }
+    },
+    "defaultSwitches": {
+      "type": "array",
+      "description": "What a skin with no sre.requiredScenarios builds.",
+      "items": { "type": "string" }
+    },
+    "switchTraits": {
+      "type": "object",
+      "description": "The switches the skin schema accepts today, with what the scripts need to know about each. A switch a scenario lists but this omits is not built as a switch yet.",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["kind"],
+        "properties": {
+          "kind": { "enum": ["workload", "module", "legacy"] },
+          "baseHandler": { "type": "boolean", "description": "Uses the shared handler instructions." },
+          "responsePlan": { "type": "boolean", "description": "Gets its own Review-mode response plan." },
+          "arcMachine": { "type": "boolean", "description": "Reads sre.targetArcMachine." },
+          "walkthrough": { "type": "boolean", "description": "Has a scene in the presenter walk-through (config/runsheet/base-investigations-*.md)." },
+          "context": { "type": "array", "items": { "type": "string" }, "description": "Presenter-context fields the guide needs once this switch is selected." },
+          "needs": {
+            "type": "array",
+            "description": "Switches that must also be on, with the reason and page used in the error message.",
+            "items": { "type": "object", "required": ["switch", "because", "doc"], "properties": { "switch": { "type": "string" }, "because": { "type": "string" }, "doc": { "type": "string" } } }
+          }
+        }
+      }
+    },
+    "chooser": {
+      "type": "object",
+      "description": "How Help me choose and Select-SreScenarios.ps1 -Signals map answers onto fit.signals and fit.audience. readiness maps a state to points.",
+      "required": ["audience", "story", "serversArc", "githubYes", "readiness", "shortest"],
+      "properties": {
+        "note": { "type": "string" },
+        "audience": { "type": "array", "items": { "$ref": "#/$defs/chooserGroup" } },
+        "story": { "type": "array", "items": { "$ref": "#/$defs/chooserGroup" } },
+        "serversArc": { "type": "object", "required": ["signals"], "properties": { "signals": { "type": "array", "items": { "type": "string" } } } },
+        "githubYes": { "type": "object", "required": ["signals"], "properties": { "signals": { "type": "array", "items": { "type": "string" } } } },
+        "readiness": { "type": "object", "additionalProperties": { "type": "integer" } },
+        "shortest": { "type": "array", "items": { "type": "object", "required": ["scenario", "minutes", "path", "quote"], "properties": { "scenario": { "type": "string" }, "minutes": { "type": "number" }, "path": { "type": "string" }, "quote": { "type": "string" } } } }
+      }
+    },
+    "scenarios": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/scenario" }
+    }
+  },
+  "$defs": {
+    "chooserGroup": {
+      "type": "object",
+      "required": ["id", "label", "signals", "words"],
+      "properties": { "id": { "type": "string" }, "label": { "type": "string" }, "signals": { "type": "array", "items": { "type": "string" } }, "words": { "type": "array", "items": { "type": "string" } } }
+    },
+    "scenario": {
+      "type": "object",
+      "required": ["id", "name", "pitch", "status", "switches", "value", "fit", "needs", "run", "steps", "build", "runsheet"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+        "order": { "type": "integer" },
+        "name": { "type": "string" },
+        "pitch": { "type": "string", "description": "One sentence a stranger can understand." },
+        "switches": { "type": "array", "items": { "type": "string" }, "description": "Values for sre.requiredScenarios that turn this scenario on." },
+        "status": {
+          "type": "object",
+          "required": ["state", "summary"],
+          "properties": {
+            "state": { "enum": ["existing", "to-build"], "description": "existing: built and in the repo today. to-build: designed only. Run history belongs in docs/status-and-evidence.md, not here." },
+            "summary": { "type": "string", "description": "What exists and what does not. No run counts or dates." },
+            "preview": { "type": "boolean", "description": "Relies on a preview Microsoft feature." },
+            "newInV2": { "type": "boolean" }
+          }
+        },
+        "depths": {
+          "type": "array",
+          "description": "Optional variants of the same story (for example rollback, blind, prove).",
+          "items": { "type": "object", "required": ["id", "name", "summary", "state"], "properties": { "id": { "type": "string" }, "name": { "type": "string" }, "summary": { "type": "string" }, "state": { "enum": ["existing", "to-build"] } } }
+        },
+        "value": {
+          "type": "object",
+          "required": ["shows", "proves", "impressive", "canClaim", "mustNotClaim"],
+          "properties": {
+            "shows": { "type": "string" },
+            "proves": { "type": "array", "items": { "type": "string" } },
+            "impressive": { "type": "array", "description": "Which of the six tests it meets: unscripted, measured, crosses-a-boundary, unasked, lands-where-people-work, safe-by-construction.", "items": { "type": "object", "required": ["test", "how"], "properties": { "test": { "type": "string" }, "how": { "type": "string" } } } },
+            "canClaim": { "type": "array", "items": { "type": "string" } },
+            "mustNotClaim": { "type": "array", "items": { "type": "string" } },
+            "realWorld": { "type": "string", "description": "Where real teams do this, with the evidence label." }
+          }
+        },
+        "fit": {
+          "type": "object",
+          "required": ["audience", "goodWhen", "poorWhen", "questions"],
+          "properties": {
+            "audience": { "type": "array", "items": { "type": "string" } },
+            "goodWhen": { "type": "array", "items": { "type": "string" } },
+            "poorWhen": { "type": "array", "items": { "type": "string" } },
+            "questions": { "type": "array", "description": "Questions an AI asks a customer to score fit.", "items": { "type": "string" } },
+            "signals": { "type": "array", "description": "Short tags used for matching and filters.", "items": { "type": "string" } }
+          }
+        },
+        "needs": {
+          "type": "object",
+          "required": ["arc"],
+          "properties": {
+            "arc": { "type": "object", "required": ["today", "target"], "properties": { "today": { "type": "boolean" }, "target": { "type": "boolean" }, "note": { "type": "string" } } },
+            "github": { "type": "boolean" },
+            "appServiceQuota": { "type": "boolean" },
+            "accessLevel": { "type": "string" },
+            "extraResources": { "type": "array", "items": { "type": "string" } },
+            "requires": { "type": "array", "items": { "type": "string" }, "description": "Scenario ids that must also be on." },
+            "worksBestWith": { "type": "array", "items": { "type": "string" } },
+            "conflicts": { "type": "array", "items": { "type": "string" } },
+            "previewFeatures": { "type": "array", "items": { "type": "string" } }
+          }
+        },
+        "run": {
+          "type": "object",
+          "required": ["buildTime", "runTime", "approveClicks", "humanSteps"],
+          "properties": {
+            "buildTime": { "type": "string" },
+            "runTime": { "type": "string" },
+            "leadTime": { "type": "string", "description": "What you must start early." },
+            "approveClicks": { "type": "string" },
+            "humanSteps": { "type": "array", "items": { "type": "string" } },
+            "cost": { "type": "string" },
+            "resetTime": { "type": "string" }
+          }
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "lane", "title", "detail", "evidence"],
+            "properties": {
+              "id": { "type": "string" },
+              "lane": { "type": "string" },
+              "title": { "type": "string" },
+              "detail": { "type": "string" },
+              "onScreen": { "type": "string", "description": "What the audience sees at this point." },
+              "command": { "type": "string" },
+              "timing": { "type": "string", "description": "Measured or estimated time, relative to a stated start." },
+              "evidence": { "enum": ["measured", "estimate", "not-measured", "not-built"] },
+              "approve": { "type": "boolean", "description": "A person clicks Approve here." },
+              "depth": { "type": "string", "description": "Which depth of the scenario this step belongs to (matches a depths[].id). Omit when the scenario has no depths." },
+              "value": { "type": "string", "description": "The value this step showcases." },
+              "risk": { "type": "string", "description": "What can go wrong." },
+              "after": { "type": "array", "items": { "type": "string" }, "description": "Step ids this follows. Default: the previous step." }
+            }
+          }
+        },
+        "build": {
+          "type": "object",
+          "required": ["resources"],
+          "properties": {
+            "resources": { "type": "array", "items": { "type": "object", "required": ["name", "kind", "state"], "properties": { "name": { "type": "string" }, "kind": { "type": "string" }, "state": { "enum": ["new", "reused", "estate", "agent"] }, "group": { "type": "string" }, "note": { "type": "string" } } } },
+            "links": { "type": "array", "items": { "type": "object", "required": ["from", "to", "label"], "properties": { "from": { "type": "string" }, "to": { "type": "string" }, "label": { "type": "string" } } } },
+            "grants": { "type": "array", "items": { "type": "string" } },
+            "guardrails": { "type": "array", "items": { "type": "string" } }
+          }
+        },
+        "runsheet": {
+          "type": "object",
+          "description": "Which presenter-runsheet fragments (config/runsheet) this scenario contributes, and where they sit in the running order.",
+          "required": ["order", "parts"],
+          "properties": {
+            "order": { "type": "integer", "description": "Position in the assembled runsheet. Not the catalog order: the guide runs the walk-through first, then the acts in act order." },
+            "parts": { "type": "array", "items": { "type": "object", "required": ["file", "switches"], "properties": { "file": { "type": "string" }, "slot": { "type": "string", "description": "Omit for a block of its own; a named slot is spliced into a placeholder in another fragment." }, "switches": { "type": "array", "items": { "type": "string" }, "description": "The fragment is included when any of these switches is selected." }, "with": { "type": "array", "items": { "type": "string" }, "description": "And all of these are selected too." }, "without": { "type": "array", "items": { "type": "string" }, "description": "And none of these is selected." }, "actual": { "type": "boolean", "description": "Test what you selected, not the narrative set (an older saved guide always narrated SQL)." } } } }
+          }
+        },
+        "links": {
+          "type": "object",
+          "properties": { "doc": { "type": "string" }, "runsheet": { "type": "string" }, "evidenceNote": { "type": "string" } }
+        }
+      }
+    }
+  }
+}

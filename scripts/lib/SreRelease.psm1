@@ -1,6 +1,7 @@
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'DemoSkin.psm1')
 Import-Module (Join-Path $PSScriptRoot 'SreRuntime.psm1')
+Import-Module (Join-Path $PSScriptRoot 'SreScenarios.psm1')
 
 # T12, "the Friday release": a ticketing web app on App Service that an app release breaks. This module holds the names,
 # URLs and grants every script shares, so Deploy, readiness, Hibernate and the scenario runner agree on them.
@@ -10,7 +11,7 @@ $script:GitHubHost = 'github.com'
 
 function Test-SreReleaseScenario {
     param([Parameter(Mandatory)][object]$Skin)
-    return 'T12' -in @(Get-DemoSkinValue -Skin $Skin -Path 'sre.requiredScenarios' -Default @('T09', 'T11'))
+    return 'T12' -in @(Get-SreSkinSwitchList -Skin $Skin)
 }
 
 function Get-SreReleaseSiteSuffix {

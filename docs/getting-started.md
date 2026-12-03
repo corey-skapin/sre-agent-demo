@@ -106,7 +106,15 @@ script for the SRE half of the demo. [How and what goes in the context](ai-deplo
 
 ## 7. Add more demos
 
-Each of these has prerequisites, so read its page before you add the switch:
+Run `.\scripts\Select-SreScenarios.ps1 -List` to see every scenario, `-Describe <id>` for the
+questions to ask your customer and what each costs, or `-Signals ops, infra, servers-arc` to
+rank them for the room ([choosing a demo](choosing-a-demo.md)). Then
+`.\scripts\Select-SreScenarios.ps1 -Select <ids> -SkinPath <PRIVATE_LAB_FOLDER>\sre-skin.json`
+(add `-WhatIf` to preview) writes the switches into your private skin, adds what each scenario
+requires and prints what will be built, the lead times, the cost, the Approve clicks and what is
+still to build. It refuses a scenario that isn't built yet.
+
+Each of these has prerequisites, so read its page before you build:
 
 - `T12` needs a `release` section in your skin, a published copy of the app repository
   and the ticketing workload deployed **before** the agent (with a 30-minute lead time
@@ -114,11 +122,14 @@ Each of these has prerequisites, so read its page before you add the switch:
 - `PROACTIVE` also needs `T12`. `ARC` also needs `T11` and the `High` access level.
 - `ASK` and `MEMORY` need nothing else.
 
-Add the switches to `sre.requiredScenarios` in your private skin. On a new build they
-apply with everything else. On a running agent, preview with
+You can also add the switches to `sre.requiredScenarios` in your private skin by hand. On a
+new build they apply with everything else. On a running agent, preview with
 `Initialize-SreConfiguration.ps1 -Inspect`, then apply with a new `-BackupPath` outside
 the repo ([how](sre-response-plan-automation.md#render-inspect-and-apply)).
-The demo menu is in the [root README](../README.md#pick-your-demo).
+The demo menu is in the [root README](../README.md#pick-your-demo). Build only what you
+choose: a skin that lists only `ASK`, for example, builds no Container App or LOB checks.
+Readiness fails clearly when a scenario you chose needs the Arc estate and its resource group
+isn't there.
 
 ## 8. Stop paying for it
 

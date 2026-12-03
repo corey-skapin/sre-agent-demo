@@ -1,0 +1,113 @@
+{
+  "id": "cross-layer",
+  "order": 2,
+  "name": "Where does the problem actually live?",
+  "pitch": "Everything deployed 'Succeeded' and checkout still fails; the agent walks app, identity, network and DNS and finds a cause two layers away from the symptom.",
+  "switches": ["T13"],
+  "status": {
+    "state": "to-build",
+    "summary": "Designed only. Nothing is built.",
+    "preview": false,
+    "newInV2": true
+  },
+  "value": {
+    "shows": "A multi-layer fault where the symptom and the cause sit in different resources. The agent eliminates layers one by one, finds a private DNS zone with no link to the app's network, proposes one Review card to restore the link, and hands the permanent fix to Copilot as a pull request to the Bicep.",
+    "proves": [
+      "The agent reads code and infrastructure together, not just logs.",
+      "It reasons across layers (app, config, identity, network, DNS) and shows its elimination.",
+      "The fix stays version-controlled: the permanent change is a pull request, proved with `what-if` as exactly one added resource.",
+      "A green deployment is not a healthy system."
+    ],
+    "impressive": [
+      { "test": "crosses-a-boundary", "how": "The cause is in the network layer; the symptom is in the app." },
+      { "test": "unasked", "how": "It finds the broken link nobody pointed it at." },
+      { "test": "lands-where-people-work", "how": "The permanent fix is a pull request to the infrastructure code." }
+    ],
+    "canClaim": [
+      "(Once built and run) The agent identified a missing private DNS link as the cause and proposed one reversible change behind a click."
+    ],
+    "mustNotClaim": [
+      "That it works today: the demo is not built.",
+      "That the agent finds every multi-layer fault. The design plants one cause only; a second cause (a missing data-plane role) would need a role-assignment write and is left to the pull request."
+    ],
+    "realWorld": "A Microsoft engineer's walkthrough (community write-up, 30/12/2025): a web app with a private endpoint and SQL failed with 'Login failed'; the agent traced app code, Bicep, DNS and identity, opened an issue and Copilot's pull request fixed it. A single run."
+  },
+  "fit": {
+    "audience": ["Developers", "Platform and cloud engineering teams", "Cloud architects"],
+    "goodWhen": [
+      "The team has lost a day to a deployment that succeeded but a service that did not work.",
+      "They use private endpoints, private DNS, VNet integration or managed identities.",
+      "They keep infrastructure as code in a repository."
+    ],
+    "poorWhen": [
+      "A pure executive audience: the value is detailed and technical.",
+      "The estate has no private networking: the pain won't land.",
+      "Time is under 15 minutes: the investigation is long."
+    ],
+    "questions": [
+      "Does your team use private endpoints or private DNS zones?",
+      "When did you last have a deployment that said 'Succeeded' but the app didn't work?",
+      "Is your infrastructure in Bicep or Terraform in a repository?",
+      "Who finds these faults today: the app team, the platform team or a specialist?"
+    ],
+    "signals": ["private-networking", "iac", "bicep", "developers", "platform-team", "multi-layer"]
+  },
+  "needs": {
+    "arc": { "today": true, "target": false, "note": "Needs the Friday release, and the agent's own build reads the Arc estate today. It could run on the stand-alone base once that exists." },
+    "github": true,
+    "appServiceQuota": true,
+    "requires": ["friday-release"],
+    "extraResources": [
+      "A storage account behind a private endpoint, a virtual network, VNet integration for the web app, a private DNS zone, in the ticketing group",
+      "The dependency's Bicep in the app repository so the agent reads code and infrastructure together",
+      "One new network write grant for the agent"
+    ],
+    "previewFeatures": []
+  },
+  "run": {
+    "buildTime": "Not measured (not built). Size L.",
+    "runTime": "Not measured.",
+    "approveClicks": "1 (the DNS link card), plus 1 for the GitHub issue.",
+    "humanSteps": ["Click Approve on the network card.", "Click Approve on the GitHub card if you take the hand-off."],
+    "cost": "VNet integration adds no cost on Basic plans; the storage account and private endpoint add small charges. Estimate only.",
+    "resetTime": "Not measured."
+  },
+  "steps": [
+    { "id": "fault", "lane": "you", "title": "Deploy the template without the DNS link", "detail": "A fault script deploys the dependency template with the private DNS zone's link to the app's virtual network left out. Every deployment reports Succeeded.", "evidence": "not-built", "timing": "Not built", "value": "A green deployment that is quietly broken." },
+    { "id": "symptom", "lane": "screen", "title": "Checkout fails; everything looks green", "detail": "The app is up and its health check passes, but storing an order fails. The portal shows every resource healthy.", "onScreen": "Failed checkouts with a storage error; green resources.", "evidence": "not-built", "timing": "Not built" },
+    { "id": "alert", "lane": "trigger", "title": "The checkout-failure alert fires", "detail": "The same Sev2 rule the Friday release uses.", "evidence": "not-built", "timing": "Not built" },
+    { "id": "walk", "lane": "agent", "title": "The agent walks the layers", "detail": "It reads the exception (the storage name resolves to a public address that is firewalled), then the app settings, the VNet integration, the private endpoint, the DNS zone and its links, and the Bicep in the repository. It rules each layer in or out with evidence.", "onScreen": "A layer-by-layer elimination ending at 'the zone has no link to this network'.", "evidence": "not-built", "timing": "Not built", "value": "Cross-layer reasoning with its working shown." },
+    { "id": "card", "lane": "screen", "title": "One Review card", "detail": "One command to create the missing virtual network link on the private DNS zone. Nothing else.", "onScreen": "The exact command on a card.", "evidence": "not-built", "timing": "Not built" },
+    { "id": "approve", "lane": "approver", "title": "You click Approve", "detail": "The command runs under the agent's identity using one new network write grant, scoped to the ticketing group.", "approve": true, "evidence": "not-built", "timing": "Not built", "risk": "DNS caching may delay recovery; the delay is unmeasured." },
+    { "id": "recover", "lane": "agent", "title": "The agent verifies recovery", "detail": "It checks fresh telemetry that checkouts store orders again, and says what it did and did not verify.", "evidence": "not-built", "timing": "Not built" },
+    { "id": "pr", "lane": "agent", "title": "The permanent fix goes to Copilot", "detail": "The agent opens an issue (after an approval click) describing the missing link in the Bicep. Copilot's pull request adds it, and `what-if` shows exactly one added resource.", "approve": true, "evidence": "not-built", "timing": "Not built", "value": "The permanent fix is version-controlled and reviewable." }
+  ],
+  "build": {
+    "resources": [
+      { "name": "Ticketing web app", "kind": "From the Friday release", "state": "reused", "group": "Ticketing group" },
+      { "name": "Virtual network and integration", "kind": "VNet integration for the web app", "state": "new", "group": "Ticketing group", "note": "No extra cost on Basic plans" },
+      { "name": "Storage account", "kind": "Behind a private endpoint", "state": "new", "group": "Ticketing group", "note": "Where the app stores orders" },
+      { "name": "Private DNS zone", "kind": "The link to the network is the planted fault", "state": "new", "group": "Ticketing group" },
+      { "name": "Dependency Bicep", "kind": "In the app repository", "state": "new", "group": "GitHub", "note": "So the agent reads code and infrastructure together" },
+      { "name": "SRE Agent", "kind": "Review mode", "state": "agent", "note": "One new network write grant" }
+    ],
+    "links": [
+      { "from": "Ticketing web app", "to": "Virtual network and integration", "label": "outbound through the network" },
+      { "from": "Virtual network and integration", "to": "Private DNS zone", "label": "link is MISSING (the fault)" },
+      { "from": "Private DNS zone", "to": "Storage account", "label": "name should resolve privately" },
+      { "from": "SRE Agent", "to": "Private DNS zone", "label": "approved: create the link" }
+    ],
+    "grants": ["One new network write grant for the agent, scoped to the ticketing group (like the grant T12 added)"],
+    "guardrails": [
+      "Review mode: the link creation waits for a click",
+      "All new network resources live in the ticketing group: the Arc estate's parity check fails on any private endpoint or private DNS zone left in the Arc infra group, and removing the ticketing group removes them all"
+    ]
+  },
+  "runsheet": {
+    "order": 80,
+    "parts": [
+      {"file": "cross-layer.md", "switches": ["T13"]}
+    ]
+  },
+  "links": { "doc": "docs/t13-cross-layer.md (not yet written)" }
+}

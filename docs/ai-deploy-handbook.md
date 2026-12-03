@@ -23,21 +23,27 @@ Deploy output), then run:
 .\scripts\New-PresenterRunsheet.ps1
 ```
 
-Open the returned `.local/presenter-runsheet.md` to present.
+Open the returned `.local/presenter-runsheet.md` to present. To get a guide that holds only the
+scenarios you selected, pass your private skin:
+`.\scripts\New-PresenterRunsheet.ps1 -SkinPath <PRIVATE_LAB_FOLDER>\sre-skin.json`. The generator
+takes the switches from the skin's `sre.requiredScenarios` unless the context has its own
+`requiredScenarios`, and a skin that names no scenarios gives the guide it always gave.
 The guide belongs to the checkout that generated it: `.local` is gitignored, the
 output path is fixed at `<checkout>\.local\presenter-runsheet.md`, and its link to
 the Arc guide is computed relative to that file. Generate it in the checkout you
 will present from, not in a temporary worktree that will be deleted, and
 regenerate it there after any move or copy (a copied guide has a broken Arc link).
-The generator is offline. It reads JSON and fills the tracked
-`docs/delivery-runsheet.md` source; plain Markdown does not interpolate JSON.
+The generator is offline. It reads JSON and assembles the guide from the fragments
+in `config/runsheet` (one for each scenario, plus a shared opening and close; see
+`config/runsheet/README.md`); plain Markdown does not interpolate JSON.
 Refresh after setup changes. Saved context timestamps describe the inputs,
 not fresh health checks. Don't query Azure solely to generate a document.
 The companion Arc generator can splice this guide into its whole-demo page
 (`New-PresenterRunsheet.ps1 -SreGuidePath <this guide>` in `arc-demo`). It requires
-the template's level-2 headings `This afternoon: verified existing investigations`,
+the guide's level-2 headings `This afternoon: verified existing investigations`,
 `Live faults` and steps 1 to 7 (step 7 exactly `7. Close`), so keep them when editing
-`docs/delivery-runsheet.md`; `tests/Test-PresenterRunsheet.ps1` checks this.
+`config/runsheet/base-investigations-opening.md`, `base-investigations-response-and-existing.md` and `_close.md`;
+`tests/Test-PresenterRunsheet.ps1` checks this.
 
 Context schema version 1 requires these exact nonsecret fields. Start from the
 fictional [`config/demo-context.example.json`](../config/demo-context.example.json):
@@ -61,6 +67,7 @@ current.
 | `sql` (optional) | Object with exactly `machineResourceId`, `alertResourceId`, `responsePlan`, `alertTitleContains`, `eventSource`, saved only after verified SQL setup |
 | `release` (optional) | Object with exactly `appResourceId`, `appUrl`, `repository`, `goodVersion`, `badVersion`, `responsePlan`, saved only after the T12 workload is deployed and `Test-SreReadiness.ps1` passes its `T12-` rows |
 | `acts` (optional) | List of one or more of `ASK`, `MEMORY`, `PROACTIVE` and `ARC`, each once, saved only after `Test-SreReadiness.ps1` passes the modules' `ACTS-` rows. `PROACTIVE` also needs `release` |
+| `requiredScenarios` (optional) | The switches you built. You rarely write it: pass `-SkinPath` and the generator reads your skin's `sre.requiredScenarios`, the list `Select-SreScenarios.ps1` wrote. A list in the context wins over the skin. With a list the guide holds only those scenarios; `SQL` must be listed exactly when you have `sql`, `T12` exactly when you have `release`, and the act modules must match `acts` (or leave `acts` out). With no list at all the guide is read as before: the `T09` and `T11` walk-through, plus whatever `sql`, `release` and `acts` hold |
 | `companionArcRunsheetPath` (optional) | Explicit absolute path to the Arc guide, preferably its generated local copy |
 
 Collect these once, at setup. Your skin stays a setup input; you don't edit it to
@@ -105,11 +112,20 @@ generator rejects it without `release`, and the executive cut needs `PROACTIVE`
 (its governance deck). `ARC` needs no `release`, but its skin needs `T11`. Keep `acts` in step with your skin's
 `sre.requiredScenarios`: list only the modules you built.
 
-The guide is one document for every act, so its context always needs the Container
-App, Arc machine and LOB fields above. A deployment that requires only `T12` can run
-the incident from the [T12 runbook](t12-friday-release.md), but it can't generate the
-guide: the generator rejects the missing fields. Save the full context to get the
-guide, or present T12 from the runbook.
+With no list (no `requiredScenarios` in the context and no `-SkinPath`) the guide is one
+document for every act, so its context needs the Container App, Arc machine and LOB fields
+above. With a list, each selected switch brings only its own scene and asks only for its own
+fields: `T09` the Container App fields (`applicationUrl`, `containerAppResourceId`,
+`containerResponsePlan`), `T11` the LOB fields (`arcMachineResourceId`, `lobResponsePlan`,
+`lobAlertTitleContains`, `lobEventSource`) and `SQL` the `sql` object, and `T11` and `SQL` also
+need `applicationInsightsResourceId` and `logAnalyticsWorkspaceId`. The catalog holds that list
+(`switchTraits.*.context`). So `T11` with `ARC` gives the server-room guide with no Container
+App scene, and `T09` alone gives no LOB or SQL scene. The steps renumber to the ones you have; the
+companion Arc guide splices steps 1 to 7, which only the full `T09` and `T11` walk-through has.
+A deployment that built only `ASK`, `MEMORY` or `T12` can generate a guide for just those scenarios. A scenario that is not built yet renders as a short stub that
+says so and links its diagram, and the packages (the staged 40 minutes, the executive
+cut and the security cut) appear only when what they are built from is selected: each
+one that is missing says so in the guide.
 
 ### LOB investigation validation
 

@@ -60,7 +60,11 @@ Assert-True ((Get-SreAzWarningText -Text "ERROR: real problem`n$extensionWarning
 Assert-True ((Get-SreAzWarningText -Text "WARNING: keep this`r`n") -eq "WARNING: keep this`r`n" -and (Get-SreAzWarningText -Text $null) -eq '') 'Unrelated stderr text and empty input are untouched'
 $skin = Get-DemoSkin -RepoRoot $root
 & (Join-Path $PSScriptRoot 'Test-RepoDefaults.ps1')
+& (Join-Path $PSScriptRoot 'Test-SreScenarios.ps1')
+& (Join-Path $PSScriptRoot 'Test-SreScenarioScoreParity.ps1')
+& (Join-Path $PSScriptRoot 'Test-ScenarioDocs.ps1')
 & (Join-Path $PSScriptRoot 'Test-PresenterRunsheet.ps1')
+& (Join-Path $PSScriptRoot 'Test-RunsheetGolden.ps1')
 & (Join-Path $PSScriptRoot 'Test-LobWarning.ps1')
 Assert-True ($skin.sre.requiredScenarios[0] -is [string]) 'JSON array strings remain strings, not PSCustomObject Length properties'
 foreach ($file in @('demo-skin.json', 'dummy-customer.demo-skin.json')) {
@@ -222,7 +226,7 @@ try {
                 throw "Azure CLI failed (3): synthetic resource inspection $($script:ReadinessFailure)"
             }
             $value = switch -Wildcard ($command) {
-                'group exists*' { $true; break }
+                'group exists*' { if ($script:ReadinessFailure -eq 'no-arc-group' -and $command -like 'group exists -n rg-arc-demo -o json') { $false } else { $true }; break }
                 'resource list*' { @(@{ id = $script:ReadinessIdentityId }, @{ id = $script:ReadinessAgentId }); break }
                 'identity show*' { @{ principalId = '00000000-0000-0000-0000-000000000003' }; break }
                 'resource show*Microsoft.App/agents/*' {
@@ -287,6 +291,8 @@ try {
         Assert-True ($telemetry.Count -eq 1 -and -not $telemetry[0].required -and $telemetry[0].status -eq 'skipped' -and $null -eq $telemetry[0].observed -and $telemetry[0].message -match 'Not evaluated') 'Rehearsal is advisory, explicitly unevaluated and never success-shaped'
         $platform = @($healthyReadiness.checks | Where-Object id -eq 'incident-platform')
         Assert-True ($platform.Count -eq 1 -and -not $platform[0].required -and $platform[0].status -eq 'pass' -and $platform[0].observed -ceq 'AzMonitor' -and $platform[0].message -match 'not scanner health or alert-delivery proof') 'ARM type alone reports configured platform without demanding connection fields or claiming delivery'
+        $estate = @($healthyReadiness.checks | Where-Object id -eq 'estate-required-by-scenarios')
+        Assert-True ($estate.Count -eq 1 -and $estate[0].required -and $estate[0].status -eq 'pass' -and $estate[0].message -match 'base-investigations' -and $estate[0].message -match 'server-room') 'The default T09 and T11 skin names the catalog scenarios that need the Arc estate, and passes when it is there'
     }
     foreach ($case in @('platform-exact','platform-role','platform-scope','platform-principal','platform-duplicate','platform-disconnected','platform-unset','platform-missing')) {
         & $readinessModule { param($Case) $script:ReadinessFailure=$Case } $case
@@ -316,7 +322,12 @@ try {
         Assert-True (@($isolated.checks | Where-Object { $_.id -in $laterChecks -and $_.status -eq 'pass' }).Count -eq $laterChecks.Count) "Data-plane and IAM checks still run after $case"
         Assert-True (@($isolated.checks | Where-Object id -EQ 'inspection-error').Count -eq 0) 'One missing prerequisite never collapses the report'
     }
-    & $readinessModule { $script:ReadinessFailure='' }
+    & $readinessModule { $script:ReadinessFailure = 'no-arc-group' }
+    $noEstate = Get-SreReadinessReport -SubscriptionId $subscription -TenantId $tenant -DesiredState Active
+    $noEstateRow = @($noEstate.checks | Where-Object id -eq 'estate-required-by-scenarios')
+    Assert-True ($noEstate.status -eq 'fail' -and $noEstateRow.Count -eq 1 -and $noEstateRow[0].required -and $noEstateRow[0].status -eq 'fail' -and
+        $noEstateRow[0].message -match 'need the Arc estate' -and $noEstateRow[0].message -match 'server-room, base-investigations' -and $noEstateRow[0].message -match 'never deploys the estate') 'A selected scenario that needs the Arc estate fails readiness clearly, naming the scenarios, when the Arc group is absent'
+    & $readinessModule { $script:ReadinessFailure = '' }
     $sqlSkinPath = [IO.Path]::GetTempFileName()
     try {
         $sqlSkin = Get-Content (Join-Path $root 'config\demo-skin.json') -Raw | ConvertFrom-Json -AsHashtable

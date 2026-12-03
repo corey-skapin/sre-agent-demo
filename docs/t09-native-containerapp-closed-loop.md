@@ -168,7 +168,7 @@ built-in tools, and `container-app-restart-review-v3`: Azure Monitor, Sev2, lite
 three-hour cooldown. No duplicate quickstart match or active legacy handler is
 allowed. If you find a conflict, resolve it before changing anything else.
 
-For read-only presentation, the [SRE guide source](delivery-runsheet.md) describes
+For read-only presentation, the [SRE guide source](../config/runsheet/base-investigations-opening.md) describes
 the documented response-plan view and keeps navigation read-only. It does not
 claim every authenticated layout was observed. Don't create, save or toggle a
 plan merely to rehearse or replace a missing investigation.
@@ -264,7 +264,7 @@ If the live controls differ, use what is visible and do not guess.
 The proposed write is also visible without the portal: it is a thread message
 whose `azCliExecution.status` is `Pending`, while the approvals endpoint can stay
 empty for this card type.
-[The presenter guide's optional incident step](delivery-runsheet.md#6-optional-one-live-incident)
+[The presenter guide's optional incident step](../config/runsheet/base-investigations-optional-incident.md)
 needs the current run's exact card.
 An Azure Monitor alert state or chat message cannot approve that card.
 Confirm the current thread, affected app, resource group, subscription and

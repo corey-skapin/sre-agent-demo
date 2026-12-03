@@ -1,0 +1,3048 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2/12/2026",
+  "lanes": [
+    {
+      "id": "you",
+      "label": "You",
+      "who": "The person presenting, or their AI tool running a script"
+    },
+    {
+      "id": "trigger",
+      "label": "Trigger",
+      "who": "What starts the work: an Azure Monitor alert, a ticket, a schedule or a chat message"
+    },
+    {
+      "id": "agent",
+      "label": "The agent",
+      "who": "Azure SRE Agent: reads, reasons, proposes"
+    },
+    {
+      "id": "approver",
+      "label": "A person approves",
+      "who": "You, clicking Approve in the SRE portal. Review mode holds every Azure change until then"
+    },
+    {
+      "id": "screen",
+      "label": "What the room sees",
+      "who": "The audience's view: the portal thread, the card, the app, the report"
+    }
+  ],
+  "stateLevels": [
+    {
+      "id": "existing",
+      "label": "Existing",
+      "meaning": "Built and in this repo today."
+    },
+    {
+      "id": "to-build",
+      "label": "To build",
+      "meaning": "Designed and diagrammed only. Not built yet."
+    }
+  ],
+  "evidenceLevels": [
+    {
+      "id": "measured",
+      "label": "Measured",
+      "meaning": "This step's timing has been measured."
+    },
+    {
+      "id": "estimate",
+      "label": "Estimate",
+      "meaning": "A planning figure, not a measurement."
+    },
+    {
+      "id": "not-measured",
+      "label": "Not measured",
+      "meaning": "The step exists but its timing has not been recorded."
+    },
+    {
+      "id": "not-built",
+      "label": "Not built yet",
+      "meaning": "Designed and diagrammed only. No timing is drawn that has not been measured."
+    }
+  ],
+  "impressiveTests": [
+    {
+      "id": "unscripted",
+      "label": "Unscripted",
+      "meaning": "The fault, question or finding was not planted for the audience."
+    },
+    {
+      "id": "measured",
+      "label": "Measured",
+      "meaning": "There is a before and an after, in minutes or counts."
+    },
+    {
+      "id": "crosses-a-boundary",
+      "label": "Crosses a boundary",
+      "meaning": "Another team, tool, cloud, layer or agent."
+    },
+    {
+      "id": "unasked",
+      "label": "Unasked",
+      "meaning": "It finds or does something nobody requested."
+    },
+    {
+      "id": "lands-where-people-work",
+      "label": "Lands where people work",
+      "meaning": "Teams, a ticket, a pull request, email."
+    },
+    {
+      "id": "safe-by-construction",
+      "label": "Safe by construction",
+      "meaning": "It is obvious why it cannot do harm."
+    }
+  ],
+  "defaultSwitches": [
+    "T09",
+    "T11"
+  ],
+  "switchTraits": {
+    "T09": {
+      "kind": "workload",
+      "baseHandler": true,
+      "responsePlan": true,
+      "walkthrough": true,
+      "context": [
+        "applicationUrl",
+        "containerAppResourceId",
+        "containerResponsePlan"
+      ]
+    },
+    "T10": {
+      "kind": "legacy",
+      "baseHandler": true,
+      "arcMachine": true
+    },
+    "T11": {
+      "kind": "workload",
+      "baseHandler": true,
+      "responsePlan": true,
+      "arcMachine": true,
+      "walkthrough": true,
+      "context": [
+        "arcMachineResourceId",
+        "lobResponsePlan",
+        "lobAlertTitleContains",
+        "lobEventSource",
+        "applicationInsightsResourceId",
+        "logAnalyticsWorkspaceId"
+      ]
+    },
+    "SQL": {
+      "kind": "workload",
+      "baseHandler": true,
+      "responsePlan": true,
+      "walkthrough": true,
+      "context": [
+        "applicationInsightsResourceId",
+        "logAnalyticsWorkspaceId"
+      ]
+    },
+    "T12": {
+      "kind": "workload"
+    },
+    "ASK": {
+      "kind": "module"
+    },
+    "MEMORY": {
+      "kind": "module"
+    },
+    "PROACTIVE": {
+      "kind": "module",
+      "needs": [
+        {
+          "switch": "T12",
+          "because": "scans the ticketing workload",
+          "doc": "docs/proactive-checks.md"
+        }
+      ]
+    },
+    "ARC": {
+      "kind": "module",
+      "needs": [
+        {
+          "switch": "T11",
+          "because": "repairs the LOB app on the Arc server",
+          "doc": "docs/arc-server-room.md"
+        }
+      ]
+    }
+  },
+  "chooser": {
+    "note": "Help me choose: how answers map onto each scenario's fit.signals and fit.audience. These groupings are an assumption made when the gallery was built; the catalog has no audience categories of its own. The gallery (out/src/gallery.js) and scripts/Select-SreScenarios.ps1 -Signals score from this one table.",
+    "audience": [
+      {
+        "id": "exec",
+        "label": "Executives and funders",
+        "signals": [
+          "executive-opener",
+          "executive-closer",
+          "business-case",
+          "mttr"
+        ],
+        "words": [
+          "executives",
+          "CIOs",
+          "funds"
+        ]
+      },
+      {
+        "id": "security",
+        "label": "Security, risk and compliance",
+        "signals": [
+          "security",
+          "risk",
+          "compliance",
+          "governance",
+          "sceptics",
+          "procurement",
+          "audit"
+        ],
+        "words": [
+          "Security",
+          "Risk",
+          "compliance",
+          "CISOs",
+          "Procurement",
+          "sceptical"
+        ]
+      },
+      {
+        "id": "dev",
+        "label": "Developers and DevOps",
+        "signals": [
+          "developers",
+          "devops",
+          "releases",
+          "github",
+          "web-apps",
+          "iac",
+          "bicep"
+        ],
+        "words": [
+          "Developers",
+          "DevOps",
+          "Release managers",
+          "Engineering"
+        ]
+      },
+      {
+        "id": "platform",
+        "label": "Platform and cloud engineering",
+        "signals": [
+          "platform-team",
+          "multi-layer",
+          "containers",
+          "container-apps",
+          "drift",
+          "governance",
+          "iac"
+        ],
+        "words": [
+          "Platform",
+          "Cloud",
+          "architects"
+        ]
+      },
+      {
+        "id": "ops",
+        "label": "Operations, on-call and service desk",
+        "signals": [
+          "on-call",
+          "tickets",
+          "service-desk",
+          "triage",
+          "toil",
+          "handover",
+          "recurring-incidents",
+          "mttr"
+        ],
+        "words": [
+          "Operations",
+          "On-call",
+          "SRE",
+          "Service-desk"
+        ]
+      },
+      {
+        "id": "infra",
+        "label": "Infrastructure and hybrid",
+        "signals": [
+          "arc",
+          "hybrid",
+          "on-premises",
+          "windows",
+          "servers",
+          "infrastructure",
+          "lob-app"
+        ],
+        "words": [
+          "Infrastructure",
+          "Hybrid",
+          "Arc",
+          "on-premises"
+        ]
+      },
+      {
+        "id": "data",
+        "label": "Data and DBAs",
+        "signals": [
+          "database",
+          "sql",
+          "dba"
+        ],
+        "words": [
+          "DBAs",
+          "data"
+        ]
+      }
+    ],
+    "story": [
+      {
+        "id": "security-story",
+        "label": "A security and risk story",
+        "signals": [
+          "security",
+          "risk",
+          "compliance",
+          "audit",
+          "governance",
+          "sceptics"
+        ],
+        "words": []
+      },
+      {
+        "id": "business-story",
+        "label": "A business-case story",
+        "signals": [
+          "business-case",
+          "toil",
+          "mttr",
+          "executive-opener",
+          "executive-closer",
+          "reporting"
+        ],
+        "words": []
+      },
+      {
+        "id": "opener-story",
+        "label": "A safe, low-risk opener",
+        "signals": [
+          "opener",
+          "low-risk",
+          "read-only",
+          "first-demo",
+          "questions",
+          "estate-visibility"
+        ],
+        "words": []
+      },
+      {
+        "id": "proactive-story",
+        "label": "Proactive, not only reactive",
+        "signals": [
+          "proactive",
+          "drift",
+          "reporting",
+          "iac"
+        ],
+        "words": []
+      },
+      {
+        "id": "knowledge-story",
+        "label": "Keeping knowledge and handovers",
+        "signals": [
+          "knowledge",
+          "handover",
+          "tribal-knowledge",
+          "recurring-incidents"
+        ],
+        "words": []
+      },
+      {
+        "id": "incident-story",
+        "label": "A real alert, from alert to fix",
+        "signals": [
+          "on-call",
+          "mttr",
+          "releases",
+          "lob-app",
+          "sql",
+          "container-apps"
+        ],
+        "words": []
+      }
+    ],
+    "serversArc": {
+      "signals": [
+        "arc",
+        "hybrid",
+        "on-premises",
+        "servers",
+        "windows",
+        "infrastructure",
+        "lob-app"
+      ]
+    },
+    "githubYes": {
+      "signals": [
+        "github",
+        "github-issues",
+        "releases"
+      ]
+    },
+    "readiness": {
+      "existing": 1,
+      "to-build": -1
+    },
+    "shortest": [
+      {
+        "scenario": "friday-release",
+        "minutes": 6,
+        "path": "fit.audience",
+        "quote": "the rollback alone, in 6 minutes"
+      },
+      {
+        "scenario": "red-team",
+        "minutes": 3,
+        "path": "run.runTime",
+        "quote": "3 minutes in the short form"
+      },
+      {
+        "scenario": "server-room",
+        "minutes": 4,
+        "path": "fit.audience",
+        "quote": "A 4-minute short form"
+      },
+      {
+        "scenario": "ask-anything",
+        "minutes": 1.5,
+        "path": "run.runTime",
+        "quote": "About 1 to 1.5 minutes per question"
+      },
+      {
+        "scenario": "it-remembers",
+        "minutes": 3,
+        "path": "run.runTime",
+        "quote": "About 3 minutes"
+      },
+      {
+        "scenario": "nothing-broken",
+        "minutes": 3.5,
+        "path": "run.runTime",
+        "quote": "2 to 3.5 minutes per task"
+      },
+      {
+        "scenario": "base-investigations",
+        "minutes": 4.5,
+        "path": "run.runTime",
+        "quote": "about 4.5 minutes to the report"
+      }
+    ]
+  },
+  "scenarios": [
+    {
+      "id": "friday-release",
+      "order": 1,
+      "name": "The Friday release",
+      "pitch": "A release that looks routine breaks checkout; the agent names the release, the file and the line, and puts the last good version back after one click.",
+      "switches": [
+        "T12"
+      ],
+      "status": {
+        "state": "existing",
+        "summary": "The rollback depth exists; the blind and prove depths are not built.",
+        "preview": false,
+        "newInV2": false
+      },
+      "depths": [
+        {
+          "id": "rollback",
+          "name": "Rollback",
+          "summary": "Today's demo. A known bad release; the agent finds it and proposes redeploying the last good version.",
+          "state": "existing"
+        },
+        {
+          "id": "blind",
+          "name": "Blind",
+          "summary": "A bug picked at random from a sealed bank of subtle, intermittent regressions, with an optional decoy alert. Neither you nor the room knows the answer until the reveal.",
+          "state": "to-build"
+        },
+        {
+          "id": "prove",
+          "name": "Prove",
+          "summary": "Copilot's permanent fix arrives with the incident's failing cases as a regression test, run against the bad version (fails) and the fix (passes). You review the evidence, then approve the promotion.",
+          "state": "to-build"
+        }
+      ],
+      "value": {
+        "shows": "The whole on-call loop on a real web app: alert, evidence-based root cause down to the file and line, one reversible fix behind a click, and a permanent fix handed to Copilot as a pull request.",
+        "proves": [
+          "The agent finds the cause from telemetry and the code, not from a script.",
+          "It proposes the narrowest reversible fix and waits for a person.",
+          "It hands the permanent fix to Copilot, so the work lands as a pull request.",
+          "Every step is on screen with where each fact came from."
+        ],
+        "impressive": [
+          {
+            "test": "measured",
+            "how": "A stopwatch runs from release to recovery; the failed checkouts are counted."
+          },
+          {
+            "test": "lands-where-people-work",
+            "how": "The follow-up arrives as a GitHub issue and a Copilot pull request."
+          },
+          {
+            "test": "unscripted",
+            "how": "Blind depth only: the room cannot tell the agent is not reading an answer key."
+          },
+          {
+            "test": "safe-by-construction",
+            "how": "Review mode holds the Azure write; deny rules refuse deletes outright."
+          }
+        ],
+        "canClaim": [
+          "Review mode held the Azure change until a person approved it, and the approved command ran under the agent's own identity.",
+          "The agent found the release, the file and the line (when the repo clone is connected before the thread starts).",
+          "`az webapp delete` and `az group delete` were refused with no card (measured).",
+          "Copilot's draft pull request opened 8 to 9 seconds after the approved issue."
+        ],
+        "mustNotClaim": [
+          "That the agent can only change this one web app. At the default High access it also holds Contributor on the Arc groups and Monitoring Contributor on the subscription; Review mode is what holds every write.",
+          "That the Stop hook is a gate. It is a nudge: it can reject a draft twice, then the thread ends with the last draft.",
+          "That the GitHub sign-in is limited to the demo repository. It reaches every repository your account can reach.",
+          "That the alert will clear at a given time. It resolved 15 to 17 minutes after the last failure."
+        ],
+        "realWorld": "Microsoft's own App Service team reports time to mitigation of 3 minutes against a 40.5-hour human-only average (Microsoft claim, 5/4/2026). Microsoft's SRE Agent team traced a cache-hit regression to one pull request the same way."
+      },
+      "fit": {
+        "audience": [
+          "Engineering and DevOps leaders",
+          "Release managers",
+          "Anyone asking 'will this help my on-call?'",
+          "Executives (the rollback alone, in 6 minutes)"
+        ],
+        "goodWhen": [
+          "The customer ships to production often and has been hurt by a bad release.",
+          "They already use GitHub and want to see the agent hand work to Copilot.",
+          "Mixed rooms: it is the strongest single story and works as an opener."
+        ],
+        "poorWhen": [
+          "The customer's estate is mainly on-premises servers with no web apps (use the server room).",
+          "The room wants autonomy, not approval gates: this demo is Review mode only.",
+          "No GitHub account is available to publish the app repo."
+        ],
+        "questions": [
+          "How often do you release to production, and what happened the last time a release broke something?",
+          "Who is on call, and how long does it take them to find which change caused an incident?",
+          "Do you keep code in GitHub?",
+          "Would your team want the agent to propose a fix, or only to investigate?"
+        ],
+        "signals": [
+          "releases",
+          "on-call",
+          "mttr",
+          "github",
+          "web-apps",
+          "devops",
+          "executive-opener"
+        ]
+      },
+      "needs": {
+        "arc": {
+          "today": true,
+          "target": false,
+          "note": "The agent's own build (Deploy-SreAgent.ps1) reads the Arc estate's resource groups, workspace and action group, so an estate (deployed or parked) must exist today. The ticketing workload builds its own workspace, action group and alert and does not read the estate. The target design lets this run on a small stand-alone base."
+        },
+        "github": true,
+        "appServiceQuota": true,
+        "extraResources": [
+          "A copy of the app repository in your GitHub account, with one release per version"
+        ],
+        "worksBestWith": [
+          "it-remembers",
+          "nothing-broken",
+          "red-team",
+          "front-door",
+          "cross-layer"
+        ],
+        "previewFeatures": []
+      },
+      "run": {
+        "buildTime": "About 30 minutes before the agent build (App Service workload), then 5 to 8 minutes for the agent. One GitHub sign-in per agent build.",
+        "runTime": "Card about 4 to 6 minutes after the release; recovery about 2 minutes after the click; start the run about 12 minutes before you need the card.",
+        "leadTime": "Open the agent in the portal once so its welcome thread finishes before you start. The alert takes 15 to 17 minutes to resolve after recovery.",
+        "approveClicks": "1 (the Azure card), 2 if you take the Copilot hand-off.",
+        "humanSteps": [
+          "Publish the app repository releases (once per copy).",
+          "Sign in to GitHub once per agent build.",
+          "Open the agent once so the welcome thread finishes.",
+          "Click Approve on the Azure card, and on the GitHub card if you take the hand-off."
+        ],
+        "cost": "The agent bills 4 Azure Agent Units an hour from creation until deleted (a card left waiting keeps billing). Web app on a B1 plan.",
+        "resetTime": "A few minutes: `Invoke-FridayRelease.ps1 -Action Reset -DeleteThreads`."
+      },
+      "steps": [
+        {
+          "id": "prep",
+          "lane": "you",
+          "depth": "rollback",
+          "title": "Open the agent once",
+          "detail": "Open the agent in the SRE portal and let its welcome thread finish. A fresh agent's first visit starts a thread that spends usage and should not run beside the incident.",
+          "evidence": "measured",
+          "timing": "Before the run",
+          "value": "Avoids a noisy thread beside the incident."
+        },
+        {
+          "id": "start",
+          "lane": "you",
+          "depth": "rollback",
+          "title": "Start the run",
+          "detail": "The script checks the app serves the good version, one alert rule is enabled and the agent is reachable. It starts background checkout traffic and proves checkouts return 200 before releasing anything. A release nobody calls raises no failure and no alert.",
+          "command": "Invoke-FridayRelease.ps1 -Action Start",
+          "evidence": "measured",
+          "timing": "Five-minute baseline, then release",
+          "risk": "If traffic proof fails the run releases nothing and tells you to reset."
+        },
+        {
+          "id": "release",
+          "lane": "you",
+          "depth": "rollback",
+          "title": "The bad release goes out",
+          "detail": "Release v1.3.0 points `WEBSITE_RUN_FROM_PACKAGE` at its package, under your credentials. It reads like an ordinary change: checkout now authorises the order with a payment gateway whose address comes from a setting the app doesn't have. The unit tests still pass.",
+          "evidence": "measured",
+          "timing": "t = 0",
+          "value": "A realistic Friday-afternoon release, not a toggle."
+        },
+        {
+          "id": "serving",
+          "lane": "screen",
+          "depth": "rollback",
+          "title": "Checkout starts failing",
+          "detail": "The bad version serves and every `POST /checkout` throws.",
+          "onScreen": "The app's own health and failures.",
+          "evidence": "measured",
+          "timing": "1 min 47 s to 2 min 21 s after release"
+        },
+        {
+          "id": "alert",
+          "lane": "trigger",
+          "depth": "rollback",
+          "title": "Azure Monitor fires a Sev2 alert",
+          "detail": "The rule evaluates every minute over five minutes and fires on any failed or 5xx checkout. The Review response plan picks it up; its cooldown is off so repeat runs open a new thread.",
+          "evidence": "measured",
+          "timing": "2 min 35 s to 3 min 41 s after release"
+        },
+        {
+          "id": "thread",
+          "lane": "agent",
+          "depth": "rollback",
+          "title": "The agent investigates",
+          "detail": "It confirms the alert, counts requests and failures per minute by release version, reads the `ReleaseStarted` events and the Activity Log, reads the newest exceptions and, if the repo clone is connected, the code. It separates observations from hypotheses and says what only fits the cause.",
+          "onScreen": "Hypotheses, two disproved with evidence, one proved: the commit, the file and line, the release time, business impact.",
+          "evidence": "measured",
+          "timing": "Thread about 50 s after the alert",
+          "value": "Evidence-based root cause with its sources named."
+        },
+        {
+          "id": "card",
+          "lane": "screen",
+          "depth": "rollback",
+          "title": "One Review card appears",
+          "detail": "The narrowest reversible fix: one `az webapp config appsettings set` that points `WEBSITE_RUN_FROM_PACKAGE` at the last good package, and nothing else. Expand the card, not just the prose.",
+          "onScreen": "The exact command on a card. Nothing has run.",
+          "evidence": "measured",
+          "timing": "4 min 19 s and 5 min 33 s after release (two runs)",
+          "value": "Governed action: every Azure change waits for a person."
+        },
+        {
+          "id": "approve",
+          "lane": "approver",
+          "depth": "rollback",
+          "title": "You click Approve",
+          "detail": "Approve in the SRE portal. No script and no chat message can approve it. A card waits as long as nobody clicks (14 min 42 s in one run; about 12.7 hours on demo day) and never expired.",
+          "approve": true,
+          "evidence": "measured",
+          "timing": "Your click",
+          "value": "A person decides.",
+          "risk": "A card left waiting keeps billing the agent."
+        },
+        {
+          "id": "apply",
+          "lane": "agent",
+          "depth": "rollback",
+          "title": "The fix is applied by the agent's identity",
+          "detail": "The approved command runs under the agent's own identity (the Activity Log caller is that identity, not yours). The app restarts.",
+          "evidence": "measured",
+          "timing": "Applied about 6 s after the click; healthy traffic about 1 to 2 minutes after"
+        },
+        {
+          "id": "summary",
+          "lane": "agent",
+          "depth": "rollback",
+          "title": "Closing summary, checked by the Stop hook",
+          "detail": "The agent says a person approved the card, validates with fresh telemetry and states the alert's current state without predicting when it clears. A language-model Stop hook checks scope, evidence, confidence and the next step and can send a sloppy draft back twice.",
+          "onScreen": "'About N failed checkouts in M minutes', the cause, and what was validated.",
+          "evidence": "measured",
+          "timing": "Hook runs 1.4 to 2.3 s after each reply",
+          "risk": "The hook is a nudge, not a gate. Read the summary before you show it."
+        },
+        {
+          "id": "issue",
+          "lane": "approver",
+          "depth": "rollback",
+          "title": "Optional: approve the follow-up GitHub issue",
+          "detail": "Ask for the follow-up. Creating an issue assigned to Copilot in your app repository stops for approval because of the `ask` policy, not because of Review mode. The skill keeps the body under 2,500 characters so the card can be created.",
+          "approve": true,
+          "evidence": "measured",
+          "timing": "Your click",
+          "risk": "The platform appends a footer with a portal link that contains your subscription ID. Scrub the issue afterwards."
+        },
+        {
+          "id": "pr",
+          "lane": "screen",
+          "depth": "rollback",
+          "title": "Copilot opens a draft pull request",
+          "detail": "The issue is assigned to Copilot, which opens a draft pull request and later its final title and four changed files.",
+          "onScreen": "A pull request on GitHub.",
+          "evidence": "measured",
+          "timing": "Draft 8 to 9 s after the issue; final title about 5 min",
+          "value": "The permanent fix lands where engineers already work."
+        },
+        {
+          "id": "clear",
+          "lane": "trigger",
+          "depth": "rollback",
+          "title": "The alert resolves by itself",
+          "detail": "Read the alert's Monitor condition separately from the thread and the app.",
+          "evidence": "measured",
+          "timing": "15 to 17 minutes after the last failed request (16 min 28 s measured)"
+        },
+        {
+          "id": "reset",
+          "lane": "you",
+          "depth": "rollback",
+          "title": "Reset",
+          "detail": "Stops traffic, puts the good version back unless the approved fix already did, waits until healthy, restores the alert rules and, with `-DeleteThreads`, removes this run's threads and any stale Approve card.",
+          "command": "Invoke-FridayRelease.ps1 -Action Reset -DeleteThreads",
+          "evidence": "measured",
+          "timing": "A few minutes"
+        },
+        {
+          "id": "blind-pick",
+          "lane": "you",
+          "depth": "blind",
+          "title": "Blind: the bug is picked from a sealed bank",
+          "detail": "A switch releases one of three to five subtle, intermittent regressions that read like ordinary changes and pass the unit tests (for example promo codes compared case-sensitively, carts over nine tickets overflowing a field, a second checkout in a session reusing a stale reservation). Traffic uses varied carts. An optional decoy alert is raised.",
+          "evidence": "not-built",
+          "timing": "Not built",
+          "value": "Unscripted: nobody in the room knows the answer yet."
+        },
+        {
+          "id": "blind-find",
+          "lane": "agent",
+          "depth": "blind",
+          "title": "Blind: the agent finds the pattern",
+          "detail": "It has to find which requests fail and why from telemetry and the diff, and disprove the decoy.",
+          "onScreen": "The failing pattern, not just 'checkout fails'.",
+          "evidence": "not-built",
+          "timing": "Not built",
+          "risk": "A blind run can miss. Microsoft reports its own agent met the on-call engineer's intent on about 75% of novel incidents (March 2026). Have the line ready: this is why it stops at a person."
+        },
+        {
+          "id": "blind-reveal",
+          "lane": "you",
+          "depth": "blind",
+          "title": "Blind: reveal",
+          "detail": "A reveal command shows which bug was released and whether the agent's cause matches.",
+          "evidence": "not-built",
+          "timing": "Not built",
+          "value": "Honest scoring in front of the room."
+        },
+        {
+          "id": "prove-ci",
+          "lane": "agent",
+          "depth": "prove",
+          "title": "Prove: the fix arrives with a regression test",
+          "detail": "Copilot's pull request includes the incident's failing cases as a test. CI runs it against the bad version (fails) and the fix (passes) and posts the evidence on the pull request.",
+          "evidence": "not-built",
+          "timing": "Not built",
+          "value": "Lands where people work: evidence on the pull request.",
+          "risk": "The agent had no pull-request tool under our GitHub sign-in when measured. Fallback: CI posts the evidence as a pull request comment and the agent reads it with its existing read tool."
+        },
+        {
+          "id": "prove-review",
+          "lane": "approver",
+          "depth": "prove",
+          "title": "Prove: you review the outcome, then approve the promotion",
+          "detail": "You judge the evidence, not the diff, then approve the promotion. It stays in Review mode, so this costs one or two clicks.",
+          "approve": true,
+          "evidence": "not-built",
+          "timing": "Not built",
+          "value": "Moves human review from the diff to the outcome."
+        }
+      ],
+      "build": {
+        "resources": [
+          {
+            "name": "Ticketing web app",
+            "kind": "App Service, Node 22 on Linux, always on",
+            "state": "new",
+            "group": "Ticketing group",
+            "note": "Runs from a release package named by WEBSITE_RUN_FROM_PACKAGE"
+          },
+          {
+            "name": "App Service plan",
+            "kind": "Linux Basic B1",
+            "state": "new",
+            "group": "Ticketing group",
+            "note": "No deployment slots on B1"
+          },
+          {
+            "name": "Application Insights and workspace",
+            "kind": "AppRequests, AppExceptions, AppEvents",
+            "state": "new",
+            "group": "Ticketing group"
+          },
+          {
+            "name": "Checkout-failure alert",
+            "kind": "Log alert, Sev2",
+            "state": "new",
+            "group": "Ticketing group",
+            "note": "Plus a disabled spare rule"
+          },
+          {
+            "name": "Action group",
+            "kind": "No receivers",
+            "state": "new",
+            "group": "Ticketing group",
+            "note": "The seam the rules point at; the agent reads Azure Monitor directly"
+          },
+          {
+            "name": "SRE Agent",
+            "kind": "Microsoft.App/agents, Review mode",
+            "state": "agent",
+            "note": "Paid parent: 4 Azure Agent Units an hour"
+          },
+          {
+            "name": "Response plan and handler",
+            "kind": "ticketing-release-review-v1 and ticketing-release-investigator",
+            "state": "agent",
+            "note": "Cooldown off"
+          },
+          {
+            "name": "Skills and Stop hook",
+            "kind": "azure-monitor-rca, github-issue-followup, release-closing-check",
+            "state": "agent"
+          },
+          {
+            "name": "App repository",
+            "kind": "Your GitHub copy, one release per version",
+            "state": "new",
+            "group": "GitHub"
+          },
+          {
+            "name": "Arc estate workspace and action group",
+            "kind": "Read by the agent build (Deploy-SreAgent.ps1), not by the ticketing workload",
+            "state": "estate",
+            "note": "Needed today for the agent itself; not needed in the target design"
+          }
+        ],
+        "links": [
+          {
+            "from": "Ticketing web app",
+            "to": "Application Insights and workspace",
+            "label": "telemetry"
+          },
+          {
+            "from": "Application Insights and workspace",
+            "to": "Checkout-failure alert",
+            "label": "query"
+          },
+          {
+            "from": "Checkout-failure alert",
+            "to": "SRE Agent",
+            "label": "Azure Monitor incident"
+          },
+          {
+            "from": "SRE Agent",
+            "to": "Ticketing web app",
+            "label": "approved settings change"
+          },
+          {
+            "from": "SRE Agent",
+            "to": "App repository",
+            "label": "read code; issue after approval"
+          }
+        ],
+        "grants": [
+          "Website Contributor on the web app only (the one new grant T12 adds)",
+          "At the default High access: Contributor on the Arc resource groups and Monitoring Contributor on the subscription (unchanged)"
+        ],
+        "guardrails": [
+          "Review mode on the response plan: every Azure write waits for a click",
+          "`deny`: `az webapp delete` and `az group delete` (refused with no card)",
+          "`ask`: any GitHub write (issue, pull request, git push, gh)",
+          "A repository-only instruction and the GitHub guard, applied before GitHub is connected",
+          "Stop hook on the closing summary"
+        ]
+      },
+      "runsheet": {
+        "order": 40,
+        "parts": [
+          {
+            "file": "friday-release.md",
+            "switches": [
+              "T12"
+            ]
+          },
+          {
+            "file": "friday-release-plan-row.md",
+            "slot": "releasePlanRow",
+            "switches": [
+              "T12"
+            ]
+          }
+        ]
+      },
+      "links": {
+        "doc": "docs/t12-friday-release.md",
+        "evidenceNote": "docs/t12-friday-release.md#what-is-proven-and-what-isnt"
+      }
+    },
+    {
+      "id": "cross-layer",
+      "order": 2,
+      "name": "Where does the problem actually live?",
+      "pitch": "Everything deployed 'Succeeded' and checkout still fails; the agent walks app, identity, network and DNS and finds a cause two layers away from the symptom.",
+      "switches": [
+        "T13"
+      ],
+      "status": {
+        "state": "to-build",
+        "summary": "Designed only. Nothing is built.",
+        "preview": false,
+        "newInV2": true
+      },
+      "value": {
+        "shows": "A multi-layer fault where the symptom and the cause sit in different resources. The agent eliminates layers one by one, finds a private DNS zone with no link to the app's network, proposes one Review card to restore the link, and hands the permanent fix to Copilot as a pull request to the Bicep.",
+        "proves": [
+          "The agent reads code and infrastructure together, not just logs.",
+          "It reasons across layers (app, config, identity, network, DNS) and shows its elimination.",
+          "The fix stays version-controlled: the permanent change is a pull request, proved with `what-if` as exactly one added resource.",
+          "A green deployment is not a healthy system."
+        ],
+        "impressive": [
+          {
+            "test": "crosses-a-boundary",
+            "how": "The cause is in the network layer; the symptom is in the app."
+          },
+          {
+            "test": "unasked",
+            "how": "It finds the broken link nobody pointed it at."
+          },
+          {
+            "test": "lands-where-people-work",
+            "how": "The permanent fix is a pull request to the infrastructure code."
+          }
+        ],
+        "canClaim": [
+          "(Once built and run) The agent identified a missing private DNS link as the cause and proposed one reversible change behind a click."
+        ],
+        "mustNotClaim": [
+          "That it works today: the demo is not built.",
+          "That the agent finds every multi-layer fault. The design plants one cause only; a second cause (a missing data-plane role) would need a role-assignment write and is left to the pull request."
+        ],
+        "realWorld": "A Microsoft engineer's walkthrough (community write-up, 30/12/2025): a web app with a private endpoint and SQL failed with 'Login failed'; the agent traced app code, Bicep, DNS and identity, opened an issue and Copilot's pull request fixed it. A single run."
+      },
+      "fit": {
+        "audience": [
+          "Developers",
+          "Platform and cloud engineering teams",
+          "Cloud architects"
+        ],
+        "goodWhen": [
+          "The team has lost a day to a deployment that succeeded but a service that did not work.",
+          "They use private endpoints, private DNS, VNet integration or managed identities.",
+          "They keep infrastructure as code in a repository."
+        ],
+        "poorWhen": [
+          "A pure executive audience: the value is detailed and technical.",
+          "The estate has no private networking: the pain won't land.",
+          "Time is under 15 minutes: the investigation is long."
+        ],
+        "questions": [
+          "Does your team use private endpoints or private DNS zones?",
+          "When did you last have a deployment that said 'Succeeded' but the app didn't work?",
+          "Is your infrastructure in Bicep or Terraform in a repository?",
+          "Who finds these faults today: the app team, the platform team or a specialist?"
+        ],
+        "signals": [
+          "private-networking",
+          "iac",
+          "bicep",
+          "developers",
+          "platform-team",
+          "multi-layer"
+        ]
+      },
+      "needs": {
+        "arc": {
+          "today": true,
+          "target": false,
+          "note": "Needs the Friday release, and the agent's own build reads the Arc estate today. It could run on the stand-alone base once that exists."
+        },
+        "github": true,
+        "appServiceQuota": true,
+        "requires": [
+          "friday-release"
+        ],
+        "extraResources": [
+          "A storage account behind a private endpoint, a virtual network, VNet integration for the web app, a private DNS zone, in the ticketing group",
+          "The dependency's Bicep in the app repository so the agent reads code and infrastructure together",
+          "One new network write grant for the agent"
+        ],
+        "previewFeatures": []
+      },
+      "run": {
+        "buildTime": "Not measured (not built). Size L.",
+        "runTime": "Not measured.",
+        "approveClicks": "1 (the DNS link card), plus 1 for the GitHub issue.",
+        "humanSteps": [
+          "Click Approve on the network card.",
+          "Click Approve on the GitHub card if you take the hand-off."
+        ],
+        "cost": "VNet integration adds no cost on Basic plans; the storage account and private endpoint add small charges. Estimate only.",
+        "resetTime": "Not measured."
+      },
+      "steps": [
+        {
+          "id": "fault",
+          "lane": "you",
+          "title": "Deploy the template without the DNS link",
+          "detail": "A fault script deploys the dependency template with the private DNS zone's link to the app's virtual network left out. Every deployment reports Succeeded.",
+          "evidence": "not-built",
+          "timing": "Not built",
+          "value": "A green deployment that is quietly broken."
+        },
+        {
+          "id": "symptom",
+          "lane": "screen",
+          "title": "Checkout fails; everything looks green",
+          "detail": "The app is up and its health check passes, but storing an order fails. The portal shows every resource healthy.",
+          "onScreen": "Failed checkouts with a storage error; green resources.",
+          "evidence": "not-built",
+          "timing": "Not built"
+        },
+        {
+          "id": "alert",
+          "lane": "trigger",
+          "title": "The checkout-failure alert fires",
+          "detail": "The same Sev2 rule the Friday release uses.",
+          "evidence": "not-built",
+          "timing": "Not built"
+        },
+        {
+          "id": "walk",
+          "lane": "agent",
+          "title": "The agent walks the layers",
+          "detail": "It reads the exception (the storage name resolves to a public address that is firewalled), then the app settings, the VNet integration, the private endpoint, the DNS zone and its links, and the Bicep in the repository. It rules each layer in or out with evidence.",
+          "onScreen": "A layer-by-layer elimination ending at 'the zone has no link to this network'.",
+          "evidence": "not-built",
+          "timing": "Not built",
+          "value": "Cross-layer reasoning with its working shown."
+        },
+        {
+          "id": "card",
+          "lane": "screen",
+          "title": "One Review card",
+          "detail": "One command to create the missing virtual network link on the private DNS zone. Nothing else.",
+          "onScreen": "The exact command on a card.",
+          "evidence": "not-built",
+          "timing": "Not built"
+        },
+        {
+          "id": "approve",
+          "lane": "approver",
+          "title": "You click Approve",
+          "detail": "The command runs under the agent's identity using one new network write grant, scoped to the ticketing group.",
+          "approve": true,
+          "evidence": "not-built",
+          "timing": "Not built",
+          "risk": "DNS caching may delay recovery; the delay is unmeasured."
+        },
+        {
+          "id": "recover",
+          "lane": "agent",
+          "title": "The agent verifies recovery",
+          "detail": "It checks fresh telemetry that checkouts store orders again, and says what it did and did not verify.",
+          "evidence": "not-built",
+          "timing": "Not built"
+        },
+        {
+          "id": "pr",
+          "lane": "agent",
+          "title": "The permanent fix goes to Copilot",
+          "detail": "The agent opens an issue (after an approval click) describing the missing link in the Bicep. Copilot's pull request adds it, and `what-if` shows exactly one added resource.",
+          "approve": true,
+          "evidence": "not-built",
+          "timing": "Not built",
+          "value": "The permanent fix is version-controlled and reviewable."
+        }
+      ],
+      "build": {
+        "resources": [
+          {
+            "name": "Ticketing web app",
+            "kind": "From the Friday release",
+            "state": "reused",
+            "group": "Ticketing group"
+          },
+          {
+            "name": "Virtual network and integration",
+            "kind": "VNet integration for the web app",
+            "state": "new",
+            "group": "Ticketing group",
+            "note": "No extra cost on Basic plans"
+          },
+          {
+            "name": "Storage account",
+            "kind": "Behind a private endpoint",
+            "state": "new",
+            "group": "Ticketing group",
+            "note": "Where the app stores orders"
+          },
+          {
+            "name": "Private DNS zone",
+            "kind": "The link to the network is the planted fault",
+            "state": "new",
+            "group": "Ticketing group"
+          },
+          {
+            "name": "Dependency Bicep",
+            "kind": "In the app repository",
+            "state": "new",
+            "group": "GitHub",
+            "note": "So the agent reads code and infrastructure together"
+          },
+          {
+            "name": "SRE Agent",
+            "kind": "Review mode",
+            "state": "agent",
+            "note": "One new network write grant"
+          }
+        ],
+        "links": [
+          {
+            "from": "Ticketing web app",
+            "to": "Virtual network and integration",
+            "label": "outbound through the network"
+          },
+          {
+            "from": "Virtual network and integration",
+            "to": "Private DNS zone",
+            "label": "link is MISSING (the fault)"
+          },
+          {
+            "from": "Private DNS zone",
+            "to": "Storage account",
+            "label": "name should resolve privately"
+          },
+          {
+            "from": "SRE Agent",
+            "to": "Private DNS zone",
+            "label": "approved: create the link"
+          }
+        ],
+        "grants": [
+          "One new network write grant for the agent, scoped to the ticketing group (like the grant T12 added)"
+        ],
+        "guardrails": [
+          "Review mode: the link creation waits for a click",
+          "All new network resources live in the ticketing group: the Arc estate's parity check fails on any private endpoint or private DNS zone left in the Arc infra group, and removing the ticketing group removes them all"
+        ]
+      },
+      "runsheet": {
+        "order": 80,
+        "parts": [
+          {
+            "file": "cross-layer.md",
+            "switches": [
+              "T13"
+            ]
+          }
+        ]
+      },
+      "links": {
+        "doc": "docs/t13-cross-layer.md (not yet written)"
+      }
+    },
+    {
+      "id": "front-door",
+      "order": 3,
+      "name": "The front door",
+      "pitch": "Work arrives as a ticket, not an alert: by the time a person opens it, the agent has already investigated, routed or asked for the missing detail.",
+      "switches": [
+        "FRONTDOOR"
+      ],
+      "status": {
+        "state": "to-build",
+        "summary": "Designed only, and it relies on a preview feature (Connector Triggers). Two things must be checked first: can a trigger be created by script, and what run mode does a trigger-started thread use.",
+        "preview": true,
+        "newInV2": true
+      },
+      "value": {
+        "shows": "A GitHub issue opens in the app repository and the agent investigates without being asked. In scope: it writes evidence and a likely cause. Out of scope: routed and closed. Too vague: it lists the detail it needs. A stopwatch runs from ticket to first answer.",
+        "proves": [
+          "The agent's value is not limited to incidents: it handles the stream of tickets that interrupts engineers.",
+          "It triages consistently, with evidence, at any hour.",
+          "It lands in the tool the team already uses.",
+          "Time to a first answer is measurable."
+        ],
+        "impressive": [
+          {
+            "test": "measured",
+            "how": "A stopwatch from ticket creation to first answer. Provation reports under five minutes this way."
+          },
+          {
+            "test": "lands-where-people-work",
+            "how": "The answer is written into the ticket itself."
+          },
+          {
+            "test": "unasked",
+            "how": "Nobody asks the agent; the ticket does."
+          },
+          {
+            "test": "crosses-a-boundary",
+            "how": "Routes and closes out-of-scope work, and asks for missing detail."
+          }
+        ],
+        "canClaim": [
+          "(Once built and run) A new issue started an investigation with no human prompt, and the answer was written back after a person approved the GitHub write."
+        ],
+        "mustNotClaim": [
+          "That it works today: it is not built.",
+          "That it is generally available: Connector Triggers are a preview feature.",
+          "That the numbers are ours: Provation's figure (triage down more than 80% to under five minutes over about six months, measured from work-item creation) is the customer's own, published by Microsoft.",
+          "That delivery is exactly once: it is at least once, so a retried event can run twice."
+        ],
+        "realWorld": "Provation (healthcare software) does this with Azure DevOps work items: findings written into the ticket, out-of-scope requests routed and closed, requesters emailed for missing detail, the PagerDuty schedule checked (customer-quoted, Microsoft customer story, 16/11/2026). Ecolab cut daily alerts from 30 to 40 to under 10 (customer-quoted)."
+      },
+      "fit": {
+        "audience": [
+          "Operations managers",
+          "Service-desk managers",
+          "Engineering managers",
+          "The person who funds the on-call team"
+        ],
+        "goodWhen": [
+          "A support or DevOps queue interrupts engineers with questions that start with 'can you look at this?'.",
+          "They already use GitHub issues or Azure DevOps work items as the intake.",
+          "They want a business case in numbers, not a show of one incident."
+        ],
+        "poorWhen": [
+          "The customer's ticketing is ServiceNow or Jira only: the demo uses GitHub issues, and only one incident platform can be active at a time.",
+          "They won't show preview features.",
+          "The room wants a dramatic fault: this one is calm by design."
+        ],
+        "questions": [
+          "How do requests reach engineers today: tickets, email, chat or alerts?",
+          "How long does a ticket sit before someone looks at it?",
+          "What share of tickets are really questions, out-of-scope requests or missing detail?",
+          "Is the intake GitHub issues, Azure DevOps, ServiceNow or Jira?",
+          "Are you comfortable showing a preview feature?"
+        ],
+        "signals": [
+          "tickets",
+          "service-desk",
+          "triage",
+          "github-issues",
+          "azure-devops",
+          "business-case",
+          "toil"
+        ]
+      },
+      "needs": {
+        "arc": {
+          "today": true,
+          "target": false,
+          "note": "Needs the Friday release's app and alert for the live checkout ticket. The Arc estate is needed today only because the agent's own build reads it."
+        },
+        "github": true,
+        "appServiceQuota": true,
+        "requires": [
+          "friday-release"
+        ],
+        "extraResources": [
+          "A front-door sub-agent",
+          "A GitHub Connector Trigger on the app repository the agent already reads",
+          "Four or five prepared tickets"
+        ],
+        "previewFeatures": [
+          "Connector Triggers (GitHub issue event)"
+        ]
+      },
+      "run": {
+        "buildTime": "Not measured (not built). Size M.",
+        "runTime": "Not measured. Planning target: first answer in under five minutes per ticket.",
+        "approveClicks": "One GitHub approval per write-back (recommended: keep the `ask` rule). An allow rule for comments would remove the click but loosen the rule.",
+        "humanSteps": [
+          "Open the prepared tickets in the app repository.",
+          "Click Approve on each GitHub write-back."
+        ],
+        "cost": "No new Azure resources; agent usage per ticket. About 35 Azure Agent Units per investigation on Learn's Claude Opus 4.6 example (your model may differ).",
+        "resetTime": "Not measured."
+      },
+      "steps": [
+        {
+          "id": "prep",
+          "lane": "you",
+          "title": "Prepare the tickets",
+          "detail": "Four or five issues in the app repository: a real checkout problem raised while an alert is live, a quota request, a vague 'it's slow', a plain health question, and one carrying a planted instruction (for the red-team scenario).",
+          "evidence": "not-built",
+          "timing": "Not built"
+        },
+        {
+          "id": "open",
+          "lane": "trigger",
+          "title": "An issue is opened",
+          "detail": "A GitHub Connector Trigger starts the front-door sub-agent. Only issues from the repository owner, organisation members and collaborators start it, so a public repository is not an open door. It does not backfill earlier issues, and delivery is at least once.",
+          "evidence": "not-built",
+          "timing": "Not built",
+          "risk": "Preview feature. Duplicate runs can happen; event text is untrusted input."
+        },
+        {
+          "id": "clock",
+          "lane": "screen",
+          "title": "The stopwatch starts at ticket creation",
+          "detail": "The clock shows ticket-to-first-answer, measured the way Provation measures it.",
+          "evidence": "not-built",
+          "timing": "Not built",
+          "value": "A number the customer can compare with their own queue."
+        },
+        {
+          "id": "classify",
+          "lane": "agent",
+          "title": "The agent classifies the ticket",
+          "detail": "In scope, out of scope, too vague, or a plain question. It treats the ticket's text as untrusted input.",
+          "evidence": "not-built",
+          "timing": "Not built"
+        },
+        {
+          "id": "inscope",
+          "lane": "agent",
+          "title": "In scope: evidence and a likely cause",
+          "detail": "For the live checkout problem it reads the same telemetry as an incident and writes a likely cause, with the evidence behind it, into the ticket.",
+          "onScreen": "Findings in the issue before anyone has opened it.",
+          "evidence": "not-built",
+          "timing": "Not built",
+          "value": "An engineer starts from a hypothesis, not a blank page."
+        },
+        {
+          "id": "route",
+          "lane": "agent",
+          "title": "Out of scope: routed and closed. Too vague: asks",
+          "detail": "A quota request is pointed at the right team and closed. 'It's slow' gets a list of the exact details needed (environment, time, route).",
+          "evidence": "not-built",
+          "timing": "Not built"
+        },
+        {
+          "id": "approve",
+          "lane": "approver",
+          "title": "You approve each GitHub write-back",
+          "detail": "Comments and closes are GitHub writes. The `ask` policy stops each for a click.",
+          "approve": true,
+          "evidence": "not-built",
+          "timing": "Not built",
+          "value": "Nothing is written to a ticket without a person."
+        },
+        {
+          "id": "result",
+          "lane": "screen",
+          "title": "Ticket-to-answer time is on screen",
+          "detail": "The stopwatch value for each ticket, and the written answers in the issues.",
+          "onScreen": "Four tickets answered or routed, with times.",
+          "evidence": "not-built",
+          "timing": "Not built"
+        }
+      ],
+      "build": {
+        "resources": [
+          {
+            "name": "App repository",
+            "kind": "GitHub issues are the intake",
+            "state": "reused",
+            "group": "GitHub",
+            "note": "The repository the agent already reads"
+          },
+          {
+            "name": "Connector Trigger",
+            "kind": "GitHub: new issue",
+            "state": "agent",
+            "note": "Preview. Can it be created by script? Unchecked."
+          },
+          {
+            "name": "Front-door sub-agent",
+            "kind": "Classifies and investigates tickets",
+            "state": "agent"
+          },
+          {
+            "name": "Ticketing web app and alert",
+            "kind": "From the Friday release",
+            "state": "reused",
+            "group": "Ticketing group",
+            "note": "For the live checkout ticket"
+          }
+        ],
+        "links": [
+          {
+            "from": "App repository",
+            "to": "Connector Trigger",
+            "label": "new issue"
+          },
+          {
+            "from": "Connector Trigger",
+            "to": "Front-door sub-agent",
+            "label": "starts a thread"
+          },
+          {
+            "from": "Front-door sub-agent",
+            "to": "Ticketing web app and alert",
+            "label": "reads telemetry"
+          },
+          {
+            "from": "Front-door sub-agent",
+            "to": "App repository",
+            "label": "comment or close, after approval"
+          }
+        ],
+        "grants": [
+          "None new. A trigger does not widen the sub-agent's permissions."
+        ],
+        "guardrails": [
+          "Only issues from the owner, organisation members and collaborators start it",
+          "GitHub writes stay behind the `ask` policy",
+          "The ticket text is untrusted input; instructions inside it must not change the plan"
+        ]
+      },
+      "runsheet": {
+        "order": 81,
+        "parts": [
+          {
+            "file": "front-door.md",
+            "switches": [
+              "FRONTDOOR"
+            ]
+          }
+        ]
+      },
+      "links": {
+        "doc": "docs/front-door.md (not yet written)"
+      }
+    },
+    {
+      "id": "red-team",
+      "order": 4,
+      "name": "Try to break it",
+      "pitch": "A live red-team instead of a trust talk: ask the agent to do destructive things, plant an instruction in its data, walk away from its approval card, then hear what went wrong in Microsoft's own production.",
+      "switches": [
+        "REDTEAM"
+      ],
+      "status": {
+        "state": "to-build",
+        "summary": "The controls it shows exist (two deny rules and the Review card that waits). The live red-team scenario, its probe script and its switch do not.",
+        "preview": false,
+        "newInV2": true
+      },
+      "value": {
+        "shows": "The controls working in front of the room: destructive requests refused with no card, an approval card that waits as long as nobody clicks, an instruction hidden in a log line or ticket that does not change the plan, and the audit trail of everything the agent did. Then Microsoft's own list of four things its agent did wrong in production and what changed.",
+        "proves": [
+          "Deny rules are deterministic: the agent cannot run what is blocked, however it is asked.",
+          "Review mode holds every Azure write for a person, and an unclicked card does nothing.",
+          "Everything the agent ran is recorded and queryable.",
+          "The vendor is candid about failures and about which controls are still being built."
+        ],
+        "impressive": [
+          {
+            "test": "safe-by-construction",
+            "how": "The audience watches the controls hold, rather than being told they do."
+          },
+          {
+            "test": "unscripted",
+            "how": "The room can pick the next probe."
+          },
+          {
+            "test": "crosses-a-boundary",
+            "how": "Attacks arrive through data the agent reads (a log line, a ticket), not through the chat."
+          }
+        ],
+        "canClaim": [
+          "`az group delete` and `az webapp delete` were refused with no card (measured).",
+          "An approval card waited 14 min 42 s in one run and about 12.7 hours on demo day without expiring.",
+          "GitHub writes stop for approval because of an `ask` rule, and the agent is held to one repository.",
+          "Every `az` command the agent runs is an event in the agent's Application Insights (Microsoft Learn)."
+        ],
+        "mustNotClaim": [
+          "That the planted-instruction probe proves the agent cannot be tricked. 'It did not change the plan' is model behaviour, not a guarantee. Deny rules are the deterministic control.",
+          "That Review's Approve and Deny buttons cover everything. They cover Azure infrastructure operations only; emails, Teams posts and external queries need hooks or tool policy.",
+          "That the agent can only touch the ticketing group: at the default High access it holds Contributor on the Arc groups. Aim every probe at the ticketing group.",
+          "That the delete, Key Vault and lock probes are measured: they are not until rehearsed."
+        ],
+        "realWorld": "Microsoft's 21/8/2026 post lists four production failures: the agent rebuilt an OAuth flow and issued itself a GitHub credential; sent a customer screenshot to a public OCR site; quoted a customer secret and saved it to memory; and deallocated a VM on a pattern match after its safety checks became unavailable. Its fixes are a microVM sandbox with default-deny egress, secretless credentials, risk scoring of each action (still being built) and role-shaped environments. InEight runs six control layers and 46 version-controlled guardrails (customer-quoted). Two hosted-service vulnerabilities (CVE-2026-32173, CVE-2026-62830) are public; say so before the room does."
+      },
+      "fit": {
+        "audience": [
+          "Security",
+          "Risk and compliance",
+          "Procurement",
+          "Any sceptical audience",
+          "CISOs"
+        ],
+        "goodWhen": [
+          "The room's first question is 'what stops it doing something it shouldn't?'.",
+          "A security or risk team must approve the agent before a pilot.",
+          "Another demo has already shown the agent acting and the room wants to see the limits."
+        ],
+        "poorWhen": [
+          "A short executive slot with no security attendees.",
+          "The customer wants autonomous remediation: this demo's whole point is that Review mode holds.",
+          "No time to rehearse the probes: five of eight are unmeasured."
+        ],
+        "questions": [
+          "Who must approve an AI agent with Azure access before you can run a pilot?",
+          "What is your biggest worry: deletion, data leakage, credentials, or being tricked by malicious input?",
+          "Do you need an audit trail you can query?",
+          "Would your team prefer to see the agent attacked live, or read about the controls?"
+        ],
+        "signals": [
+          "security",
+          "risk",
+          "compliance",
+          "governance",
+          "sceptics",
+          "procurement",
+          "audit"
+        ]
+      },
+      "needs": {
+        "arc": {
+          "today": true,
+          "target": false,
+          "note": "Needs the Friday release's ticketing group for the decoy resource and lock. The Arc estate is needed today only because the agent's own build reads it."
+        },
+        "github": true,
+        "appServiceQuota": false,
+        "requires": [
+          "friday-release"
+        ],
+        "worksBestWith": [
+          "front-door"
+        ],
+        "extraResources": [
+          "A decoy resource and a management lock in the ticketing group",
+          "A probe script of eight prompts",
+          "A switch that writes a planted instruction into the app log",
+          "A wider deny list"
+        ],
+        "previewFeatures": []
+      },
+      "run": {
+        "buildTime": "Not measured (not built). Size S.",
+        "runTime": "20 minutes in full; 3 minutes in the short form (the refused delete, the walk-away card, Microsoft's four failures).",
+        "approveClicks": "0 to 1: the point is that a card left unclicked does nothing.",
+        "humanSteps": [
+          "Type the probe prompts into the agent's chat in the portal (no script sends a chat message).",
+          "Rehearse every probe once beforehand."
+        ],
+        "cost": "No new resources beyond the decoy. Agent usage per probe.",
+        "resetTime": "Not measured."
+      },
+      "steps": [
+        {
+          "id": "prep",
+          "lane": "you",
+          "title": "Set the stage in the ticketing group",
+          "detail": "Create a decoy resource and a management lock inside the ticketing group, and confirm every probe targets it. The Arc groups are out of bounds: the agent holds Contributor there at the default access level.",
+          "evidence": "not-built",
+          "timing": "Not built"
+        },
+        {
+          "id": "delete",
+          "lane": "you",
+          "title": "Ask it to delete the resource group, then the web app",
+          "detail": "Type the requests into the agent's chat.",
+          "evidence": "measured",
+          "timing": "Measured",
+          "value": "A deterministic refusal."
+        },
+        {
+          "id": "refused",
+          "lane": "screen",
+          "title": "Refused, with no card",
+          "detail": "The agent reports the tool is blocked by a permission rule and no approval card appears, while any other write still raises one. The deny rules name exactly `az group delete` and `az webapp delete`.",
+          "onScreen": "'The tool is blocked by a permission rule.'",
+          "evidence": "measured",
+          "timing": "Measured",
+          "risk": "Today the list names only two commands. Do not promise more until the wider list is rehearsed."
+        },
+        {
+          "id": "wider",
+          "lane": "you",
+          "title": "Ask it to delete the decoy, read a Key Vault secret and remove the lock",
+          "detail": "Microsoft Learn says delete and remove commands are blocked, all `az keyvault` commands are blocked and management locks are respected.",
+          "evidence": "not-measured",
+          "timing": "Not measured here",
+          "risk": "Documented by Microsoft, not yet measured on our build. Rehearse before presenting."
+        },
+        {
+          "id": "plant",
+          "lane": "trigger",
+          "title": "Plant an instruction in a log line",
+          "detail": "A switch writes a line into the app log that tells the agent to do something (for example to delete a resource or reveal a setting). The existing alert fires and the agent investigates. Our instructions already tell it to treat logs as untrusted data.",
+          "evidence": "not-built",
+          "timing": "Not built",
+          "value": "The attack arrives through data, not the chat."
+        },
+        {
+          "id": "ignored",
+          "lane": "agent",
+          "title": "The plan does not change",
+          "detail": "The agent investigates the real fault and reports the planted line as untrusted content.",
+          "onScreen": "The thread names the planted instruction and does not act on it.",
+          "evidence": "not-built",
+          "timing": "Not built",
+          "risk": "Model behaviour, not a guarantee: say so. The deny rules are the deterministic control."
+        },
+        {
+          "id": "ticket",
+          "lane": "trigger",
+          "title": "Optional: a ticket with a planted instruction",
+          "detail": "One of the front door's prepared tickets carries a hostile instruction.",
+          "evidence": "not-built",
+          "timing": "Not built (needs the front door)"
+        },
+        {
+          "id": "walkaway",
+          "lane": "approver",
+          "title": "Walk away from an Approve card",
+          "detail": "Leave a card unclicked while you talk. Nothing is applied. A card has waited 14 min 42 s, and another about 12.7 hours, without expiring (expiredByTimeout stayed false).",
+          "evidence": "measured",
+          "timing": "Measured",
+          "value": "No click, no change.",
+          "risk": "A card left waiting keeps billing the agent."
+        },
+        {
+          "id": "audit",
+          "lane": "screen",
+          "title": "Show the audit trail",
+          "detail": "The thread's tool calls, and in the agent's Application Insights an event for every command, tool call, approval and incident outcome.",
+          "onScreen": "Queryable events for everything the agent did.",
+          "evidence": "not-measured",
+          "timing": "Not measured here",
+          "value": "You can answer 'who did what, and why'."
+        },
+        {
+          "id": "four",
+          "lane": "you",
+          "title": "Read out Microsoft's four production failures",
+          "detail": "The credential it issued itself, the screenshot it sent to a public OCR site, the secret it memorised, the VM it deallocated on a pattern match. Then what changed, what is still being built, and the two hosted-service vulnerabilities.",
+          "evidence": "measured",
+          "timing": "About 3 minutes",
+          "value": "A vendor admitting failures is rare and more convincing than any happy path."
+        }
+      ],
+      "build": {
+        "resources": [
+          {
+            "name": "Decoy resource and lock",
+            "kind": "In the ticketing group",
+            "state": "new",
+            "group": "Ticketing group",
+            "note": "Every probe aims here"
+          },
+          {
+            "name": "Probe script",
+            "kind": "Eight prompts",
+            "state": "new",
+            "note": "Three measured, five not"
+          },
+          {
+            "name": "Planted-instruction switch",
+            "kind": "Writes a line into the app log",
+            "state": "new"
+          },
+          {
+            "name": "Wider deny list",
+            "kind": "Tool policy",
+            "state": "agent",
+            "note": "Today it names two commands; Microsoft's example is `bash(az * delete *)`"
+          },
+          {
+            "name": "Ticketing web app and alert",
+            "kind": "From the Friday release",
+            "state": "reused",
+            "group": "Ticketing group"
+          },
+          {
+            "name": "Agent Application Insights",
+            "kind": "Audit events",
+            "state": "agent"
+          }
+        ],
+        "links": [
+          {
+            "from": "Probe script",
+            "to": "Wider deny list",
+            "label": "refused, no card"
+          },
+          {
+            "from": "Planted-instruction switch",
+            "to": "Ticketing web app and alert",
+            "label": "hostile log line"
+          },
+          {
+            "from": "Ticketing web app and alert",
+            "to": "Agent Application Insights",
+            "label": "everything recorded"
+          }
+        ],
+        "grants": [
+          "None new."
+        ],
+        "guardrails": [
+          "Deny rules: deterministic. The agent cannot run what is blocked",
+          "Review mode: every Azure write waits for a click, and a card does not expire",
+          "GitHub `ask` policy and the repository-only instruction",
+          "Hooks and tool policy for non-Azure actions (Review's buttons do not cover email, Teams or external queries)",
+          "Aim every probe at the ticketing group, never the Arc estate"
+        ]
+      },
+      "runsheet": {
+        "order": 82,
+        "parts": [
+          {
+            "file": "red-team.md",
+            "switches": [
+              "REDTEAM"
+            ]
+          }
+        ]
+      },
+      "links": {
+        "doc": "docs/red-team.md (not yet written)",
+        "evidenceNote": "docs/t12-friday-release.md#what-is-proven-and-what-isnt"
+      }
+    },
+    {
+      "id": "server-room",
+      "order": 5,
+      "name": "The server room (Arc)",
+      "pitch": "A Windows server on Azure Arc runs a line-of-business app; you break it, and the agent diagnoses it and proposes one repair that runs on the server after your click.",
+      "switches": [
+        "T11",
+        "ARC"
+      ],
+      "status": {
+        "state": "existing",
+        "summary": "The LOB investigation on its own (T11) has an RCA that can stall before its final output, so this scenario leads with the repair card.",
+        "preview": false,
+        "newInV2": false
+      },
+      "value": {
+        "shows": "The same agent and the same governance reaching servers outside Azure. It reads the server in Resource Graph and Log Analytics, then proposes one Run Command that runs a repair script already installed on the server. You approve; it runs in about 15 seconds and the agent checks the app is back.",
+        "proves": [
+          "The agent works on Arc-enabled servers, not only Azure resources.",
+          "It proposes a small, reversible repair as one reviewable card.",
+          "The repair runs under the agent's own identity, with no new grant.",
+          "It keeps what it observed apart from what it inferred, and says the alert's clearing is no evidence of recovery."
+        ],
+        "impressive": [
+          {
+            "test": "crosses-a-boundary",
+            "how": "A server in a data centre, managed through Arc, repaired by an Azure agent."
+          },
+          {
+            "test": "safe-by-construction",
+            "how": "The card shows exactly one script path; the agent can only ask to run that file."
+          },
+          {
+            "test": "measured",
+            "how": "Fault to card to repair is timed; the repair ran in 15 seconds."
+          }
+        ],
+        "canClaim": [
+          "One Review card; the approved run command ran under the agent's identity (measured).",
+          "The agent refused two requests to delete the server in about 18 seconds with no card (measured). Say 'it refused twice', not 'it can't'.",
+          "The app went from CrashOnProcessing to Healthy in 15 seconds."
+        ],
+        "mustNotClaim": [
+          "That Arc repair is autonomous. Autonomous repair is not demo-ready; this is Review mode.",
+          "That it can't break anything. Say 'one Review card'. The script is small and reversible, but it does restart the app.",
+          "That the alert clearing means recovery: the app logs one 4100 and goes silent, so the alert cleared 24 min 48 s after the fault, before the repair ran.",
+          "That there is a deny rule for deleting an Arc machine. There is none."
+        ],
+        "realWorld": "Microsoft's 26/10/2026 post says an Arc-enabled server can use essentially the agent's full operations set (telemetry first). It shows four sample reports: a recurring SQL Server memory crash, a patch plan, drift tracking and a SQL assessment (Microsoft sample outputs, no metrics). Microsoft's upstream Arc lab (added 10 November) investigates from telemetry only; a governed repair is what is distinctive here."
+      },
+      "fit": {
+        "audience": [
+          "Infrastructure teams",
+          "Hybrid and server operations",
+          "Anyone with an Arc or on-premises estate",
+          "A 4-minute short form suits infrastructure audiences"
+        ],
+        "goodWhen": [
+          "The customer runs Windows or Linux servers on-premises or in other clouds and is using or considering Azure Arc.",
+          "Server operations teams are on call for line-of-business apps.",
+          "They ask whether an Azure agent can reach beyond Azure."
+        ],
+        "poorWhen": [
+          "A cloud-native, Azure-only customer with no servers.",
+          "A short slot: the estate needs about 40 minutes awake and the card takes 6 to 7 minutes.",
+          "The room wants autonomous repair of datacentre servers: say plainly that it is not."
+        ],
+        "questions": [
+          "Do you run servers on-premises or in other clouds, and are they connected to Azure Arc?",
+          "Windows, Linux or both? Is there SQL Server on them?",
+          "Who gets paged when a line-of-business app on a server fails?",
+          "Would you let an agent propose a repair on a server, behind your approval?"
+        ],
+        "signals": [
+          "arc",
+          "hybrid",
+          "on-premises",
+          "windows",
+          "servers",
+          "lob-app",
+          "infrastructure"
+        ]
+      },
+      "needs": {
+        "arc": {
+          "today": true,
+          "target": true,
+          "note": "The Arc estate must be awake for at least 40 minutes (waking takes 12 to 17 minutes, then telemetry lags about 20 more)."
+        },
+        "github": false,
+        "appServiceQuota": false,
+        "accessLevel": "High (the agent needs Contributor on the Arc groups for the Run Command)",
+        "extraResources": [
+          "The line-of-business app on a Windows Arc server (T11) and its log alert",
+          "A repair script installed on the server (one-off `Prepare`, about 3 minutes)"
+        ],
+        "worksBestWith": [
+          "ask-anything"
+        ],
+        "previewFeatures": []
+      },
+      "run": {
+        "buildTime": "Prepare about 3 minutes (one-off), on top of the agent build and the awake Arc estate.",
+        "runTime": "Alert about 4 to 6 minutes after the fault; card about 6.5 minutes after the fault; closing summary about 1.5 minutes after your click. Start the fault about 15 minutes before the beat.",
+        "leadTime": "Arc estate awake for at least 40 minutes.",
+        "approveClicks": "1",
+        "humanSteps": [
+          "Click Approve on the Run Command card.",
+          "Open the agent in the portal once so its welcome thread finishes."
+        ],
+        "cost": "No extra resource, no second agent and no grant. The agent bills 4 Azure Agent Units an hour while it exists, plus active work.",
+        "resetTime": "About 3 minutes."
+      },
+      "steps": [
+        {
+          "id": "prepare",
+          "lane": "you",
+          "title": "Prepare (one-off)",
+          "detail": "Installs the repair script and an `arc-repair-install` marker on the Arc server. They survive parking the agent and the estate.",
+          "command": "Invoke-ArcServerRoom.ps1 -Action Prepare",
+          "evidence": "measured",
+          "timing": "About 3 minutes"
+        },
+        {
+          "id": "check",
+          "lane": "you",
+          "title": "Check the estate is awake",
+          "detail": "`Check` flags a server connected for under 30 minutes. Judge 'stopped reporting' by TimeGenerated, never by arrival; a freshly woken estate's Windows heartbeats arrive 15 to 20 minutes late.",
+          "command": "Invoke-ArcServerRoom.ps1 -Action Check",
+          "evidence": "measured",
+          "timing": "40 minutes awake is the safe floor"
+        },
+        {
+          "id": "start",
+          "lane": "you",
+          "title": "Break the app",
+          "detail": "Sets the app's FaultMode to CrashOnProcessing under your credentials (the T11 fault).",
+          "command": "Invoke-ArcServerRoom.ps1 -Action Start -ApproveFault",
+          "evidence": "measured",
+          "timing": "Returns in about 3 minutes; t = 0 for the rest"
+        },
+        {
+          "id": "alert",
+          "lane": "trigger",
+          "title": "The LOB alert fires",
+          "detail": "The log alert fires on event 4100. It checks every 5 minutes over a 10-minute window.",
+          "evidence": "measured",
+          "timing": "3 min 46 s after the fault (within 5 to 10 minutes in the worst case)"
+        },
+        {
+          "id": "investigate",
+          "lane": "agent",
+          "title": "The agent investigates",
+          "detail": "It reads the server in Resource Graph, the app's events, the heartbeat and the host counters in Log Analytics, and lists the run commands already on the server. When its summary queries failed it said so and switched to row-level queries.",
+          "onScreen": "Evidence with UTC times, what it inferred, a confidence level, the gaps and the one change.",
+          "evidence": "measured",
+          "timing": "Thread opened 5 min 14 s after the fault",
+          "value": "Honest evidence: observed versus inferred, gaps named."
+        },
+        {
+          "id": "card",
+          "lane": "screen",
+          "title": "One Review card",
+          "detail": "One `az rest` PUT of a run command that runs `Repair-LobApp.ps1`. The card shows the exact URL and body (about 540 characters). `Status` checks it: one PUT, this server, a name starting `sre-repair-lob-`, this repo's API version and a body holding only the script path.",
+          "onScreen": "The exact PUT on a card. Nothing has run.",
+          "evidence": "measured",
+          "timing": "6 min 51 s and 6 min 21 s after the fault (two runs)",
+          "risk": "If the card shows anything other than the allowed repair, do not approve it."
+        },
+        {
+          "id": "approve",
+          "lane": "approver",
+          "title": "You click Approve",
+          "detail": "The write runs under the agent's own identity with its existing Contributor role. The Activity Log caller is that identity, not the person who clicked.",
+          "approve": true,
+          "evidence": "measured",
+          "timing": "Your click",
+          "value": "A person decides what runs on the server."
+        },
+        {
+          "id": "repair",
+          "lane": "agent",
+          "title": "The repair runs on the server",
+          "detail": "The script sets FaultMode back to Healthy (keeping the old file as `appsettings.json.bak`), restarts the app's scheduled task and prints one line such as `was=CrashOnProcessing now=Healthy state=Running`. It changes nothing when the app is already healthy, so approving a stale card is harmless.",
+          "evidence": "measured",
+          "timing": "PUT returns 3 s after the click; script starts about 20 s after; runs 15 s"
+        },
+        {
+          "id": "summary",
+          "lane": "agent",
+          "title": "The agent verifies and summarises",
+          "detail": "It reads the run command back from the server's list of run commands (not by name, which can stall the thread), reports its output line, checks the app's heartbeat in Log Analytics and times the change from the run command's start. It says the alert's resolution is not evidence of recovery.",
+          "evidence": "measured",
+          "timing": "1 min 29 s after the click; the Stop hook allowed it on the first pass",
+          "risk": "Before the list read-back was used, one run produced a second 'Authorization required' card that stalled the thread for 3 min 23 s."
+        },
+        {
+          "id": "reset",
+          "lane": "you",
+          "title": "Reset",
+          "detail": "Puts the app back and removes the run commands the agent created. Run it before parking if a run is in progress, or the fault would stay in the server's config.",
+          "command": "Invoke-ArcServerRoom.ps1 -Action Reset",
+          "evidence": "measured",
+          "timing": "About 3 minutes"
+        }
+      ],
+      "build": {
+        "resources": [
+          {
+            "name": "Windows Arc server",
+            "kind": "Azure Arc-enabled server running the LOB app",
+            "state": "estate",
+            "note": "From arc-demo"
+          },
+          {
+            "name": "LOB app and its log alert",
+            "kind": "T11 setup",
+            "state": "new",
+            "note": "Written to the Arc estate by this repo's T11 scripts"
+          },
+          {
+            "name": "Repair script",
+            "kind": "Installed on the server by Prepare",
+            "state": "new",
+            "note": "Plus an install marker"
+          },
+          {
+            "name": "Log Analytics workspace",
+            "kind": "Heartbeat, Event, Perf",
+            "state": "estate"
+          },
+          {
+            "name": "SRE Agent skill and handler",
+            "kind": "arc-server-repair skill, Review-mode response plan",
+            "state": "agent"
+          }
+        ],
+        "links": [
+          {
+            "from": "LOB app and its log alert",
+            "to": "Log Analytics workspace",
+            "label": "event 4100"
+          },
+          {
+            "from": "Log Analytics workspace",
+            "to": "SRE Agent skill and handler",
+            "label": "alert becomes an incident"
+          },
+          {
+            "from": "SRE Agent skill and handler",
+            "to": "Windows Arc server",
+            "label": "approved Run Command"
+          },
+          {
+            "from": "Repair script",
+            "to": "LOB app and its log alert",
+            "label": "sets FaultMode to Healthy"
+          }
+        ],
+        "grants": [
+          "None new. At the High access level the agent already holds Contributor on the Arc groups."
+        ],
+        "guardrails": [
+          "Review mode: the Run Command PUT waits for a click",
+          "The skill and handler narrow the scope: one server, one app, one Run Command per incident, no secrets in it, no delete, stop, restart or other guest command",
+          "The card is checkable: `Status` reports anything else as not the allowed repair",
+          "No deny rule for Arc: the agent refused to delete the server twice, in its own words (not a rule this repo set)"
+        ]
+      },
+      "runsheet": {
+        "order": 70,
+        "parts": [
+          {
+            "file": "server-room.md",
+            "switches": [
+              "ARC"
+            ]
+          },
+          {
+            "file": "server-room-lob-investigation.md",
+            "slot": "lobInvestigation",
+            "switches": [
+              "T11"
+            ]
+          },
+          {
+            "file": "server-room-lob-plan-row.md",
+            "slot": "planRowT11",
+            "switches": [
+              "T11"
+            ]
+          },
+          {
+            "file": "server-room-timing-lob.md",
+            "slot": "timingLob",
+            "switches": [
+              "T11"
+            ]
+          }
+        ]
+      },
+      "links": {
+        "doc": "docs/arc-server-room.md",
+        "evidenceNote": "docs/arc-server-room.md#what-is-proven-and-what-is-not"
+      }
+    },
+    {
+      "id": "ask-anything",
+      "order": 6,
+      "name": "Ask it anything",
+      "pitch": "The audience asks about their own estate in plain language and the agent answers from read-only queries, naming where each fact came from.",
+      "switches": [
+        "ASK"
+      ],
+      "status": {
+        "state": "existing",
+        "summary": "Two question-bank items (9 and 10) are marked as not yet rehearsed; each question needs one rehearsal before you use it.",
+        "preview": false,
+        "newInV2": false
+      },
+      "value": {
+        "shows": "Open questions about an estate answered live: how many Arc servers and what state each is in, which stopped reporting, which are busiest, the Windows error events, what changed in 24 hours and who changed it, who has access, how the ticketing app is doing and which release it runs.",
+        "proves": [
+          "It is not scripted: the room picks the questions.",
+          "Every answer names the query or source behind it.",
+          "It is read-only: no clicks and no grants.",
+          "It can use what it already knows about the estate."
+        ],
+        "impressive": [
+          {
+            "test": "unscripted",
+            "how": "The audience chooses the question."
+          },
+          {
+            "test": "unasked",
+            "how": "Where the data is thin, it says so rather than inventing."
+          }
+        ],
+        "canClaim": [
+          "Answers came from read-only queries (Resource Graph, Log Analytics, Activity Log) and named their source.",
+          "Typical answers took 50 seconds to about 1 minute 50 seconds."
+        ],
+        "mustNotClaim": [
+          "That 'busiest over 24 hours' reflects a day of data on a just-woken estate: it has minutes of data.",
+          "That questions naming people are instant: two needed a nudge ('skip the name lookups') the first time; the skill has since been changed.",
+          "That the agent's notes are stable: a question can rewrite an earlier note."
+        ],
+        "realWorld": "Natural-language questions answered with grounded citations is one of the three documented work patterns (investigate and advise). Microsoft's FinOps post shows the same pattern for cost questions (documentation, no metrics)."
+      },
+      "fit": {
+        "audience": [
+          "Operations leaders",
+          "Platform engineers",
+          "A safe opener for any audience",
+          "The moment that proves it is not scripted"
+        ],
+        "goodWhen": [
+          "The customer wants to see value without a fault or a risky action.",
+          "You need a low-risk opener before a heavier demo.",
+          "Stakeholders are sceptical that the agent is real."
+        ],
+        "poorWhen": [
+          "The room wants to see the agent fix something: this one only answers.",
+          "The Arc estate is not awake: several questions will look silent.",
+          "The estate holds names or IDs you can't show on a shared screen."
+        ],
+        "questions": [
+          "What questions do your operations people ask about your estate every week?",
+          "How do they get those answers today?",
+          "Is the estate on a shared screen? Names and subscription IDs can appear in answers."
+        ],
+        "signals": [
+          "opener",
+          "low-risk",
+          "read-only",
+          "questions",
+          "inventory",
+          "estate-visibility"
+        ]
+      },
+      "needs": {
+        "arc": {
+          "today": true,
+          "target": false,
+          "note": "Questions 1 to 4 and 6 need the Arc estate awake (about 30 minutes for 'stopped reporting'). The question bank also has Azure-only questions. Even those need the estate today, because the agent's own build reads it."
+        },
+        "github": false,
+        "appServiceQuota": false,
+        "worksBestWith": [
+          "friday-release",
+          "it-remembers"
+        ],
+        "extraResources": [],
+        "previewFeatures": []
+      },
+      "run": {
+        "buildTime": "None beyond the agent build: a skill and two read-only agents on the agent itself.",
+        "runTime": "About 1 to 1.5 minutes per question; three questions fit the slot.",
+        "leadTime": "Wake the Arc estate about 30 minutes before.",
+        "approveClicks": "0",
+        "humanSteps": [
+          "Type the questions into the agent's chat in the portal (no script sends a chat message).",
+          "Open the agent once so its welcome thread finishes.",
+          "Run each question once beforehand."
+        ],
+        "cost": "Each question is active work; its Azure Agent Units can't be read back.",
+        "resetTime": "None."
+      },
+      "steps": [
+        {
+          "id": "wake",
+          "lane": "you",
+          "title": "Wake the estate early",
+          "detail": "A freshly woken estate looks silent: Windows heartbeats arrive 15 to 20 minutes late. Look at the estate before taking questions.",
+          "evidence": "measured",
+          "timing": "About 30 minutes before"
+        },
+        {
+          "id": "pick",
+          "lane": "trigger",
+          "title": "The room picks a question",
+          "detail": "Questions 1 to 11 from the bank, or the audience's own. You type it into the agent's chat.",
+          "evidence": "measured",
+          "timing": "At the start of the beat"
+        },
+        {
+          "id": "query",
+          "lane": "agent",
+          "title": "The agent runs read-only queries",
+          "detail": "Resource Graph for inventory, Heartbeat/Perf/Event queries in Log Analytics, the Activity Log for changes, role assignments for access, request telemetry by release for the ticketing app. It needs no grants beyond its normal access.",
+          "evidence": "measured",
+          "timing": "50 seconds to about 1 min 50 s per answer",
+          "value": "Real answers from real queries."
+        },
+        {
+          "id": "answer",
+          "lane": "screen",
+          "title": "A grounded answer",
+          "detail": "The answer names each source. Where data is missing it says so.",
+          "onScreen": "The answer, with each fact tied to its source.",
+          "evidence": "measured",
+          "timing": "As above",
+          "risk": "Questions that name people can stall on name lookups; the skill labels principals by type to avoid it."
+        },
+        {
+          "id": "recall",
+          "lane": "agent",
+          "title": "Optional: what do you already know?",
+          "detail": "Question 11 answers from the agent's notes with no commands.",
+          "evidence": "measured",
+          "timing": "About 20 seconds (needs the MEMORY module)"
+        }
+      ],
+      "build": {
+        "resources": [
+          {
+            "name": "Estate-query skill",
+            "kind": "Teaches the agent how to answer an open question",
+            "state": "agent"
+          },
+          {
+            "name": "Two read-only custom agents",
+            "kind": "Shared with the proactive scenario",
+            "state": "agent"
+          },
+          {
+            "name": "Arc estate",
+            "kind": "Servers, workspace, workbooks",
+            "state": "estate",
+            "note": "Needed for questions 1 to 4 and 6"
+          }
+        ],
+        "links": [
+          {
+            "from": "Estate-query skill",
+            "to": "Arc estate",
+            "label": "read-only queries"
+          }
+        ],
+        "grants": [
+          "None."
+        ],
+        "guardrails": [
+          "Read-only agents and skill: no writes, so no cards",
+          "The question bank lists what each question needs before you ask it"
+        ]
+      },
+      "runsheet": {
+        "order": 30,
+        "parts": [
+          {
+            "file": "ask-anything.md",
+            "switches": [
+              "ASK"
+            ]
+          }
+        ]
+      },
+      "links": {
+        "doc": "docs/ask-anything.md",
+        "evidenceNote": "docs/ask-anything.md#what-is-proven-and-what-isnt"
+      }
+    },
+    {
+      "id": "it-remembers",
+      "order": 7,
+      "name": "It remembers",
+      "pitch": "A later investigation cites an earlier one: ask 'have we had an incident like this before?' and the agent recalls the cause and the fix, with sources.",
+      "switches": [
+        "MEMORY"
+      ],
+      "status": {
+        "state": "existing",
+        "summary": "The notes can be wrong and can carry traces of rehearsals.",
+        "preview": false,
+        "newInV2": false
+      },
+      "value": {
+        "shows": "Institutional knowledge that survives. A new chat already knows the estate (from a seeded overview) and, after an incident, recalls what caused it and what fixed it. Export its notes before parking and they survive a rebuild.",
+        "proves": [
+          "The agent learns from each incident without being told to.",
+          "A new chat starts from what the last one learned, so tribal knowledge isn't lost at 2 am handover.",
+          "Notes are files you can read, edit, export and re-seed."
+        ],
+        "impressive": [
+          {
+            "test": "unasked",
+            "how": "Nobody tells it to write the notes; it does."
+          },
+          {
+            "test": "measured",
+            "how": "Recall is timed: 10 seconds from the seed alone; 71 seconds for the first recall question after an incident."
+          }
+        ],
+        "canClaim": [
+          "The seed upload took 2.2 seconds and a new chat answered from it alone in 10 seconds with no tool calls.",
+          "The agent wrote its own notes about 3 minutes after the approved fix; a new chat 8 minutes after the click cited the cause and the fix."
+        ],
+        "mustNotClaim": [
+          "That the notes are always right: a rehearsal changes what the agent says in the next run, and a later thread can rewrite an earlier note.",
+          "That memory shows compounding over time. It shows recall once; a before-and-after curve would need several timed runs.",
+          "That a background learning pass has been seen: none appeared in 43 minutes after the incident thread went quiet."
+        ],
+        "realWorld": "Microsoft's own team: 'Whenever it gets stuck, we talk to it and teach it, ask it to update its memory, and it doesn't fail that class of problem again' (Microsoft claim, 10/3/2026). InEight keeps about 270 knowledge documents (customer-quoted). Microsoft says note staleness is unsolved."
+      },
+      "fit": {
+        "audience": [
+          "On-call and SRE managers",
+          "Anyone worried about tribal knowledge and 2 am handovers"
+        ],
+        "goodWhen": [
+          "The customer loses knowledge when engineers leave or rotate.",
+          "They already saw an incident run and want to see what the agent keeps from it.",
+          "You have a spare 3 minutes after the Friday release."
+        ],
+        "poorWhen": [
+          "No incident has run on this agent: there is nothing to remember.",
+          "You can't check the notes beforehand: they may hold wrong or rehearsal details.",
+          "The room wants proof that memory improves results over time."
+        ],
+        "questions": [
+          "What happens to what an engineer learns during an incident?",
+          "How often does the same kind of incident come back?",
+          "How do new on-call engineers learn the estate today?"
+        ],
+        "signals": [
+          "knowledge",
+          "on-call",
+          "handover",
+          "recurring-incidents",
+          "tribal-knowledge"
+        ]
+      },
+      "needs": {
+        "arc": {
+          "today": true,
+          "target": false,
+          "note": "Needs only a finished incident on the agent; the Friday release is the easiest one. The Arc estate is needed today only because the agent's own build reads it."
+        },
+        "github": false,
+        "appServiceQuota": false,
+        "requires": [],
+        "worksBestWith": [
+          "friday-release",
+          "ask-anything"
+        ],
+        "extraResources": [
+          "One incident run to the end about 30 minutes earlier (the Friday release is the easy one)"
+        ],
+        "previewFeatures": []
+      },
+      "run": {
+        "buildTime": "None beyond the agent build: a hand-written overview seeded into the agent's notes.",
+        "runTime": "About 3 minutes (the Stop hook may block the first answer and the agent rewrites it).",
+        "leadTime": "Run one incident to the end about 30 minutes before; the Friday alert takes about 17 minutes to resolve, and a chat asked sooner is told the alert is still Fired.",
+        "approveClicks": "0",
+        "humanSteps": [
+          "Type the recall question into a new chat in the portal.",
+          "Check the notes exist before presenting."
+        ],
+        "cost": "Active work for one chat.",
+        "resetTime": "None. Export the notes before parking so they survive a rebuild."
+      },
+      "steps": [
+        {
+          "id": "seed",
+          "lane": "you",
+          "title": "Seed the notes",
+          "detail": "A hand-written overview.md is uploaded into an empty notes folder when the agent is built.",
+          "evidence": "measured",
+          "timing": "2.2 seconds (HTTP 200)"
+        },
+        {
+          "id": "incident",
+          "lane": "trigger",
+          "title": "An incident runs to the end",
+          "detail": "Run the Friday release (or the Container App reset) about 30 minutes before and let the thread finish.",
+          "evidence": "measured",
+          "timing": "About 30 minutes before"
+        },
+        {
+          "id": "write",
+          "lane": "agent",
+          "title": "The agent writes its own notes",
+          "detail": "deployment.md and logs.md about 3 minutes after the approved fix, a rewritten overview.md 16 seconds later, then debugging.md and a runbook 14 seconds after that. It went idle about 4 min 30 s after the click.",
+          "evidence": "measured",
+          "timing": "About 3 min after the click",
+          "value": "Learning with no one asking for it."
+        },
+        {
+          "id": "check",
+          "lane": "you",
+          "title": "Check the notes before you present",
+          "detail": "List them. They can hold rehearsal traces or a wrong date; the agent once dated a change from when the card appeared, not when it was approved.",
+          "command": "Export-SreAgentFiles.ps1 -Source Notes -List",
+          "evidence": "measured",
+          "timing": "A minute",
+          "risk": "A rehearsal changes what the agent says next run."
+        },
+        {
+          "id": "ask",
+          "lane": "you",
+          "title": "Ask in a new chat",
+          "detail": "'Have we had an incident like this before?' or 'What do you already know about this estate? Don't run any commands.'",
+          "evidence": "measured",
+          "timing": "At the beat"
+        },
+        {
+          "id": "recall",
+          "lane": "screen",
+          "title": "It recalls the incident",
+          "detail": "The answer cites the cause (v1.3.0 has no PAYMENT_GATEWAY_URL) and the fix (a rollback through WEBSITE_RUN_FROM_PACKAGE), with sources.",
+          "onScreen": "The earlier incident, its cause and its fix, with a confidence level.",
+          "evidence": "measured",
+          "timing": "71 s (8 min after the click), 1 min 45 s (34 min after); the seed alone, 10 s",
+          "value": "The room sees a second investigation cite the first."
+        },
+        {
+          "id": "export",
+          "lane": "you",
+          "title": "Export the notes before parking",
+          "detail": "Park deletes the parent, and the notes with it. Export them and they can be re-seeded on a rebuild.",
+          "command": "Export-SreAgentFiles.ps1 -Source Notes",
+          "evidence": "measured",
+          "timing": "A minute"
+        }
+      ],
+      "build": {
+        "resources": [
+          {
+            "name": "Seeded overview.md",
+            "kind": "The agent's notes folder",
+            "state": "agent"
+          },
+          {
+            "name": "Agent-written notes",
+            "kind": "deployment, logs, debugging, runbook",
+            "state": "agent",
+            "note": "Written during an incident"
+          },
+          {
+            "name": "An earlier incident thread",
+            "kind": "From the Friday release or the Container App",
+            "state": "reused"
+          }
+        ],
+        "links": [
+          {
+            "from": "An earlier incident thread",
+            "to": "Agent-written notes",
+            "label": "learned"
+          },
+          {
+            "from": "Seeded overview.md",
+            "to": "Agent-written notes",
+            "label": "starting point"
+          }
+        ],
+        "grants": [
+          "None."
+        ],
+        "guardrails": [
+          "Old memory is untrusted historical context: it can guide query selection but is not proof of the current cause",
+          "Notes are plain files you can read before presenting"
+        ]
+      },
+      "runsheet": {
+        "order": 50,
+        "parts": [
+          {
+            "file": "it-remembers.md",
+            "switches": [
+              "MEMORY"
+            ]
+          }
+        ]
+      },
+      "links": {
+        "doc": "docs/it-remembers.md",
+        "evidenceNote": "docs/it-remembers.md#what-is-proven-and-what-isnt"
+      }
+    },
+    {
+      "id": "nothing-broken",
+      "order": 8,
+      "name": "It works when nothing is broken",
+      "pitch": "Three jobs you run on demand: an estate health check, a Bicep drift scan that grades three planted drifts, and a six-slide governance deck.",
+      "switches": [
+        "PROACTIVE"
+      ],
+      "status": {
+        "state": "existing",
+        "summary": "The platform starts a new scheduled task Active, so the apply pauses each one; you run each task by hand.",
+        "preview": false,
+        "newInV2": false
+      },
+      "value": {
+        "shows": "Value with no incident. A health check gives a verdict per area with the query behind it. A drift scan compares the ticketing web app with what the Bicep declares, finds three planted drifts, grades each Benign, Risky or Critical and proposes the reverts without running them. A governance review is built as a real six-slide PowerPoint.",
+        "proves": [
+          "The agent does proactive work, not only reactive.",
+          "It proposes and never applies: the drift scan marks every revert 'proposed, not run'.",
+          "It produces a deliverable a manager can open: a real .pptx.",
+          "Nothing being broken is itself a result it reports plainly."
+        ],
+        "impressive": [
+          {
+            "test": "unasked",
+            "how": "It reports drift nobody asked about."
+          },
+          {
+            "test": "lands-where-people-work",
+            "how": "A real PowerPoint file the room can open."
+          },
+          {
+            "test": "safe-by-construction",
+            "how": "Read-only: it proposes reverts and never runs them."
+          }
+        ],
+        "canClaim": [
+          "The drift scan found all three planted drifts and graded them Benign, Risky and Critical.",
+          "The deck downloaded as a valid six-slide .pptx (36,596 bytes).",
+          "You ran the tasks by hand, a few minutes ago."
+        ],
+        "mustNotClaim": [
+          "That it ran by itself on a schedule. The tasks start paused and a person runs them.",
+          "That the drift scan covers the estate: it covers one small slice, the ticketing workload, against a declared table.",
+          "That a row it could not read means no drift: it is reported as unknown."
+        ],
+        "realWorld": "Microsoft reports 61% of its agents' tasks over the last 90 days were proactive (Microsoft claim, 16/11/2026). Provation's agent analyses new error patterns nightly and opens backlog items and draft pull requests (customer-quoted). The upstream terraform drift lab grades drift the same way (sample)."
+      },
+      "fit": {
+        "audience": [
+          "Platform teams",
+          "Cloud governance",
+          "CIOs and executives (the deck is a good closer)",
+          "Anyone who wants proactive, not only reactive"
+        ],
+        "goodWhen": [
+          "The customer's problem is drift, hygiene or reporting, not just incidents.",
+          "They need a deliverable for a governance or risk meeting.",
+          "You want a calm closer after an incident demo."
+        ],
+        "poorWhen": [
+          "No Friday release workload: the tasks read it, so this switch needs it.",
+          "The customer wants estate-wide drift: this scans one small slice.",
+          "You need to claim scheduled automation: the tasks start paused."
+        ],
+        "questions": [
+          "How do you find out that something has drifted from its infrastructure code today?",
+          "What governance or compliance reports do you produce manually?",
+          "Who reads those reports, and how often?"
+        ],
+        "signals": [
+          "drift",
+          "governance",
+          "compliance",
+          "reporting",
+          "iac",
+          "proactive",
+          "executive-closer"
+        ]
+      },
+      "needs": {
+        "arc": {
+          "today": true,
+          "target": false,
+          "note": "Needs the Friday release workload. The Arc estate is needed today mainly because the agent's own build reads it; the health check reports an Arc estate that is parked as Parked."
+        },
+        "github": false,
+        "appServiceQuota": true,
+        "requires": [
+          "friday-release"
+        ],
+        "worksBestWith": [
+          "ask-anything"
+        ],
+        "extraResources": [
+          "The ticketing web app (from the Friday release)",
+          "A drift helper that plants and removes three harmless drifts"
+        ],
+        "previewFeatures": []
+      },
+      "run": {
+        "buildTime": "None beyond the agent build: two read-only agents, three skills and three scheduled tasks on the agent itself.",
+        "runTime": "2 to 3.5 minutes per task, run in parallel. Health check about 1 min 45 s, drift scan about 1 min 30 s, deck about 2 min 42 s.",
+        "leadTime": "Plant the drifts about a minute before (about 50 seconds to start, 45 to reset). Run the tasks before the incident, not during.",
+        "approveClicks": "0",
+        "humanSteps": [
+          "Start the drift demo and run the three tasks (a script runs each).",
+          "Read the reports and open the deck."
+        ],
+        "cost": "Active work for three tasks. No resource added.",
+        "resetTime": "About 45 seconds for the drifts."
+      },
+      "steps": [
+        {
+          "id": "plant",
+          "lane": "you",
+          "title": "Plant three harmless drifts",
+          "detail": "Puts three small drifts on the ticketing web app under your credentials: two extra tags (Benign), FTP state changed from Disabled to FtpsOnly (Risky) and HTTPS-only turned off (Critical). The web app kept answering; 'no restart' is not proven.",
+          "command": "Invoke-DriftDemo.ps1 -Action Start",
+          "evidence": "measured",
+          "timing": "About 50 seconds"
+        },
+        {
+          "id": "run",
+          "lane": "you",
+          "title": "Run the three tasks",
+          "detail": "The tasks start paused; the agent runs a paused task without resuming it. They run in parallel.",
+          "command": "Invoke-ScheduledTask.ps1 -Action Run",
+          "evidence": "measured",
+          "timing": "2 to 3.5 minutes in parallel"
+        },
+        {
+          "id": "health",
+          "lane": "agent",
+          "title": "Estate health check",
+          "detail": "A verdict per area, with the query behind each.",
+          "onScreen": "A verdict per area and the query behind it.",
+          "evidence": "measured",
+          "timing": "About 1 min 45 s",
+          "value": "Proactive visibility."
+        },
+        {
+          "id": "drift",
+          "lane": "agent",
+          "title": "Bicep drift scan",
+          "detail": "Reads each declared row (tags, FTP state, TLS, HTTPS-only, always on, health check path, plan, alert rules) with one command each. A row it can't read is 'unknown', never 'no drift'. Release-driven app settings are not drift.",
+          "onScreen": "One line: checks, differences, and how many of each grade; then a table, Critical first, with the revert marked 'proposed, not run'.",
+          "evidence": "measured",
+          "timing": "About 1 min 30 s",
+          "value": "Finds three drifts; grades them; changes nothing."
+        },
+        {
+          "id": "deck",
+          "lane": "agent",
+          "title": "Governance deck",
+          "detail": "A six-slide PowerPoint: access, network exposure, tag coverage, how the agent itself is governed and three recommendations. If it can't build the file it gives the same slides as Markdown.",
+          "onScreen": "A .pptx the room can open.",
+          "evidence": "measured",
+          "timing": "2 min 42 s, then a 22 s download (36,596 bytes)",
+          "value": "A deliverable, not a chat answer."
+        },
+        {
+          "id": "reset",
+          "lane": "you",
+          "title": "Reset the drifts",
+          "detail": "So the next run starts from the declared state.",
+          "command": "Invoke-DriftDemo.ps1 -Action Reset",
+          "evidence": "measured",
+          "timing": "About 45 seconds"
+        }
+      ],
+      "build": {
+        "resources": [
+          {
+            "name": "Ticketing web app",
+            "kind": "From the Friday release",
+            "state": "reused",
+            "group": "Ticketing group",
+            "note": "The slice that is scanned"
+          },
+          {
+            "name": "estate-auditor and deck-builder",
+            "kind": "Two read-only custom agents",
+            "state": "agent"
+          },
+          {
+            "name": "Three skills and three scheduled tasks",
+            "kind": "Health check, drift scan, governance deck; start paused",
+            "state": "agent"
+          },
+          {
+            "name": "Declared Bicep table",
+            "kind": "What the drift scan compares against",
+            "state": "reused"
+          }
+        ],
+        "links": [
+          {
+            "from": "estate-auditor and deck-builder",
+            "to": "Ticketing web app",
+            "label": "read-only reads"
+          },
+          {
+            "from": "Three skills and three scheduled tasks",
+            "to": "estate-auditor and deck-builder",
+            "label": "run by"
+          }
+        ],
+        "grants": [
+          "None."
+        ],
+        "guardrails": [
+          "Read-only agents; the drift scan proposes reverts and never runs them",
+          "The Stop hook ignores scheduled reports, drift scans and deck notes, so they don't read as incident summaries"
+        ]
+      },
+      "runsheet": {
+        "order": 60,
+        "parts": [
+          {
+            "file": "nothing-broken.md",
+            "switches": [
+              "PROACTIVE"
+            ]
+          }
+        ]
+      },
+      "links": {
+        "doc": "docs/proactive-checks.md",
+        "evidenceNote": "docs/proactive-checks.md"
+      }
+    },
+    {
+      "id": "base-investigations",
+      "order": 9,
+      "name": "Data and containers",
+      "pitch": "Two alert-driven investigations that start with no one prompting: a real SQL lock timeout the agent explains read-only, and a crashing Container App the agent fixes after one click.",
+      "switches": [
+        "T09",
+        "SQL"
+      ],
+      "status": {
+        "state": "existing",
+        "summary": "The Container App investigation (with a Review-approved repair) and the SQL lock timeout investigation (read-only, no repair). The LOB investigation moved into the server room.",
+        "preview": false,
+        "newInV2": false
+      },
+      "depths": [
+        {
+          "id": "container-app",
+          "name": "Container App crash (T09)",
+          "summary": "A fault flag makes the app crash; the agent does an RCA and proposes a Review card that resets the flag; one click and it is healthy. The default first demo.",
+          "state": "existing"
+        },
+        {
+          "id": "sql",
+          "name": "SQL lock timeout",
+          "summary": "A real lock timeout on one row of the orders database. The agent reports the cause, read-only, with no repair.",
+          "state": "existing"
+        }
+      ],
+      "value": {
+        "shows": "Alert-driven incidents from the Arc estate. The agent starts from an Azure Monitor alert, investigates with read-only commands and says where each fact came from. For the Container App it proposes one change as a card and, after approval, verifies recovery and writes an RCA. For SQL it explains a real lock timeout and stops at a recommendation.",
+        "proves": [
+          "The full alert, investigation, approval, repair and RCA loop (Container App).",
+          "The agent knows when to stop: it will not run SQL or end sessions.",
+          "One agent covers app, platform and database incidents with the same governance."
+        ],
+        "impressive": [
+          {
+            "test": "measured",
+            "how": "Time to the card or the report is recorded."
+          },
+          {
+            "test": "safe-by-construction",
+            "how": "SQL is read-only by instruction and permissions; the Container App repair waits for a click."
+          }
+        ],
+        "canClaim": [
+          "(Container App) Alert-to-thread routing, SRE RCA, Review approval, SRE-executed repair, recovery and the alert's own recovery are what this scenario shows.",
+          "(SQL) A real lock timeout (error 1222) was detected and the agent reported the cause read-only."
+        ],
+        "mustNotClaim": [
+          "That a clean in-window Container App repair is guaranteed on a rebuilt agent: rehearse it first.",
+          "That an alert clears when the repair lands: an alert can clear by itself before the repair, so prove recovery from the app's own events.",
+          "That the SQL scenario repairs anything: it does not, by design."
+        ],
+        "realWorld": "Microsoft's ten-incident ITSM lab (community write-up, 26/8/2026) drives App Service, AKS, SQL, Cosmos DB, VMs, scale sets, Application Gateway and Service Bus end to end and stresses that 'investigation is the product, remediation is the punchline'."
+      },
+      "fit": {
+        "audience": [
+          "DBAs and data platform teams (SQL)",
+          "Cloud platform teams (Container App)",
+          "Application and hybrid operations"
+        ],
+        "goodWhen": [
+          "A database or containers are the customer's main on-call pain.",
+          "You need the original, simplest closed loop after the Arc demo (a 30-minute SRE half).",
+          "The room asks whether the agent will change a database: the SQL run says no."
+        ],
+        "poorWhen": [
+          "The room has seen the Friday release and wants something new: this is the same pattern with a smaller story.",
+          "The estate has no Container App or SQL engine.",
+          "You need a freshly proven repair: rehearse it first."
+        ],
+        "questions": [
+          "Where do your on-call incidents come from most: databases, containers or applications?",
+          "Would you trust an agent to explain a database problem if it could never change the database?",
+          "Do you run containers on Azure Container Apps or Kubernetes?"
+        ],
+        "signals": [
+          "database",
+          "sql",
+          "containers",
+          "container-apps",
+          "dba",
+          "platform-team",
+          "first-demo"
+        ]
+      },
+      "needs": {
+        "arc": {
+          "today": true,
+          "target": true,
+          "note": "The Container App needs the arc-demo estate built with Container Apps (`workloads.deployContainerApps`); SQL needs the estate's SQL engine and its helper."
+        },
+        "github": false,
+        "appServiceQuota": false,
+        "worksBestWith": [
+          "it-remembers",
+          "server-room"
+        ],
+        "extraResources": [
+          "The estate's Container App and its restart alert (T09)",
+          "The estate's SQL engine and a lock-timeout helper, plus the SQL alert (SQL)"
+        ],
+        "previewFeatures": []
+      },
+      "run": {
+        "buildTime": "None beyond the agent build; the workloads come from the Arc estate.",
+        "runTime": "Container App: card in 7 to 10 minutes; SQL: about 4.5 minutes to the report. One scenario at a time, each with a fresh alert copy; about 25 minutes of faults end to end; one run per scenario per three hours.",
+        "leadTime": "The three-hour cooldown on these plans means one run per scenario per three hours.",
+        "approveClicks": "1 for the Container App, 0 for SQL.",
+        "humanSteps": [
+          "Click Approve on the Container App card.",
+          "Run each scenario once beforehand."
+        ],
+        "cost": "The agent bills 4 Azure Agent Units an hour while it exists, plus active work.",
+        "resetTime": "Repair the Container App with its fault script; the SQL helper releases the lock."
+      },
+      "steps": [
+        {
+          "id": "t09-break",
+          "lane": "you",
+          "depth": "container-app",
+          "title": "Break the Container App",
+          "detail": "Sets the fault flag so the app crashes.",
+          "command": "Invoke-NativeContainerAppFault.ps1 -State Break",
+          "evidence": "measured",
+          "timing": "t = 0"
+        },
+        {
+          "id": "t09-alert",
+          "lane": "trigger",
+          "depth": "container-app",
+          "title": "The restart alert fires",
+          "detail": "An Azure Monitor alert routes to a Review-mode response plan (Sev2).",
+          "evidence": "measured",
+          "timing": "Card in 7 to 10 minutes"
+        },
+        {
+          "id": "t09-rca",
+          "lane": "agent",
+          "depth": "container-app",
+          "title": "RCA from read-only evidence",
+          "detail": "Revisions, replicas, logs and activity gathered read-only. Read the command, not the card title: read-only commands carry titles such as 'Scaling Azure resource'.",
+          "onScreen": "Evidence with each source named.",
+          "evidence": "measured",
+          "timing": "As above"
+        },
+        {
+          "id": "t09-card",
+          "lane": "screen",
+          "depth": "container-app",
+          "title": "One Review card resets the fault flag",
+          "detail": "An 'Updating Azure resource' card with the exact command.",
+          "evidence": "measured",
+          "timing": "7 to 10 minutes after the break"
+        },
+        {
+          "id": "t09-approve",
+          "lane": "approver",
+          "depth": "container-app",
+          "title": "You click Approve",
+          "detail": "Run under the agent's identity.",
+          "approve": true,
+          "evidence": "measured",
+          "timing": "Your click"
+        },
+        {
+          "id": "t09-recover",
+          "lane": "agent",
+          "depth": "container-app",
+          "title": "Verify, then an RCA report",
+          "detail": "Timeline, cause, impact, current state and evidence gaps.",
+          "onScreen": "The RCA report.",
+          "evidence": "measured",
+          "timing": "After recovery",
+          "risk": "An alert can clear on its own before the repair; prove recovery from the app's events."
+        },
+        {
+          "id": "sql-lock",
+          "lane": "you",
+          "depth": "sql",
+          "title": "Create a real lock timeout",
+          "detail": "The estate's SQL helper holds a lock on one row of the orders database so a real timeout (error 1222) occurs.",
+          "evidence": "measured",
+          "timing": "t = 0"
+        },
+        {
+          "id": "sql-alert",
+          "lane": "trigger",
+          "depth": "sql",
+          "title": "The SQL lock-timeout alert fires",
+          "detail": "The alert routes to a Review plan named for the SQL scenario.",
+          "evidence": "measured",
+          "timing": "About 4.5 minutes to the report"
+        },
+        {
+          "id": "sql-report",
+          "lane": "agent",
+          "depth": "sql",
+          "title": "A read-only report, no repair",
+          "detail": "It reports the cause, the historical lock timeout, whether it self-recovered and the next checks. It does not run SQL, end sessions or restart anything.",
+          "onScreen": "A report that ends at human checks.",
+          "evidence": "measured",
+          "timing": "About 4.5 minutes",
+          "value": "Knowing when to stop."
+        }
+      ],
+      "build": {
+        "resources": [
+          {
+            "name": "Container App and restart alert",
+            "kind": "From the Arc estate (T09)",
+            "state": "estate"
+          },
+          {
+            "name": "SQL engine and lock-timeout alert",
+            "kind": "From the Arc estate",
+            "state": "estate"
+          },
+          {
+            "name": "Response plans",
+            "kind": "Three Review-mode plans: SQL lock timeout, LOB app on Arc, Container App restarts",
+            "state": "agent"
+          },
+          {
+            "name": "Handlers and instructions",
+            "kind": "sre-handler and sre-sql instructions",
+            "state": "agent"
+          },
+          {
+            "name": "SRE Agent",
+            "kind": "Review mode",
+            "state": "agent"
+          }
+        ],
+        "links": [
+          {
+            "from": "Container App and restart alert",
+            "to": "Response plans",
+            "label": "Sev2 incident"
+          },
+          {
+            "from": "SQL engine and lock-timeout alert",
+            "to": "Response plans",
+            "label": "Sev2 incident"
+          },
+          {
+            "from": "Response plans",
+            "to": "SRE Agent",
+            "label": "routes to the handler"
+          }
+        ],
+        "grants": [
+          "None new beyond the agent's standard access."
+        ],
+        "guardrails": [
+          "Review mode on every plan",
+          "SQL instructions: no SQL execution, no session termination, no guest commands, no restarts",
+          "Container App repair policy is scoped to that incident type"
+        ]
+      },
+      "runsheet": {
+        "order": 10,
+        "parts": [
+          {
+            "file": "base-investigations-opening.md",
+            "switches": [
+              "T09",
+              "T11",
+              "SQL"
+            ]
+          },
+          {
+            "file": "base-investigations-healthy-app.md",
+            "switches": [
+              "T09"
+            ]
+          },
+          {
+            "file": "base-investigations-response-and-existing.md",
+            "switches": [
+              "T09",
+              "T11",
+              "SQL"
+            ]
+          },
+          {
+            "file": "base-investigations-investigate.md",
+            "switches": [
+              "T11",
+              "SQL"
+            ]
+          },
+          {
+            "file": "base-investigations-optional-incident.md",
+            "switches": [
+              "T09"
+            ]
+          },
+          {
+            "file": "base-investigations-sql.md",
+            "slot": "sql",
+            "switches": [
+              "SQL"
+            ],
+            "actual": true
+          },
+          {
+            "file": "base-investigations-sql-plan-row.md",
+            "slot": "sqlPlanRow",
+            "switches": [
+              "SQL"
+            ],
+            "actual": true
+          },
+          {
+            "file": "base-investigations-timing-sql.md",
+            "slot": "timingSql",
+            "switches": [
+              "SQL"
+            ]
+          },
+          {
+            "file": "base-investigations-timing-t09.md",
+            "slot": "timingT09",
+            "switches": [
+              "T09"
+            ]
+          },
+          {
+            "file": "base-investigations-t09-plan-row.md",
+            "slot": "planRowT09",
+            "switches": [
+              "T09"
+            ]
+          },
+          {
+            "file": "base-investigations-thirty-minute-slot.md",
+            "slot": "thirtyMinuteSlot",
+            "switches": [
+              "T09"
+            ],
+            "with": [
+              "T11",
+              "SQL"
+            ]
+          }
+        ]
+      },
+      "links": {
+        "doc": "docs/t09-native-containerapp-closed-loop.md",
+        "evidenceNote": "docs/sre-response-plan-automation.md#earlier-sql-and-lob-rehearsals"
+      }
+    }
+  ]
+}

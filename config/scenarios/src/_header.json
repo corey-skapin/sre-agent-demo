@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2/12/2026",
+  "lanes": [
+    { "id": "you", "label": "You", "who": "The person presenting, or their AI tool running a script" },
+    { "id": "trigger", "label": "Trigger", "who": "What starts the work: an Azure Monitor alert, a ticket, a schedule or a chat message" },
+    { "id": "agent", "label": "The agent", "who": "Azure SRE Agent: reads, reasons, proposes" },
+    { "id": "approver", "label": "A person approves", "who": "You, clicking Approve in the SRE portal. Review mode holds every Azure change until then" },
+    { "id": "screen", "label": "What the room sees", "who": "The audience's view: the portal thread, the card, the app, the report" }
+  ],
+  "stateLevels": [
+    { "id": "existing", "label": "Existing", "meaning": "Built and in this repo today." },
+    { "id": "to-build", "label": "To build", "meaning": "Designed and diagrammed only. Not built yet." }
+  ],
+  "evidenceLevels": [
+    { "id": "measured", "label": "Measured", "meaning": "This step's timing has been measured." },
+    { "id": "estimate", "label": "Estimate", "meaning": "A planning figure, not a measurement." },
+    { "id": "not-measured", "label": "Not measured", "meaning": "The step exists but its timing has not been recorded." },
+    { "id": "not-built", "label": "Not built yet", "meaning": "Designed and diagrammed only. No timing is drawn that has not been measured." }
+  ],
+  "impressiveTests": [
+    { "id": "unscripted", "label": "Unscripted", "meaning": "The fault, question or finding was not planted for the audience." },
+    { "id": "measured", "label": "Measured", "meaning": "There is a before and an after, in minutes or counts." },
+    { "id": "crosses-a-boundary", "label": "Crosses a boundary", "meaning": "Another team, tool, cloud, layer or agent." },
+    { "id": "unasked", "label": "Unasked", "meaning": "It finds or does something nobody requested." },
+    { "id": "lands-where-people-work", "label": "Lands where people work", "meaning": "Teams, a ticket, a pull request, email." },
+    { "id": "safe-by-construction", "label": "Safe by construction", "meaning": "It is obvious why it cannot do harm." }
+  ],
+  "defaultSwitches": ["T09", "T11"],
+  "switchTraits": {
+    "T09": { "kind": "workload", "baseHandler": true, "responsePlan": true, "walkthrough": true, "context": ["applicationUrl", "containerAppResourceId", "containerResponsePlan"] },
+    "T10": { "kind": "legacy", "baseHandler": true, "arcMachine": true },
+    "T11": { "kind": "workload", "baseHandler": true, "responsePlan": true, "arcMachine": true, "walkthrough": true, "context": ["arcMachineResourceId", "lobResponsePlan", "lobAlertTitleContains", "lobEventSource", "applicationInsightsResourceId", "logAnalyticsWorkspaceId"] },
+    "SQL": { "kind": "workload", "baseHandler": true, "responsePlan": true, "walkthrough": true, "context": ["applicationInsightsResourceId", "logAnalyticsWorkspaceId"] },
+    "T12": { "kind": "workload" },
+    "ASK": { "kind": "module" },
+    "MEMORY": { "kind": "module" },
+    "PROACTIVE": { "kind": "module", "needs": [ { "switch": "T12", "because": "scans the ticketing workload", "doc": "docs/proactive-checks.md" } ] },
+    "ARC": { "kind": "module", "needs": [ { "switch": "T11", "because": "repairs the LOB app on the Arc server", "doc": "docs/arc-server-room.md" } ] }
+  },
+  "chooser": {
+    "note": "Help me choose: how answers map onto each scenario's fit.signals and fit.audience. These groupings are an assumption made when the gallery was built; the catalog has no audience categories of its own. The gallery (out/src/gallery.js) and scripts/Select-SreScenarios.ps1 -Signals score from this one table.",
+    "audience": [
+      {"id": "exec", "label": "Executives and funders", "signals": ["executive-opener", "executive-closer", "business-case", "mttr"], "words": ["executives", "CIOs", "funds"]},
+      {"id": "security", "label": "Security, risk and compliance", "signals": ["security", "risk", "compliance", "governance", "sceptics", "procurement", "audit"], "words": ["Security", "Risk", "compliance", "CISOs", "Procurement", "sceptical"]},
+      {"id": "dev", "label": "Developers and DevOps", "signals": ["developers", "devops", "releases", "github", "web-apps", "iac", "bicep"], "words": ["Developers", "DevOps", "Release managers", "Engineering"]},
+      {"id": "platform", "label": "Platform and cloud engineering", "signals": ["platform-team", "multi-layer", "containers", "container-apps", "drift", "governance", "iac"], "words": ["Platform", "Cloud", "architects"]},
+      {"id": "ops", "label": "Operations, on-call and service desk", "signals": ["on-call", "tickets", "service-desk", "triage", "toil", "handover", "recurring-incidents", "mttr"], "words": ["Operations", "On-call", "SRE", "Service-desk"]},
+      {"id": "infra", "label": "Infrastructure and hybrid", "signals": ["arc", "hybrid", "on-premises", "windows", "servers", "infrastructure", "lob-app"], "words": ["Infrastructure", "Hybrid", "Arc", "on-premises"]},
+      {"id": "data", "label": "Data and DBAs", "signals": ["database", "sql", "dba"], "words": ["DBAs", "data"]}
+    ],
+    "story": [
+      {"id": "security-story", "label": "A security and risk story", "signals": ["security", "risk", "compliance", "audit", "governance", "sceptics"], "words": []},
+      {"id": "business-story", "label": "A business-case story", "signals": ["business-case", "toil", "mttr", "executive-opener", "executive-closer", "reporting"], "words": []},
+      {"id": "opener-story", "label": "A safe, low-risk opener", "signals": ["opener", "low-risk", "read-only", "first-demo", "questions", "estate-visibility"], "words": []},
+      {"id": "proactive-story", "label": "Proactive, not only reactive", "signals": ["proactive", "drift", "reporting", "iac"], "words": []},
+      {"id": "knowledge-story", "label": "Keeping knowledge and handovers", "signals": ["knowledge", "handover", "tribal-knowledge", "recurring-incidents"], "words": []},
+      {"id": "incident-story", "label": "A real alert, from alert to fix", "signals": ["on-call", "mttr", "releases", "lob-app", "sql", "container-apps"], "words": []}
+    ],
+    "serversArc": {"signals": ["arc", "hybrid", "on-premises", "servers", "windows", "infrastructure", "lob-app"]},
+    "githubYes": {"signals": ["github", "github-issues", "releases"]},
+    "readiness": {"existing": 1, "to-build": -1},
+    "shortest": [
+      {"scenario": "friday-release", "minutes": 6, "path": "fit.audience", "quote": "the rollback alone, in 6 minutes"},
+      {"scenario": "red-team", "minutes": 3, "path": "run.runTime", "quote": "3 minutes in the short form"},
+      {"scenario": "server-room", "minutes": 4, "path": "fit.audience", "quote": "A 4-minute short form"},
+      {"scenario": "ask-anything", "minutes": 1.5, "path": "run.runTime", "quote": "About 1 to 1.5 minutes per question"},
+      {"scenario": "it-remembers", "minutes": 3, "path": "run.runTime", "quote": "About 3 minutes"},
+      {"scenario": "nothing-broken", "minutes": 3.5, "path": "run.runTime", "quote": "2 to 3.5 minutes per task"},
+      {"scenario": "base-investigations", "minutes": 4.5, "path": "run.runTime", "quote": "about 4.5 minutes to the report"}
+    ]
+  }
+}

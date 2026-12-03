@@ -1,0 +1,104 @@
+{
+  "id": "nothing-broken",
+  "order": 8,
+  "name": "It works when nothing is broken",
+  "pitch": "Three jobs you run on demand: an estate health check, a Bicep drift scan that grades three planted drifts, and a six-slide governance deck.",
+  "switches": ["PROACTIVE"],
+  "status": {
+    "state": "existing",
+    "summary": "The platform starts a new scheduled task Active, so the apply pauses each one; you run each task by hand.",
+    "preview": false,
+    "newInV2": false
+  },
+  "value": {
+    "shows": "Value with no incident. A health check gives a verdict per area with the query behind it. A drift scan compares the ticketing web app with what the Bicep declares, finds three planted drifts, grades each Benign, Risky or Critical and proposes the reverts without running them. A governance review is built as a real six-slide PowerPoint.",
+    "proves": [
+      "The agent does proactive work, not only reactive.",
+      "It proposes and never applies: the drift scan marks every revert 'proposed, not run'.",
+      "It produces a deliverable a manager can open: a real .pptx.",
+      "Nothing being broken is itself a result it reports plainly."
+    ],
+    "impressive": [
+      { "test": "unasked", "how": "It reports drift nobody asked about." },
+      { "test": "lands-where-people-work", "how": "A real PowerPoint file the room can open." },
+      { "test": "safe-by-construction", "how": "Read-only: it proposes reverts and never runs them." }
+    ],
+    "canClaim": [
+      "The drift scan found all three planted drifts and graded them Benign, Risky and Critical.",
+      "The deck downloaded as a valid six-slide .pptx (36,596 bytes).",
+      "You ran the tasks by hand, a few minutes ago."
+    ],
+    "mustNotClaim": [
+      "That it ran by itself on a schedule. The tasks start paused and a person runs them.",
+      "That the drift scan covers the estate: it covers one small slice, the ticketing workload, against a declared table.",
+      "That a row it could not read means no drift: it is reported as unknown."
+    ],
+    "realWorld": "Microsoft reports 61% of its agents' tasks over the last 90 days were proactive (Microsoft claim, 16/11/2026). Provation's agent analyses new error patterns nightly and opens backlog items and draft pull requests (customer-quoted). The upstream terraform drift lab grades drift the same way (sample)."
+  },
+  "fit": {
+    "audience": ["Platform teams", "Cloud governance", "CIOs and executives (the deck is a good closer)", "Anyone who wants proactive, not only reactive"],
+    "goodWhen": [
+      "The customer's problem is drift, hygiene or reporting, not just incidents.",
+      "They need a deliverable for a governance or risk meeting.",
+      "You want a calm closer after an incident demo."
+    ],
+    "poorWhen": [
+      "No Friday release workload: the tasks read it, so this switch needs it.",
+      "The customer wants estate-wide drift: this scans one small slice.",
+      "You need to claim scheduled automation: the tasks start paused."
+    ],
+    "questions": [
+      "How do you find out that something has drifted from its infrastructure code today?",
+      "What governance or compliance reports do you produce manually?",
+      "Who reads those reports, and how often?"
+    ],
+    "signals": ["drift", "governance", "compliance", "reporting", "iac", "proactive", "executive-closer"]
+  },
+  "needs": {
+    "arc": { "today": true, "target": false, "note": "Needs the Friday release workload. The Arc estate is needed today mainly because the agent's own build reads it; the health check reports an Arc estate that is parked as Parked." },
+    "github": false,
+    "appServiceQuota": true,
+    "requires": ["friday-release"],
+    "worksBestWith": ["ask-anything"],
+    "extraResources": ["The ticketing web app (from the Friday release)", "A drift helper that plants and removes three harmless drifts"],
+    "previewFeatures": []
+  },
+  "run": {
+    "buildTime": "None beyond the agent build: two read-only agents, three skills and three scheduled tasks on the agent itself.",
+    "runTime": "2 to 3.5 minutes per task, run in parallel. Health check about 1 min 45 s, drift scan about 1 min 30 s, deck about 2 min 42 s.",
+    "leadTime": "Plant the drifts about a minute before (about 50 seconds to start, 45 to reset). Run the tasks before the incident, not during.",
+    "approveClicks": "0",
+    "humanSteps": ["Start the drift demo and run the three tasks (a script runs each).", "Read the reports and open the deck."],
+    "cost": "Active work for three tasks. No resource added.",
+    "resetTime": "About 45 seconds for the drifts."
+  },
+  "steps": [
+    { "id": "plant", "lane": "you", "title": "Plant three harmless drifts", "detail": "Puts three small drifts on the ticketing web app under your credentials: two extra tags (Benign), FTP state changed from Disabled to FtpsOnly (Risky) and HTTPS-only turned off (Critical). The web app kept answering; 'no restart' is not proven.", "command": "Invoke-DriftDemo.ps1 -Action Start", "evidence": "measured", "timing": "About 50 seconds" },
+    { "id": "run", "lane": "you", "title": "Run the three tasks", "detail": "The tasks start paused; the agent runs a paused task without resuming it. They run in parallel.", "command": "Invoke-ScheduledTask.ps1 -Action Run", "evidence": "measured", "timing": "2 to 3.5 minutes in parallel" },
+    { "id": "health", "lane": "agent", "title": "Estate health check", "detail": "A verdict per area, with the query behind each.", "onScreen": "A verdict per area and the query behind it.", "evidence": "measured", "timing": "About 1 min 45 s", "value": "Proactive visibility." },
+    { "id": "drift", "lane": "agent", "title": "Bicep drift scan", "detail": "Reads each declared row (tags, FTP state, TLS, HTTPS-only, always on, health check path, plan, alert rules) with one command each. A row it can't read is 'unknown', never 'no drift'. Release-driven app settings are not drift.", "onScreen": "One line: checks, differences, and how many of each grade; then a table, Critical first, with the revert marked 'proposed, not run'.", "evidence": "measured", "timing": "About 1 min 30 s", "value": "Finds three drifts; grades them; changes nothing." },
+    { "id": "deck", "lane": "agent", "title": "Governance deck", "detail": "A six-slide PowerPoint: access, network exposure, tag coverage, how the agent itself is governed and three recommendations. If it can't build the file it gives the same slides as Markdown.", "onScreen": "A .pptx the room can open.", "evidence": "measured", "timing": "2 min 42 s, then a 22 s download (36,596 bytes)", "value": "A deliverable, not a chat answer." },
+    { "id": "reset", "lane": "you", "title": "Reset the drifts", "detail": "So the next run starts from the declared state.", "command": "Invoke-DriftDemo.ps1 -Action Reset", "evidence": "measured", "timing": "About 45 seconds" }
+  ],
+  "build": {
+    "resources": [
+      { "name": "Ticketing web app", "kind": "From the Friday release", "state": "reused", "group": "Ticketing group", "note": "The slice that is scanned" },
+      { "name": "estate-auditor and deck-builder", "kind": "Two read-only custom agents", "state": "agent" },
+      { "name": "Three skills and three scheduled tasks", "kind": "Health check, drift scan, governance deck; start paused", "state": "agent" },
+      { "name": "Declared Bicep table", "kind": "What the drift scan compares against", "state": "reused" }
+    ],
+    "links": [
+      { "from": "estate-auditor and deck-builder", "to": "Ticketing web app", "label": "read-only reads" },
+      { "from": "Three skills and three scheduled tasks", "to": "estate-auditor and deck-builder", "label": "run by" }
+    ],
+    "grants": ["None."],
+    "guardrails": ["Read-only agents; the drift scan proposes reverts and never runs them", "The Stop hook ignores scheduled reports, drift scans and deck notes, so they don't read as incident summaries"]
+  },
+  "runsheet": {
+    "order": 60,
+    "parts": [
+      {"file": "nothing-broken.md", "switches": ["PROACTIVE"]}
+    ]
+  },
+  "links": { "doc": "docs/proactive-checks.md", "evidenceNote": "docs/proactive-checks.md" }
+}

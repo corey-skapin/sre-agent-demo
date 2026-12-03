@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Azure SRE Agent demo scenarios</title>
+<style>
+{{CSS}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <span class="meta" id="asof"></span>
+    <span class="spacer"></span>
+    <button class="btn small" id="theme" type="button">Dark mode</button>
+  </div>
+  <main>
+    <section class="ghero">
+      <h1>Azure SRE Agent demo scenarios</h1>
+      <p>{{COUNT_WORD}} demos of an AI operations agent that investigates a problem, asks a person to click Approve, and only then changes anything. Each card opens an interactive diagram showing what happens, in order and by whom, the value it shows and when it fits.</p>
+    </section>
+    <section class="toolbar" id="toolbar" aria-label="Filters"></section>
+    <div class="bar2">
+      <span class="count" id="count" aria-live="polite"></span>
+      <span style="flex:1"></span>
+      <button class="btn" id="choosebtn" type="button" aria-expanded="false" aria-controls="chooser">Help me choose</button>
+      <button class="btn primary" id="cmpbtn" type="button" disabled>Compare (0 of 3)</button>
+      <button class="btn small" id="cmpclear" type="button" hidden>Clear selection</button>
+    </div>
+    <section class="drawer" id="chooser" aria-label="Help me choose" hidden></section>
+    <section class="grid" id="grid" aria-label="Scenarios"></section>
+    <section class="sect" aria-labelledby="tgh">
+      <h2 class="panel-h" id="tgh">Which scenarios go together</h2>
+      <p class="sub">From each scenario's <code>requires</code> and <code>worksBestWith</code> fields.</p>
+      <div id="together"></div>
+    </section>
+  </main>
+  <p class="foot">Generated from the scenario catalog. Nothing on this page loads from the network.</p>
+</div>
+<script id="data" type="application/json">{{DATA}}</script>
+<script>
+{{COMMON_JS}}
+</script>
+<script>
+{{JS}}
+</script>
+</body>
+</html>

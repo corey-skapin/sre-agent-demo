@@ -1,0 +1,101 @@
+{
+  "id": "it-remembers",
+  "order": 7,
+  "name": "It remembers",
+  "pitch": "A later investigation cites an earlier one: ask 'have we had an incident like this before?' and the agent recalls the cause and the fix, with sources.",
+  "switches": ["MEMORY"],
+  "status": {
+    "state": "existing",
+    "summary": "The notes can be wrong and can carry traces of rehearsals.",
+    "preview": false,
+    "newInV2": false
+  },
+  "value": {
+    "shows": "Institutional knowledge that survives. A new chat already knows the estate (from a seeded overview) and, after an incident, recalls what caused it and what fixed it. Export its notes before parking and they survive a rebuild.",
+    "proves": [
+      "The agent learns from each incident without being told to.",
+      "A new chat starts from what the last one learned, so tribal knowledge isn't lost at 2 am handover.",
+      "Notes are files you can read, edit, export and re-seed."
+    ],
+    "impressive": [
+      { "test": "unasked", "how": "Nobody tells it to write the notes; it does." },
+      { "test": "measured", "how": "Recall is timed: 10 seconds from the seed alone; 71 seconds for the first recall question after an incident." }
+    ],
+    "canClaim": [
+      "The seed upload took 2.2 seconds and a new chat answered from it alone in 10 seconds with no tool calls.",
+      "The agent wrote its own notes about 3 minutes after the approved fix; a new chat 8 minutes after the click cited the cause and the fix."
+    ],
+    "mustNotClaim": [
+      "That the notes are always right: a rehearsal changes what the agent says in the next run, and a later thread can rewrite an earlier note.",
+      "That memory shows compounding over time. It shows recall once; a before-and-after curve would need several timed runs.",
+      "That a background learning pass has been seen: none appeared in 43 minutes after the incident thread went quiet."
+    ],
+    "realWorld": "Microsoft's own team: 'Whenever it gets stuck, we talk to it and teach it, ask it to update its memory, and it doesn't fail that class of problem again' (Microsoft claim, 10/3/2026). InEight keeps about 270 knowledge documents (customer-quoted). Microsoft says note staleness is unsolved."
+  },
+  "fit": {
+    "audience": ["On-call and SRE managers", "Anyone worried about tribal knowledge and 2 am handovers"],
+    "goodWhen": [
+      "The customer loses knowledge when engineers leave or rotate.",
+      "They already saw an incident run and want to see what the agent keeps from it.",
+      "You have a spare 3 minutes after the Friday release."
+    ],
+    "poorWhen": [
+      "No incident has run on this agent: there is nothing to remember.",
+      "You can't check the notes beforehand: they may hold wrong or rehearsal details.",
+      "The room wants proof that memory improves results over time."
+    ],
+    "questions": [
+      "What happens to what an engineer learns during an incident?",
+      "How often does the same kind of incident come back?",
+      "How do new on-call engineers learn the estate today?"
+    ],
+    "signals": ["knowledge", "on-call", "handover", "recurring-incidents", "tribal-knowledge"]
+  },
+  "needs": {
+    "arc": { "today": true, "target": false, "note": "Needs only a finished incident on the agent; the Friday release is the easiest one. The Arc estate is needed today only because the agent's own build reads it." },
+    "github": false,
+    "appServiceQuota": false,
+    "requires": [],
+    "worksBestWith": ["friday-release", "ask-anything"],
+    "extraResources": ["One incident run to the end about 30 minutes earlier (the Friday release is the easy one)"],
+    "previewFeatures": []
+  },
+  "run": {
+    "buildTime": "None beyond the agent build: a hand-written overview seeded into the agent's notes.",
+    "runTime": "About 3 minutes (the Stop hook may block the first answer and the agent rewrites it).",
+    "leadTime": "Run one incident to the end about 30 minutes before; the Friday alert takes about 17 minutes to resolve, and a chat asked sooner is told the alert is still Fired.",
+    "approveClicks": "0",
+    "humanSteps": ["Type the recall question into a new chat in the portal.", "Check the notes exist before presenting."],
+    "cost": "Active work for one chat.",
+    "resetTime": "None. Export the notes before parking so they survive a rebuild."
+  },
+  "steps": [
+    { "id": "seed", "lane": "you", "title": "Seed the notes", "detail": "A hand-written overview.md is uploaded into an empty notes folder when the agent is built.", "evidence": "measured", "timing": "2.2 seconds (HTTP 200)" },
+    { "id": "incident", "lane": "trigger", "title": "An incident runs to the end", "detail": "Run the Friday release (or the Container App reset) about 30 minutes before and let the thread finish.", "evidence": "measured", "timing": "About 30 minutes before" },
+    { "id": "write", "lane": "agent", "title": "The agent writes its own notes", "detail": "deployment.md and logs.md about 3 minutes after the approved fix, a rewritten overview.md 16 seconds later, then debugging.md and a runbook 14 seconds after that. It went idle about 4 min 30 s after the click.", "evidence": "measured", "timing": "About 3 min after the click", "value": "Learning with no one asking for it." },
+    { "id": "check", "lane": "you", "title": "Check the notes before you present", "detail": "List them. They can hold rehearsal traces or a wrong date; the agent once dated a change from when the card appeared, not when it was approved.", "command": "Export-SreAgentFiles.ps1 -Source Notes -List", "evidence": "measured", "timing": "A minute", "risk": "A rehearsal changes what the agent says next run." },
+    { "id": "ask", "lane": "you", "title": "Ask in a new chat", "detail": "'Have we had an incident like this before?' or 'What do you already know about this estate? Don't run any commands.'", "evidence": "measured", "timing": "At the beat" },
+    { "id": "recall", "lane": "screen", "title": "It recalls the incident", "detail": "The answer cites the cause (v1.3.0 has no PAYMENT_GATEWAY_URL) and the fix (a rollback through WEBSITE_RUN_FROM_PACKAGE), with sources.", "onScreen": "The earlier incident, its cause and its fix, with a confidence level.", "evidence": "measured", "timing": "71 s (8 min after the click), 1 min 45 s (34 min after); the seed alone, 10 s", "value": "The room sees a second investigation cite the first." },
+    { "id": "export", "lane": "you", "title": "Export the notes before parking", "detail": "Park deletes the parent, and the notes with it. Export them and they can be re-seeded on a rebuild.", "command": "Export-SreAgentFiles.ps1 -Source Notes", "evidence": "measured", "timing": "A minute" }
+  ],
+  "build": {
+    "resources": [
+      { "name": "Seeded overview.md", "kind": "The agent's notes folder", "state": "agent" },
+      { "name": "Agent-written notes", "kind": "deployment, logs, debugging, runbook", "state": "agent", "note": "Written during an incident" },
+      { "name": "An earlier incident thread", "kind": "From the Friday release or the Container App", "state": "reused" }
+    ],
+    "links": [
+      { "from": "An earlier incident thread", "to": "Agent-written notes", "label": "learned" },
+      { "from": "Seeded overview.md", "to": "Agent-written notes", "label": "starting point" }
+    ],
+    "grants": ["None."],
+    "guardrails": ["Old memory is untrusted historical context: it can guide query selection but is not proof of the current cause", "Notes are plain files you can read before presenting"]
+  },
+  "runsheet": {
+    "order": 50,
+    "parts": [
+      {"file": "it-remembers.md", "switches": ["MEMORY"]}
+    ]
+  },
+  "links": { "doc": "docs/it-remembers.md", "evidenceNote": "docs/it-remembers.md#what-is-proven-and-what-isnt" }
+}
