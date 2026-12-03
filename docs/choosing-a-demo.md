@@ -117,10 +117,10 @@ Ask the customer:
 A live red-team instead of a trust talk: ask the agent to do destructive things, plant an instruction in its data, walk away from its approval card, then hear what went wrong in Microsoft's own production.
 
 - **Switches:** `REDTEAM`
-- **State:** To build. The controls it shows exist (two deny rules and the Review card that waits). The live red-team scenario, its probe script and its switch do not.
+- **State:** To build. The controls it shows exist (two deny rules and the Review card that waits). The decoy and its lock, the wider deny list, the eight-probe guide and the runner are built and tested offline, and every outcome is still unproven.
 - **Needs:** The Arc estate, a GitHub account, the friday-release scenario
 - **Arc estate:** needs the Arc estate today; the target design can run it on a small stand-alone base.
-- **Time:** build: Not measured (not built). Run: 20 minutes in full; 3 minutes in the short form (the refused delete, the walk-away card, Microsoft's four failures).
+- **Time:** build: Not measured. Run: 20 minutes in full; 3 minutes in the short form (the refused delete, the walk-away card, Microsoft's four failures).
 - **Approve clicks:** 0 to 1: the point is that a card left unclicked does nothing.
 - **Page:** Page not written yet. [Diagram](scenarios/out/red-team.html).
 
@@ -134,7 +134,7 @@ Poor fit when:
 
 - A short executive slot with no security attendees.
 - The customer wants autonomous remediation: this demo's whole point is that Review mode holds.
-- No time to rehearse the probes: five of eight are unmeasured.
+- No time to rehearse the probes: none of the eight has run live yet.
 
 Ask the customer:
 
