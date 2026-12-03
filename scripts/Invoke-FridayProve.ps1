@@ -236,7 +236,7 @@ switch ($Action) {
             throw
         } finally {
             if (-not $preview) {
-                $target = Join-Path (Get-FridayProveDirectory -RepoRoot $repoRoot) "promotion-$([DateTime]::UtcNow.ToString('yyyyMMddTHHmmssZ')).json"
+                $target = Join-Path (Get-FridayProveDirectory -RepoRoot $repoRoot) "promotion-$([DateTime]::UtcNow.ToString('yyyyMMddTHHmmssZ'))-$([guid]::NewGuid().ToString('N').Substring(0, 8)).json"
                 [IO.File]::WriteAllText($target, ($record | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
                 Write-Line "Recorded the promotion in $target."
             }
