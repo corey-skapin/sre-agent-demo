@@ -33,6 +33,8 @@ The numbers match the numbered steps below.
 
 This page is the rollback depth. The [blind depth](friday-blind.md) releases a bug nobody has read instead, picked at random from a sealed bank; it is built and tested offline but has not run live.
 
+The optional Copilot hand-off after the fix has a depth of its own: with `"fridayDepth": "prove"` in your skin, the agent asks Copilot for a permanent fix that adds a regression test, and you run that test on the bad build and on the fix before you approve a promotion. See [the prove depth](friday-prove.md).
+
 ## What you can and can't claim
 
 Say these plainly; the scripts and the agent's instructions are written to match.
