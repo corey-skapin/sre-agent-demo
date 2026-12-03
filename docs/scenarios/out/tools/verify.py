@@ -137,7 +137,7 @@ def run():
                 rec(sid, "depth tabs switch: %s" % ", ".join("%s=%d steps" % (d, len(view_steps(s, d))) for d in depths), True)
             rec(sid, "approve markers across all depths = all approve=true steps", tot_approve_expected == tot_approve_found and tot_approve_expected == {x["id"] for x in s["steps"] if x.get("approve")}, sorted(tot_approve_found))
             # not-built honesty
-            nb_expected = s["status"]["evidence"] == "not-built"
+            nb_expected = s["status"]["state"] == "to-build"
             banner = pg.locator(".banner-nb").count()
             rec(sid, "not-built banner %s" % ("shown" if nb_expected else "absent"), (banner == 1) == nb_expected, banner)
             if nb_expected:
@@ -150,9 +150,9 @@ def run():
                 const measuredStyle=n.querySelector('.ev-measured')||n.querySelector('.chip.t-measured');
                 return (ev.includes('ev-not-built')!==nb) || (nb && measuredStyle)}).length""")
             rec(sid, "hatched nodes are exactly the not-built steps; no measured styling on them", bad == 0, "violations=%d" % bad)
-            if nb_expected:
+            if nb_expected and all(x["evidence"] == "not-built" for x in s["steps"]):
                 allnb = pg.evaluate("()=>[...document.querySelectorAll('.node')].every(n=>n.classList.contains('nb'))")
-                rec(sid, "all steps drawn hatched/dashed (scenario not built)", allnb)
+                rec(sid, "all steps drawn hatched/dashed (every step of this to-build scenario is not built)", allnb)
             # five tabs
             tab_ok, info = True, []
             for t in ["timeline", "build", "value", "fit", "run"]:

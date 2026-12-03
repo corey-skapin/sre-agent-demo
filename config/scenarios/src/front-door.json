@@ -5,7 +5,7 @@
   "pitch": "Work arrives as a ticket, not an alert: by the time a person opens it, the agent has already investigated, routed or asked for the missing detail.",
   "switches": ["FRONTDOOR"],
   "status": {
-    "evidence": "not-built",
+    "state": "to-build",
     "summary": "Designed only, and it relies on a preview feature (Connector Triggers). Two things must be checked first: can a trigger be created by script, and what run mode does a trigger-started thread use.",
     "preview": true,
     "newInV2": true
@@ -57,7 +57,7 @@
     "signals": ["tickets", "service-desk", "triage", "github-issues", "azure-devops", "business-case", "toil"]
   },
   "needs": {
-    "arc": { "today": true, "target": false, "note": "Needs the Friday release's app and alert for the live checkout ticket, so it inherits that dependency." },
+    "arc": { "today": true, "target": false, "note": "Needs the Friday release's app and alert for the live checkout ticket. The Arc estate is needed today only because the agent's own build reads it." },
     "github": true,
     "appServiceQuota": true,
     "requires": ["friday-release"],

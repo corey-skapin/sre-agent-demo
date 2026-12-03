@@ -1,5 +1,5 @@
 #Requires -Version 7.4
-# The demo tables in README.md and docs/README.md, the status block in docs/status-and-evidence.md (once it has markers) and docs/choosing-a-demo.md
+# The demo tables in README.md and docs/README.md and docs/choosing-a-demo.md
 # are generated from the scenario catalog by scripts/Update-ScenarioDocs.ps1. This checks they are up to date, that -Check notices a stale one,
 # and that the generated text carries what a stranger needs to choose. Offline.
 Set-StrictMode -Version Latest
@@ -28,7 +28,11 @@ try {
         foreach ($question in $s.fit.questions) { Check ($choosing.Contains($question)) "$($s.id): choosing a demo asks: $question" }
         foreach ($line in @($s.fit.goodWhen) + @($s.fit.poorWhen)) { Check ($choosing.Contains($line)) "$($s.id): choosing a demo carries: $line" }
     }
-    Check ($readme -match 'Not built yet' -and $readme -match 'Partly proven' -and $readme -match 'Page not written yet') 'The README table says plainly what is not built and which pages are not written'
+    Check ($readme -match '\| Existing \|' -and $readme -match '\| To build( \(preview feature\))? \|' -and $readme -match 'Page not written yet') 'The README table says plainly what exists, what is to build and which pages are not written'
+    foreach ($text in $readme, $docsIndex, $choosing) {
+        Check ($text -cnotmatch 'Proven live|Partly proven|Rehearsed|Last run live|\b(?:ran|run) live (?:on|twice|five)') 'The generated docs carry no run history or proven wording'
+    }
+    Check (((Get-Content -LiteralPath (Join-Path $root 'docs\status-and-evidence.md') -Raw) -split "`n").Count -gt 20 -and (Get-Content -LiteralPath (Join-Path $root 'docs\status-and-evidence.md') -Raw) -notmatch 'scenarios:') 'The status page stays hand-written: no generated block'
 
     # The stand-alone base proposal is written by hand, so check it still names the scenarios the catalog says could use it.
     $standalone = Get-Content -LiteralPath (Join-Path $root 'docs\standalone-base.md') -Raw
@@ -44,35 +48,14 @@ try {
     foreach ($directory in @('docs', 'config')) { New-Item -ItemType Directory -Path (Join-Path $fixture $directory) -Force | Out-Null }
     foreach ($folder in @('scenarios', 'runsheet')) { Copy-Item -LiteralPath (Join-Path $root "config\$folder") -Destination (Join-Path $fixture "config\$folder") -Recurse }
     foreach ($file in @('README.md', 'docs\README.md', 'docs\choosing-a-demo.md')) { Copy-Item -LiteralPath (Join-Path $root $file) -Destination (Join-Path $fixture $file) }
-    $status = @"
-# Status
-
-Hand-written lead-in.
-
-<!-- scenarios:status:start -->
-old text
-<!-- scenarios:status:end -->
-
-Hand-written closing.
-"@
-    [IO.File]::WriteAllText((Join-Path $fixture 'docs\status-and-evidence.md'), ($status -replace "`r`n", "`n"))
-    $failure = $null
-    try { & $update -RepoRoot $fixture -Check | Out-Null } catch { $failure = $_.Exception.Message }
-    Check ($failure -match 'out of date: docs.status-and-evidence\.md') 'A status block that no longer matches the catalog makes -Check fail'
-    $written = @(& $update -RepoRoot $fixture)
-    $statusText = Get-Content -LiteralPath (Join-Path $fixture 'docs\status-and-evidence.md') -Raw
-    Check ($written -contains 'Updated: docs\status-and-evidence.md' -and $statusText.Contains('Hand-written lead-in.') -and $statusText.Contains('Hand-written closing.') -and
-        $statusText.Contains('| **The Friday release** (`T12`) | Proven live | 24/11/2026 |') -and $statusText -notmatch 'old text') 'The status block is regenerated from the catalog and the text around it is untouched'
-    Check (@(& $update -RepoRoot $fixture -Check) -contains 'Up to date: docs\status-and-evidence.md') 'The regenerated status block passes -Check'
-
     $readmePath = Join-Path $fixture 'README.md'
     $original = Get-Content -LiteralPath $readmePath -Raw
-    [IO.File]::WriteAllText($readmePath, $original.Replace('Proven live', 'Proven twice'))
+    [IO.File]::WriteAllText($readmePath, $original.Replace('| Existing |', '| Built twice |'))
     $failure = $null
     try { & $update -RepoRoot $fixture -Check | Out-Null } catch { $failure = $_.Exception.Message }
-    Check ($failure -match 'out of date: README\.md' -and (Get-Content -LiteralPath $readmePath -Raw).Contains('Proven twice')) '-Check names a stale table and writes nothing'
+    Check ($failure -match 'out of date: README\.md' -and (Get-Content -LiteralPath $readmePath -Raw).Contains('Built twice')) '-Check names a stale table and writes nothing'
     $null = & $update -RepoRoot $fixture -WhatIf
-    Check ((Get-Content -LiteralPath $readmePath -Raw).Contains('Proven twice')) '-WhatIf writes nothing'
+    Check ((Get-Content -LiteralPath $readmePath -Raw).Contains('Built twice')) '-WhatIf writes nothing'
     $null = & $update -RepoRoot $fixture
     Check ((Get-Content -LiteralPath $readmePath -Raw) -ceq $original) 'Running the script restores the generated table'
     # A Windows checkout may have CRLF line endings: the script keeps them and still counts the file as up to date.

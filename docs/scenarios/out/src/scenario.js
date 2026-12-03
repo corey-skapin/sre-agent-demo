@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var D = U.D, S = D.scenario, LANES = D.lanes, esc = U.esc, rich = U.rich, $ = U.$, $$ = U.$$;
-  var NB = S.status.evidence === 'not-built';
+  var NB = S.status.state === 'to-build';
   var LANE_GLYPH = ['\u25CF', '\u25B2', '\u25C6', '\u25A0', '\u25AC'];
   var laneIdx = {};
   LANES.forEach(function (l, i) { laneIdx[l.id] = i; });
@@ -29,19 +29,17 @@
     document.title = S.name + ' | SRE Agent demo scenario';
     $('.meta').textContent = 'Catalog as of ' + D.asOf;
     var st = S.status, h = '';
-    h += '<section class="hero"><div class="row"><h1>' + esc(S.name) + '</h1>' + U.statusBadge(st.evidence);
+    h += '<section class="hero"><div class="row"><h1>' + esc(S.name) + '</h1>' + U.statusBadge(st.state);
     if (st.preview) h += '<span class="badge preview" title="Relies on a preview Microsoft feature">Preview feature</span>';
     if (st.newInV2) h += '<span class="badge new">New in V2</span>';
     h += '</div><p class="pitch">' + esc(S.pitch) + '</p>';
     h += '<div class="statuscard"><div><b>Status</b></div><p class="sum">' + esc(st.summary) + '</p>';
     h += '<div class="sub">';
-    if (st.lastRunLive) h += '<span><b>Last run live:</b> ' + esc(st.lastRunLive) + '</span>';
-    else h += '<span><b>Last run live:</b> never</span>';
-    h += '<span><b>Evidence:</b> ' + esc(U.evMeaning(st.evidence)) + '</span>';
+    h += '<span><b>State:</b> ' + esc(U.evMeaning(st.state)) + '</span>';
     if (S.switches && S.switches.length) h += '<span><b>Switch:</b> ' + S.switches.map(function (x) { return '<span class="tag sw">' + esc(x) + '</span>'; }).join(' ') + '</span>';
     h += '</div></div>';
     if (NB) {
-      h += '<div class="banner-nb" role="note">' + U.icon('hatch') + '<div><strong>Designed, not built</strong><p>This scenario has not been built or run. Every step below is drawn hatched and dashed, and no timing on this page is a measurement. Treat it as a plan.</p></div></div>';
+      h += '<div class="banner-nb" role="note">' + U.icon('hatch') + '<div><strong>Designed, not built</strong><p>This scenario is not built yet. Steps drawn hatched and dashed are not built, and a timing is a measurement only where its chip says Measured. Treat the rest as a plan.</p></div></div>';
     }
     h += '</section>';
     $('#head').innerHTML = h;
@@ -93,8 +91,8 @@
     if (S.depths) {
       h += '<div class="depths" role="tablist" aria-label="Depth of this scenario">';
       S.depths.forEach(function (d) {
-        h += '<button class="depth' + (d.evidence === 'not-built' ? ' nb' : '') + '" role="tab" data-depth="' + esc(d.id) + '" aria-selected="false">' +
-          '<span class="dn">' + esc(d.name) + ' ' + U.statusBadge(d.evidence) + '</span><span class="ds">' + esc(d.summary) + '</span></button>';
+        h += '<button class="depth' + (d.state === 'to-build' ? ' nb' : '') + '" role="tab" data-depth="' + esc(d.id) + '" aria-selected="false">' +
+          '<span class="dn">' + esc(d.name) + ' ' + U.statusBadge(d.state) + '</span><span class="ds">' + esc(d.summary) + '</span></button>';
       });
       h += '</div><div id="depthnote"></div>';
     }
@@ -170,7 +168,7 @@
     var dn = $('#depthnote');
     if (dn && S.depths) {
       var d = S.depths.filter(function (x) { return x.id === state.depth; })[0];
-      dn.innerHTML = d && d.evidence === 'not-built' ? '<p class="notice"><b>' + esc(d.name) + ' is designed, not built.</b> Its steps are hatched and no timing here is a measurement.</p>' : '';
+      dn.innerHTML = d && d.state === 'to-build' ? '<p class="notice"><b>' + esc(d.name) + ' is designed, not built.</b> Its steps are hatched and no timing here is a measurement.</p>' : '';
     }
     $('#scroll').scrollLeft = 0;
     applyActive(false);
@@ -512,7 +510,7 @@
       h += '<div class="sect"><div class="card"><h3>Repo documents</h3><ul class="list plain">';
       if (L.doc) h += '<li>Doc: <span class="mono">' + esc(L.doc) + '</span></li>';
       if (L.runsheet) h += '<li>Runsheet: <span class="mono">' + esc(L.runsheet) + '</span></li>';
-      if (L.evidenceNote) h += '<li>Evidence note: <span class="mono">' + esc(L.evidenceNote) + '</span></li>';
+      if (L.evidenceNote) h += '<li>Run history: <span class="mono">' + esc(L.evidenceNote) + '</span></li>';
       h += '</ul></div></div>';
     }
     $('#pane-run').innerHTML = h;

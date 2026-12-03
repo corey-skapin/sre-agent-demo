@@ -1,8 +1,8 @@
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'SreScenarios.psm1')
 
-# Renders the parts of the docs that come from the scenario catalog: the demo tables in README.md and docs/README.md, the per-scenario status
-# lines in docs/status-and-evidence.md (once that page carries the markers) and the whole of docs/choosing-a-demo.md.
+# Renders the parts of the docs that come from the scenario catalog: the demo tables in README.md and docs/README.md and the whole of
+# docs/choosing-a-demo.md. docs/status-and-evidence.md is hand-written run history and is not generated; the catalog records only existing or to build.
 # scripts/Update-ScenarioDocs.ps1 writes them; tests/Test-ScenarioDocs.ps1 checks the repo is up to date.
 
 function ConvertTo-SreTableCell {
@@ -39,13 +39,13 @@ function Get-SreSwitchText {
 
 function Get-SreScenarioNeedsSentence {
     param([Parameter(Mandatory)][object]$Scenario, [object]$Catalog = (Get-SreScenarioCatalog))
-    $text = Get-SreScenarioNeedsText -Scenario $Scenario -Catalog $Catalog
+    $text = Get-SreScenarioNeedsText -Scenario $Scenario
     return $text.Substring(0, 1).ToUpperInvariant() + $text.Substring(1)
 }
 
-function Get-SreEvidenceCell {
+function Get-SreStateCell {
     param([Parameter(Mandatory)][object]$Scenario, [object]$Catalog = (Get-SreScenarioCatalog))
-    $label = Get-SreEvidenceLabel -Evidence $Scenario.status.evidence -Catalog $Catalog
+    $label = Get-SreStateLabel -State $Scenario.status.state -Catalog $Catalog
     if ($Scenario.status.preview -or @($Scenario.needs['previewFeatures']).Count) { $label += ' (preview feature)' }
     return $label
 }
@@ -53,12 +53,12 @@ function Get-SreEvidenceCell {
 function Get-SrePickYourDemoTable {
     param([object]$Catalog = (Get-SreScenarioCatalog))
     $rows = [Collections.Generic.List[string]]::new()
-    $rows.Add('| Demo | What happens | Needs | Evidence | Page |')
+    $rows.Add('| Demo | What happens | Needs | State | Page |')
     $rows.Add('| --- | --- | --- | --- | --- |')
     foreach ($s in ($Catalog.scenarios | Sort-Object { [int]$_.order })) {
         $links = Get-SreScenarioLink -Scenario $s
-        $page = if ($s.status.evidence -eq 'not-built' -or $links.Page -eq 'Page not written yet') { "$($links.Page). $($links.Diagram)" } else { "$($links.Page), $($links.Diagram)" }
-        $rows.Add("| **$(ConvertTo-SreTableCell $s.name)** ($(Get-SreSwitchText $s)) | $(ConvertTo-SreTableCell $s.pitch) | $(ConvertTo-SreTableCell (Get-SreScenarioNeedsSentence -Scenario $s -Catalog $Catalog)) | $(Get-SreEvidenceCell -Scenario $s -Catalog $Catalog) | $page |")
+        $page = if ($s.status.state -eq 'to-build' -or $links.Page -eq 'Page not written yet') { "$($links.Page). $($links.Diagram)" } else { "$($links.Page), $($links.Diagram)" }
+        $rows.Add("| **$(ConvertTo-SreTableCell $s.name)** ($(Get-SreSwitchText $s)) | $(ConvertTo-SreTableCell $s.pitch) | $(ConvertTo-SreTableCell (Get-SreScenarioNeedsSentence -Scenario $s -Catalog $Catalog)) | $(Get-SreStateCell -Scenario $s -Catalog $Catalog) | $page |")
     }
     return ($rows -join "`n")
 }
@@ -66,28 +66,12 @@ function Get-SrePickYourDemoTable {
 function Get-SreDocsDemosTable {
     param([object]$Catalog = (Get-SreScenarioCatalog))
     $rows = [Collections.Generic.List[string]]::new()
-    $rows.Add('| Demo | Switches | What the audience sees | Evidence | Page |')
+    $rows.Add('| Demo | Switches | What the audience sees | State | Page |')
     $rows.Add('| --- | --- | --- | --- | --- |')
     foreach ($s in ($Catalog.scenarios | Sort-Object { [int]$_.order })) {
         $links = Get-SreScenarioLink -Scenario $s -DocsRelativeTo 'docs'
         $page = if ($links.Page -eq 'Page not written yet') { "$($links.Page). $($links.Diagram)" } else { "$($links.Page), $($links.Diagram)" }
-        $rows.Add("| **$(ConvertTo-SreTableCell $s.name)** | $(Get-SreSwitchText $s) | $(ConvertTo-SreTableCell $s.pitch) | $(Get-SreEvidenceCell -Scenario $s -Catalog $Catalog) | $page |")
-    }
-    return ($rows -join "`n")
-}
-
-function Get-SreStatusTable {
-    <#
-    .SYNOPSIS
-    One line per scenario with the catalog's status text and last live run, for the markers in docs/status-and-evidence.md.
-    #>
-    param([object]$Catalog = (Get-SreScenarioCatalog))
-    $rows = [Collections.Generic.List[string]]::new()
-    $rows.Add('| Scenario | Evidence | Last run live | What the catalog says |')
-    $rows.Add('| --- | --- | --- | --- |')
-    foreach ($s in ($Catalog.scenarios | Sort-Object { [int]$_.order })) {
-        $last = if ($s.status['lastRunLive']) { $s.status.lastRunLive } else { 'Not run' }
-        $rows.Add("| **$(ConvertTo-SreTableCell $s.name)** ($(Get-SreSwitchText $s)) | $(Get-SreEvidenceCell -Scenario $s -Catalog $Catalog) | $(ConvertTo-SreTableCell $last) | $(ConvertTo-SreTableCell $s.status.summary) |")
+        $rows.Add("| **$(ConvertTo-SreTableCell $s.name)** | $(Get-SreSwitchText $s) | $(ConvertTo-SreTableCell $s.pitch) | $(Get-SreStateCell -Scenario $s -Catalog $Catalog) | $page |")
     }
     return ($rows -join "`n")
 }
@@ -101,12 +85,12 @@ function Get-SreChoosingADemoPage {
     $lines.Add('')
     $lines.Add('Not sure which demo to build? Tell your AI tool about your customer and it will recommend one to three, using the questions below. You can also run `.\scripts\Select-SreScenarios.ps1 -List` yourself, or open the [interactive diagrams](scenarios/out/index.html) and use "Help me choose".')
     $lines.Add('')
-    $lines.Add("Every scenario needs the Arc estate today. Each says whether its target design could run without it; see [the stand-alone base](standalone-base.md). The catalog was last checked on $($Catalog.asOf).")
+    $lines.Add("Every scenario needs the Arc estate today. Each says whether its target design could run without it; see [the stand-alone base](standalone-base.md). The catalog was last checked on $($Catalog.asOf). It says only whether a scenario exists or is still to build; what has run live, and when, is the hand-written record in [status and evidence](status-and-evidence.md).")
     $lines.Add('')
-    $lines.Add('| Scenario | In one line | Evidence |')
+    $lines.Add('| Scenario | In one line | State |')
     $lines.Add('| --- | --- | --- |')
     foreach ($s in ($Catalog.scenarios | Sort-Object { [int]$_.order })) {
-        $lines.Add("| [$(ConvertTo-SreTableCell $s.name)](#$(Get-SreHeadingSlug $s.name)) | $(ConvertTo-SreTableCell $s.pitch) | $(Get-SreEvidenceCell -Scenario $s -Catalog $Catalog) |")
+        $lines.Add("| [$(ConvertTo-SreTableCell $s.name)](#$(Get-SreHeadingSlug $s.name)) | $(ConvertTo-SreTableCell $s.pitch) | $(Get-SreStateCell -Scenario $s -Catalog $Catalog) |")
     }
     foreach ($s in ($Catalog.scenarios | Sort-Object { [int]$_.order })) {
         $links = Get-SreScenarioLink -Scenario $s -DocsRelativeTo 'docs'
@@ -116,8 +100,7 @@ function Get-SreChoosingADemoPage {
         $lines.Add($s.pitch)
         $lines.Add('')
         $lines.Add("- **Switches:** $(Get-SreSwitchText $s)")
-        $level = @($Catalog.evidenceLevels | Where-Object { $_.id -eq $s.status.evidence })[0]
-        $lines.Add("- **Evidence:** $(Get-SreEvidenceCell -Scenario $s -Catalog $Catalog). $($level.meaning) What has and hasn't run is in [status and evidence](status-and-evidence.md).")
+        $lines.Add("- **State:** $(Get-SreStateCell -Scenario $s -Catalog $Catalog). $($s.status.summary)")
         $lines.Add("- **Needs:** $(Get-SreScenarioNeedsSentence -Scenario $s -Catalog $Catalog)")
         $arc = if ($s.needs.arc.today) { 'needs the Arc estate today' } else { 'does not need the Arc estate' }
         $arcTarget = if ($s.needs.arc.target) { 'the target design keeps it' } else { 'the target design can run it on a small stand-alone base' }
@@ -160,7 +143,8 @@ function Get-SreTextWithBlock {
     $marker = Get-SreMarkedBlock -Name $Name
     if (-not [regex]::IsMatch($Text, $marker.Pattern)) { return $null }
     $replacement = $marker.Start + "`n" + $Body + "`n" + $marker.End
-    return [regex]::Replace($Text, $marker.Pattern, { param($m) $replacement }, 1)
+    $found = [regex]::Match($Text, $marker.Pattern)
+    return $Text.Substring(0, $found.Index) + $replacement + $Text.Substring($found.Index + $found.Length)
 }
 
-Export-ModuleMember -Function ConvertTo-SreTableCell, Get-SrePickYourDemoTable, Get-SreDocsDemosTable, Get-SreStatusTable, Get-SreChoosingADemoPage, Get-SreMarkedBlock, Get-SreTextWithBlock
+Export-ModuleMember -Function ConvertTo-SreTableCell, Get-SrePickYourDemoTable, Get-SreDocsDemosTable, Get-SreChoosingADemoPage, Get-SreMarkedBlock, Get-SreTextWithBlock

@@ -8,14 +8,15 @@
     { "id": "approver", "label": "A person approves", "who": "You, clicking Approve in the SRE portal. Review mode holds every Azure change until then" },
     { "id": "screen", "label": "What the room sees", "who": "The audience's view: the portal thread, the card, the app, the report" }
   ],
+  "stateLevels": [
+    { "id": "existing", "label": "Existing", "meaning": "Built and in this repo today." },
+    { "id": "to-build", "label": "To build", "meaning": "Designed and diagrammed only. Not built yet." }
+  ],
   "evidenceLevels": [
-    { "id": "proven", "label": "Proven live", "meaning": "Ran end to end on a real build, with timings recorded in the repo." },
-    { "id": "partly-proven", "label": "Partly proven", "meaning": "Some beats have run live; the rest are designed but not yet run." },
-    { "id": "rehearsed", "label": "Rehearsed", "meaning": "Run in rehearsal but not in a recorded full run; treat timings as indicative." },
-    { "id": "not-built", "label": "Not built yet", "meaning": "Designed and diagrammed only. No timings are drawn that haven't been measured." },
-    { "id": "measured", "label": "Measured", "meaning": "This step's timing was recorded in a live run." },
+    { "id": "measured", "label": "Measured", "meaning": "This step's timing has been measured." },
     { "id": "estimate", "label": "Estimate", "meaning": "A planning figure, not a measurement." },
-    { "id": "not-measured", "label": "Not measured", "meaning": "The step has run live but its timing was not recorded." }
+    { "id": "not-measured", "label": "Not measured", "meaning": "The step exists but its timing has not been recorded." },
+    { "id": "not-built", "label": "Not built yet", "meaning": "Designed and diagrammed only. No timing is drawn that has not been measured." }
   ],
   "impressiveTests": [
     { "id": "unscripted", "label": "Unscripted", "meaning": "The fault, question or finding was not planted for the audience." },
@@ -58,7 +59,7 @@
     ],
     "serversArc": {"signals": ["arc", "hybrid", "on-premises", "servers", "windows", "infrastructure", "lob-app"]},
     "githubYes": {"signals": ["github", "github-issues", "releases"]},
-    "readiness": {"proven": 1, "partly-proven": 0, "rehearsed": 0, "not-built": -1},
+    "readiness": {"existing": 1, "to-build": -1},
     "shortest": [
       {"scenario": "friday-release", "minutes": 6, "path": "fit.audience", "quote": "the rollback alone, in 6 minutes"},
       {"scenario": "red-team", "minutes": 3, "path": "run.runTime", "quote": "3 minutes in the short form"},

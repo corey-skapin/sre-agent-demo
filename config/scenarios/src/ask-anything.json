@@ -5,9 +5,8 @@
   "pitch": "The audience asks about their own estate in plain language and the agent answers from read-only queries, naming where each fact came from.",
   "switches": ["ASK"],
   "status": {
-    "evidence": "proven",
-    "summary": "Questions ran live on 11 and 12 November. Two question-bank items (9 and 10) have not been run; each question needs one rehearsal.",
-    "lastRunLive": "12/11/2026",
+    "state": "existing",
+    "summary": "Two question-bank items (9 and 10) are marked as not yet rehearsed; each question needs one rehearsal before you use it.",
     "preview": false,
     "newInV2": false
   },
@@ -54,7 +53,7 @@
     "signals": ["opener", "low-risk", "read-only", "questions", "inventory", "estate-visibility"]
   },
   "needs": {
-    "arc": { "today": true, "target": false, "note": "Questions 1 to 4 and 6 need the Arc estate awake (about 30 minutes for 'stopped reporting'). The question bank also has Azure-only questions." },
+    "arc": { "today": true, "target": false, "note": "Questions 1 to 4 and 6 need the Arc estate awake (about 30 minutes for 'stopped reporting'). The question bank also has Azure-only questions. Even those need the estate today, because the agent's own build reads it." },
     "github": false,
     "appServiceQuota": false,
     "worksBestWith": ["friday-release", "it-remembers"],

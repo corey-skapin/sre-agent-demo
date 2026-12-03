@@ -6,7 +6,7 @@ Import-Module (Join-Path $PSScriptRoot 'DemoSkin.psm1')
 # Nothing here calls Azure. Python is not needed to read or check the catalog: Test-SreScenarioCatalog repeats the structural
 # checks build-catalog.py makes. CI runs both against the repo's catalog.
 $script:CatalogCache = @{}
-$script:EvidenceLevels = @('proven', 'partly-proven', 'rehearsed', 'not-built')
+$script:States = @('existing', 'to-build')
 $script:StepEvidence = @('measured', 'estimate', 'not-measured', 'not-built')
 $script:RepoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 
@@ -42,7 +42,7 @@ function Test-SreScenarioCatalog {
     param([Parameter(Mandatory)][object]$Catalog, [string]$RepoRoot = $script:RepoRoot)
     $errors = [Collections.Generic.List[string]]::new()
     function Has($Table, [string]$Key) { $Table -is [Collections.IDictionary] -and $Table.Contains($Key) -and $null -ne $Table[$Key] }
-    foreach ($key in 'schemaVersion', 'lanes', 'evidenceLevels', 'impressiveTests', 'defaultSwitches', 'switchTraits', 'chooser', 'scenarios') {
+    foreach ($key in 'schemaVersion', 'lanes', 'stateLevels', 'evidenceLevels', 'impressiveTests', 'defaultSwitches', 'switchTraits', 'chooser', 'scenarios') {
         if (-not (Has $Catalog $key)) { $errors.Add("catalog: missing $key") }
     }
     if ($errors.Count) { return @($errors) }
@@ -80,7 +80,9 @@ function Test-SreScenarioCatalog {
         if (-not (Has $s 'status') -or -not (Has $s 'switches') -or -not (Has $s 'steps') -or -not (Has $s 'needs') -or -not (Has $s 'runsheet') -or
             -not (Has $s 'value') -or -not (Has $s 'fit')) { continue }
         if ($sid -cnotmatch '^[a-z0-9-]+$') { $errors.Add("${sid}: id must be lower-case letters, digits and hyphens") }
-        if (-not (Has $s.status 'evidence') -or $s.status.evidence -cnotin $script:EvidenceLevels) { $errors.Add("${sid}: status.evidence must be one of $($script:EvidenceLevels -join ', ')") }
+        if (-not (Has $s.status 'state') -or $s.status.state -cnotin $script:States) { $errors.Add("${sid}: status.state must be one of $($script:States -join ', ')") }
+        if ($s.status.Contains('lastRunLive')) { $errors.Add("${sid}: status.lastRunLive is run history; keep it in docs/status-and-evidence.md") }
+        if ([string]$s.status['summary'] -match '(?i)\d{1,2}/\d{1,2}/\d{4}|\b(November|December)\b|\b(once|twice|five times|ran live|run live)\b') { $errors.Add("${sid}: status.summary carries run history; keep that in docs/status-and-evidence.md") }
         if (-not (Has $s.status 'summary')) { $errors.Add("${sid}: missing status.summary") }
         if (@($s.switches).Count -lt 1) { $errors.Add("${sid}: needs at least one switch") }
         foreach ($key in 'audience', 'goodWhen', 'poorWhen', 'questions') { if (-not (Has $s.fit $key)) { $errors.Add("${sid}: missing fit.$key") } }
@@ -113,7 +115,7 @@ function Test-SreScenarioCatalog {
     return @($errors)
 }
 
-function Get-SreScenarioDefaultSwitches {
+function Get-SreScenarioDefaultSwitch {
     param([object]$Catalog = (Get-SreScenarioCatalog))
     return @($Catalog.defaultSwitches)
 }
@@ -124,7 +126,7 @@ function Get-SreSkinSwitchList {
     The switches a skin turns on: sre.requiredScenarios, or the catalog's default switches when the skin names none.
     #>
     param([Parameter(Mandatory)][object]$Skin, [object]$Catalog = (Get-SreScenarioCatalog))
-    return @(Get-DemoSkinValue -Skin $Skin -Path 'sre.requiredScenarios' -Default (Get-SreScenarioDefaultSwitches -Catalog $Catalog))
+    return @(Get-DemoSkinValue -Skin $Skin -Path 'sre.requiredScenarios' -Default (Get-SreScenarioDefaultSwitch -Catalog $Catalog))
 }
 
 function Get-SreSwitchTrait {
@@ -193,13 +195,13 @@ function Get-SreScenarioForSwitchSet {
 function Test-SreScenarioBuilt {
     <#
     .SYNOPSIS
-    A scenario can be built when it is not marked not-built and every switch it lists is one the skin schema accepts today.
+    A scenario can be built when its state is existing and every switch it lists is one the skin schema accepts today.
     #>
     param([Parameter(Mandatory)][object]$Scenario, [object]$Catalog = (Get-SreScenarioCatalog))
     $reasons = [Collections.Generic.List[string]]::new()
-    if ($Scenario.status.evidence -eq 'not-built') { $reasons.Add("it is marked not built yet. Catalog status: $($Scenario.status.summary)") }
+    if ($Scenario.status.state -eq 'to-build') { $reasons.Add("it is marked to build, so it is not built yet. Catalog status: $(([string]$Scenario.status.summary).TrimEnd('.'))") }
     $missing = @($Scenario.switches | Where-Object { -not $Catalog.switchTraits.Contains($_) })
-    if ($missing.Count -and $Scenario.status.evidence -ne 'not-built') {
+    if ($missing.Count -and $Scenario.status.state -ne 'to-build') {
         $reasons.Add("it has no switch yet (the skin does not accept $($missing -join ', ')), so there is nothing to build")
     }
     [pscustomobject]@{ Built = ($reasons.Count -eq 0); Reasons = @($reasons) }
@@ -272,7 +274,7 @@ function Get-SreScenarioScore {
     reading the same mapping from the catalog's chooser block, so the gallery and Select-SreScenarios.ps1 -Signals agree.
     tests/Test-SreScenarioScoreParity.ps1 runs the JavaScript and checks that the totals match.
     Tokens: an audience or story id from the chooser (exec, security, dev, platform, ops, infra, data, security-story, business-story,
-    opener-story, proactive-story, knowledge-story, incident-story); servers-arc, servers-cloud, github-yes, github-no, no-preview, proven-only,
+    opener-story, proactive-story, knowledge-story, incident-story); servers-arc, servers-cloud, github-yes, github-no, no-preview, existing-only,
     time:<minutes>; or any fit.signals tag, which scores +1 when the scenario lists it and +2 when a fit.audience line names it as a word
     (that last part is an addition to the gallery, which only offers the chips).
     #>
@@ -282,7 +284,7 @@ function Get-SreScenarioScore {
     $audienceChips = @{}; foreach ($c in $chooser.audience) { $audienceChips[[string]$c.id] = $c }
     $storyChips = @{}; foreach ($c in $chooser.story) { $storyChips[[string]$c.id] = $c }
     $allSignals = @($Catalog.scenarios | ForEach-Object { @($_.fit.signals) } | Select-Object -Unique)
-    $answers = @{ aud = @(); story = @(); raw = @(); servers = 'unsure'; github = 'unsure'; preview = $true; proven = $false; time = 'any' }
+    $answers = @{ aud = @(); story = @(); raw = @(); servers = 'unsure'; github = 'unsure'; preview = $true; existing = $false; time = 'any' }
     $unknown = @()
     foreach ($token in $Tokens) {
         $t = $token.Trim()
@@ -294,13 +296,13 @@ function Get-SreScenarioScore {
         elseif ($t -eq 'github-yes') { $answers.github = 'yes' }
         elseif ($t -eq 'github-no') { $answers.github = 'no' }
         elseif ($t -eq 'no-preview') { $answers.preview = $false }
-        elseif ($t -eq 'proven-only') { $answers.proven = $true }
+        elseif ($t -eq 'existing-only') { $answers.existing = $true }
         elseif ($t -match '^time:(?<m>\d+(\.\d+)?)$') { $answers.time = [double]::Parse($Matches.m, [Globalization.CultureInfo]::InvariantCulture) }
         elseif ($t -in $allSignals) { $answers.raw += $t }
         else { $unknown += $t }
     }
     if ($unknown.Count) {
-        throw "Unknown signal '$($unknown -join "', '")'. Use a chooser id (audience: $($audienceChips.Keys | Sort-Object | Join-String -Separator ', '); story: $($storyChips.Keys | Sort-Object | Join-String -Separator ', ')), servers-arc, servers-cloud, github-yes, github-no, no-preview, proven-only, time:<minutes>, or a signal tag from the catalog."
+        throw "Unknown signal '$($unknown -join "', '")'. Use a chooser id (audience: $($audienceChips.Keys | Sort-Object | Join-String -Separator ', '); story: $($storyChips.Keys | Sort-Object | Join-String -Separator ', ')), servers-arc, servers-cloud, github-yes, github-no, no-preview, existing-only, time:<minutes>, or a signal tag from the catalog."
     }
     $reWord = { param([string]$Word) '(?i)(^|[^A-Za-z0-9-])' + [regex]::Escape($Word) + '($|[^A-Za-z0-9-])' }
     $shortest = @{}; foreach ($q in $chooser.shortest) { $shortest[[string]$q.scenario] = $q }
@@ -332,10 +334,10 @@ function Get-SreScenarioScore {
         if ($answers.github -eq 'no' -and $s.needs['github'] -eq $true) { $parts.Add([pscustomobject]@{ Points = -1; Text = 'Needs a GitHub account and they do not use GitHub' }) }
         $preview = [bool]($s.status['preview'] -or @($s.needs['previewFeatures']).Count)
         if (-not $answers.preview -and $preview) { $parts.Add([pscustomobject]@{ Points = -3; Text = 'Relies on a preview feature and they are not comfortable with that' }) }
-        $evidence = [string]$s.status.evidence
-        if ($answers.proven -and $evidence -ne 'proven') { $parts.Add([pscustomobject]@{ Points = -3; Text = 'Not proven live and you only want proven demos' }) }
-        $readiness = if ($chooser.readiness.Contains($evidence)) { [int]$chooser.readiness[$evidence] } else { 0 }
-        if ($readiness) { $parts.Add([pscustomobject]@{ Points = $readiness; Text = $(if ($readiness -gt 0) { 'Proven live, so ready to run' } else { 'Not built yet, so not ready to run' }) }) }
+        $state = [string]$s.status.state
+        if ($answers.existing -and $state -ne 'existing') { $parts.Add([pscustomobject]@{ Points = -3; Text = 'To build, and you only want demos that exist' }) }
+        $readiness = if ($chooser.readiness.Contains($state)) { [int]$chooser.readiness[$state] } else { 0 }
+        if ($readiness) { $parts.Add([pscustomobject]@{ Points = $readiness; Text = $(if ($readiness -gt 0) { 'Existing, so ready to run' } else { 'To build, so not ready to run' }) }) }
         if ($answers.time -ne 'any') {
             $q = $shortest[[string]$s.id]
             if (-not $q) { $parts.Add([pscustomobject]@{ Points = 0; Text = 'No measured run time, so the time slot cannot be checked' }) }
@@ -349,7 +351,7 @@ function Get-SreScenarioScore {
             if ($hit) { $parts.Add([pscustomobject]@{ Points = 2; Text = "Its audience list names `"$hit`"" }) }
         }
         $total = 0; foreach ($p in $parts) { $total += $p.Points }
-        [pscustomobject]@{ Id = [string]$s.id; Name = [string]$s.name; Evidence = $evidence; Total = $total; Parts = @($parts); Index = $index++; Scenario = $s }
+        [pscustomobject]@{ Id = [string]$s.id; Name = [string]$s.name; State = $state; Total = $total; Parts = @($parts); Index = $index++; Scenario = $s }
     }
 }
 
@@ -360,10 +362,10 @@ function Get-SreScenarioRanking {
     @(Get-SreScenarioScore -Tokens $Tokens -Catalog $Catalog | Sort-Object @{ Expression = 'Total'; Descending = $true }, Index)
 }
 
-function Get-SreEvidenceLabel {
-    param([Parameter(Mandatory)][string]$Evidence, [object]$Catalog = (Get-SreScenarioCatalog))
-    $level = @($Catalog.evidenceLevels | Where-Object { $_.id -eq $Evidence }) | Select-Object -First 1
-    if ($level) { [string]$level.label } else { $Evidence }
+function Get-SreStateLabel {
+    param([Parameter(Mandatory)][string]$State, [object]$Catalog = (Get-SreScenarioCatalog))
+    $level = @($Catalog.stateLevels | Where-Object { $_.id -eq $State }) | Select-Object -First 1
+    if ($level) { [string]$level.label } else { $State }
 }
 
 function Get-SreFirstSentence {
@@ -379,7 +381,7 @@ function Get-SreScenarioNeedsText {
     .SYNOPSIS
     What a scenario needs from you, as a short list of phrases read from needs.* in the catalog.
     #>
-    param([Parameter(Mandatory)][object]$Scenario, [object]$Catalog = (Get-SreScenarioCatalog))
+    param([Parameter(Mandatory)][object]$Scenario)
     $needs = $Scenario.needs
     $items = [Collections.Generic.List[string]]::new()
     if ($needs.arc.today) { $items.Add('the Arc estate') }
@@ -406,8 +408,8 @@ function Get-SreScenarioDocPath {
     return $doc
 }
 
-Export-ModuleMember -Function Get-SreScenarioCatalogPath, Get-SreScenarioCatalog, Test-SreScenarioCatalog, Get-SreScenarioDefaultSwitches,
+Export-ModuleMember -Function Get-SreScenarioCatalogPath, Get-SreScenarioCatalog, Test-SreScenarioCatalog, Get-SreScenarioDefaultSwitch,
 Get-SreSkinSwitchList, Get-SreSwitchTrait, Get-SreSwitchList, Test-SreSwitchTrait, Get-SreSwitchRequirementError,
 Get-SreScenarioForSwitch, Get-SreScenarioForSwitchSet, Test-SreScenarioBuilt, Resolve-SreScenarioSelection,
-Get-SreArcDependentScenario, Get-SreScenarioScore, Get-SreScenarioRanking, Get-SreEvidenceLabel, Get-SreFirstSentence,
+Get-SreArcDependentScenario, Get-SreScenarioScore, Get-SreScenarioRanking, Get-SreStateLabel, Get-SreFirstSentence,
 Get-SreScenarioNeedsText, Get-SreScenarioDocPath

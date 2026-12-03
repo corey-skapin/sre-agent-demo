@@ -16,7 +16,7 @@ session folders. Nothing is read from your ambient `az` login, and no script run
 Everything here works on the scenarios in your skin's `sre.requiredScenarios`. Choose them
 with `.\scripts\Select-SreScenarios.ps1` (offline: it lists, describes, ranks and, with
 `-Select` and `-SkinPath`, writes the switches into your private skin and prints what the
-build will add, the lead times, the Approve clicks and what isn't proven yet). A skin that
+build will add, the lead times, the Approve clicks and what is still to build). A skin that
 names no scenarios builds `T09` and `T11`. The scenarios, their switches and what each
 needs come from [the catalog](../config/scenarios/catalog.json): Deploy, readiness, park,
 wake and remove read it rather than keeping their own lists.

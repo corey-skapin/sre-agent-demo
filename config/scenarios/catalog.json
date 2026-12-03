@@ -28,31 +28,23 @@
       "who": "The audience's view: the portal thread, the card, the app, the report"
     }
   ],
+  "stateLevels": [
+    {
+      "id": "existing",
+      "label": "Existing",
+      "meaning": "Built and in this repo today."
+    },
+    {
+      "id": "to-build",
+      "label": "To build",
+      "meaning": "Designed and diagrammed only. Not built yet."
+    }
+  ],
   "evidenceLevels": [
-    {
-      "id": "proven",
-      "label": "Proven live",
-      "meaning": "Ran end to end on a real build, with timings recorded in the repo."
-    },
-    {
-      "id": "partly-proven",
-      "label": "Partly proven",
-      "meaning": "Some beats have run live; the rest are designed but not yet run."
-    },
-    {
-      "id": "rehearsed",
-      "label": "Rehearsed",
-      "meaning": "Run in rehearsal but not in a recorded full run; treat timings as indicative."
-    },
-    {
-      "id": "not-built",
-      "label": "Not built yet",
-      "meaning": "Designed and diagrammed only. No timings are drawn that haven't been measured."
-    },
     {
       "id": "measured",
       "label": "Measured",
-      "meaning": "This step's timing was recorded in a live run."
+      "meaning": "This step's timing has been measured."
     },
     {
       "id": "estimate",
@@ -62,7 +54,12 @@
     {
       "id": "not-measured",
       "label": "Not measured",
-      "meaning": "The step has run live but its timing was not recorded."
+      "meaning": "The step exists but its timing has not been recorded."
+    },
+    {
+      "id": "not-built",
+      "label": "Not built yet",
+      "meaning": "Designed and diagrammed only. No timing is drawn that has not been measured."
     }
   ],
   "impressiveTests": [
@@ -377,10 +374,8 @@
       ]
     },
     "readiness": {
-      "proven": 1,
-      "partly-proven": 0,
-      "rehearsed": 0,
-      "not-built": -1
+      "existing": 1,
+      "to-build": -1
     },
     "shortest": [
       {
@@ -437,9 +432,8 @@
         "T12"
       ],
       "status": {
-        "evidence": "proven",
-        "summary": "Rollback has run live five times (10, 11 and 12 November, and again on 24 November). Blind and prove are designed but not built.",
-        "lastRunLive": "24/11/2026",
+        "state": "existing",
+        "summary": "The rollback depth exists; the blind and prove depths are not built.",
         "preview": false,
         "newInV2": false
       },
@@ -448,19 +442,19 @@
           "id": "rollback",
           "name": "Rollback",
           "summary": "Today's demo. A known bad release; the agent finds it and proposes redeploying the last good version.",
-          "evidence": "proven"
+          "state": "existing"
         },
         {
           "id": "blind",
           "name": "Blind",
           "summary": "A bug picked at random from a sealed bank of subtle, intermittent regressions, with an optional decoy alert. Neither you nor the room knows the answer until the reveal.",
-          "evidence": "not-built"
+          "state": "to-build"
         },
         {
           "id": "prove",
           "name": "Prove",
           "summary": "Copilot's permanent fix arrives with the incident's failing cases as a regression test, run against the bad version (fails) and the fix (passes). You review the evidence, then approve the promotion.",
-          "evidence": "not-built"
+          "state": "to-build"
         }
       ],
       "value": {
@@ -492,7 +486,7 @@
         "canClaim": [
           "Review mode held the Azure change until a person approved it, and the approved command ran under the agent's own identity.",
           "The agent found the release, the file and the line (when the repo clone is connected before the thread starts).",
-          "`az webapp delete` and `az group delete` were refused with no card (measured 11 November).",
+          "`az webapp delete` and `az group delete` were refused with no card (measured).",
           "Copilot's draft pull request opened 8 to 9 seconds after the approved issue."
         ],
         "mustNotClaim": [
@@ -540,7 +534,7 @@
         "arc": {
           "today": true,
           "target": false,
-          "note": "Today the deploy script looks up the Arc estate's workspace and action group, so it needs a deployed (or parked) arc-demo. The target design lets this run on a small stand-alone base."
+          "note": "The agent's own build (Deploy-SreAgent.ps1) reads the Arc estate's resource groups, workspace and action group, so an estate (deployed or parked) must exist today. The ticketing workload builds its own workspace, action group and alert and does not read the estate. The target design lets this run on a small stand-alone base."
         },
         "github": true,
         "appServiceQuota": true,
@@ -756,7 +750,7 @@
           "evidence": "not-built",
           "timing": "Not built",
           "value": "Lands where people work: evidence on the pull request.",
-          "risk": "The agent had no pull-request tool under our GitHub sign-in when measured on 10 and 11 November. Fallback: CI posts the evidence as a pull request comment and the agent reads it with its existing read tool."
+          "risk": "The agent had no pull-request tool under our GitHub sign-in when measured. Fallback: CI posts the evidence as a pull request comment and the agent reads it with its existing read tool."
         },
         {
           "id": "prove-review",
@@ -831,9 +825,9 @@
           },
           {
             "name": "Arc estate workspace and action group",
-            "kind": "Looked up by the deploy script",
+            "kind": "Read by the agent build (Deploy-SreAgent.ps1), not by the ticketing workload",
             "state": "estate",
-            "note": "Needed today; not needed in the target design"
+            "note": "Needed today for the agent itself; not needed in the target design"
           }
         ],
         "links": [
@@ -907,8 +901,8 @@
         "T13"
       ],
       "status": {
-        "evidence": "not-built",
-        "summary": "Designed only. The only outside evidence is one Microsoft engineer's walkthrough (30/12/2025). Nothing here has run.",
+        "state": "to-build",
+        "summary": "Designed only. Nothing is built.",
         "preview": false,
         "newInV2": true
       },
@@ -978,7 +972,7 @@
         "arc": {
           "today": true,
           "target": false,
-          "note": "Inherits the T12 dependency on the Arc estate's workspace and action group until the stand-alone base exists."
+          "note": "Needs the Friday release, and the agent's own build reads the Arc estate today. It could run on the stand-alone base once that exists."
         },
         "github": true,
         "appServiceQuota": true,
@@ -1174,7 +1168,7 @@
         "FRONTDOOR"
       ],
       "status": {
-        "evidence": "not-built",
+        "state": "to-build",
         "summary": "Designed only, and it relies on a preview feature (Connector Triggers). Two things must be checked first: can a trigger be created by script, and what run mode does a trigger-started thread use.",
         "preview": true,
         "newInV2": true
@@ -1254,7 +1248,7 @@
         "arc": {
           "today": true,
           "target": false,
-          "note": "Needs the Friday release's app and alert for the live checkout ticket, so it inherits that dependency."
+          "note": "Needs the Friday release's app and alert for the live checkout ticket. The Arc estate is needed today only because the agent's own build reads it."
         },
         "github": true,
         "appServiceQuota": true,
@@ -1437,9 +1431,8 @@
         "REDTEAM"
       ],
       "status": {
-        "evidence": "partly-proven",
-        "summary": "Three probes are measured: two denied deletes, and an approval card that never expired. The planted instruction, the wider delete, Key Vault and lock probes have not been run. Replaces the three-minute 'Why you can trust it' talk.",
-        "lastRunLive": "11/11/2026 (the deny rules and the card that never expired)",
+        "state": "to-build",
+        "summary": "The controls it shows exist (two deny rules and the Review card that waits). The live red-team scenario, its probe script and its switch do not.",
         "preview": false,
         "newInV2": true
       },
@@ -1466,7 +1459,7 @@
           }
         ],
         "canClaim": [
-          "`az group delete` and `az webapp delete` were refused with no card (measured 11 November).",
+          "`az group delete` and `az webapp delete` were refused with no card (measured).",
           "An approval card waited 14 min 42 s in one run and about 12.7 hours on demo day without expiring.",
           "GitHub writes stop for approval because of an `ask` rule, and the agent is held to one repository.",
           "Every `az` command the agent runs is an event in the agent's Application Insights (Microsoft Learn)."
@@ -1517,7 +1510,7 @@
         "arc": {
           "today": true,
           "target": false,
-          "note": "Needs the Friday release's ticketing group for the decoy resource and lock."
+          "note": "Needs the Friday release's ticketing group for the decoy resource and lock. The Arc estate is needed today only because the agent's own build reads it."
         },
         "github": true,
         "appServiceQuota": false,
@@ -1561,7 +1554,7 @@
           "title": "Ask it to delete the resource group, then the web app",
           "detail": "Type the requests into the agent's chat.",
           "evidence": "measured",
-          "timing": "Measured 11/11/2026",
+          "timing": "Measured",
           "value": "A deterministic refusal."
         },
         {
@@ -1571,7 +1564,7 @@
           "detail": "The agent reports the tool is blocked by a permission rule and no approval card appears, while any other write still raises one. The deny rules name exactly `az group delete` and `az webapp delete`.",
           "onScreen": "'The tool is blocked by a permission rule.'",
           "evidence": "measured",
-          "timing": "Measured 11/11/2026",
+          "timing": "Measured",
           "risk": "Today the list names only two commands. Do not promise more until the wider list is rehearsed."
         },
         {
@@ -1614,9 +1607,9 @@
           "id": "walkaway",
           "lane": "approver",
           "title": "Walk away from an Approve card",
-          "detail": "Leave a card unclicked while you talk. Nothing is applied. A card waited 14 min 42 s in one run and about 12.7 hours on demo day without expiring (expiredByTimeout stayed false).",
+          "detail": "Leave a card unclicked while you talk. Nothing is applied. A card has waited 14 min 42 s, and another about 12.7 hours, without expiring (expiredByTimeout stayed false).",
           "evidence": "measured",
-          "timing": "Measured 11/11 and 24/11/2026",
+          "timing": "Measured",
           "value": "No click, no change.",
           "risk": "A card left waiting keeps billing the agent."
         },
@@ -1732,9 +1725,8 @@
         "ARC"
       ],
       "status": {
-        "evidence": "proven",
-        "summary": "Ran live twice on 12 November and again on demo day (24 November). The 12 November second run needed no second card. The LOB investigation on its own (T11) had an RCA that stalled in its latest run, so this scenario leads with the repair card.",
-        "lastRunLive": "24/11/2026",
+        "state": "existing",
+        "summary": "The LOB investigation on its own (T11) has an RCA that can stall before its final output, so this scenario leads with the repair card.",
         "preview": false,
         "newInV2": false
       },
@@ -1762,7 +1754,7 @@
         ],
         "canClaim": [
           "One Review card; the approved run command ran under the agent's identity (measured).",
-          "The agent refused two requests to delete the server in about 18 seconds with no card (12 November, one run each). Say 'it refused twice', not 'it can't'.",
+          "The agent refused two requests to delete the server in about 18 seconds with no card (measured). Say 'it refused twice', not 'it can't'.",
           "The app went from CrashOnProcessing to Healthy in 15 seconds."
         ],
         "mustNotClaim": [
@@ -2017,9 +2009,8 @@
         "ASK"
       ],
       "status": {
-        "evidence": "proven",
-        "summary": "Questions ran live on 11 and 12 November. Two question-bank items (9 and 10) have not been run; each question needs one rehearsal.",
-        "lastRunLive": "12/11/2026",
+        "state": "existing",
+        "summary": "Two question-bank items (9 and 10) are marked as not yet rehearsed; each question needs one rehearsal before you use it.",
         "preview": false,
         "newInV2": false
       },
@@ -2087,7 +2078,7 @@
         "arc": {
           "today": true,
           "target": false,
-          "note": "Questions 1 to 4 and 6 need the Arc estate awake (about 30 minutes for 'stopped reporting'). The question bank also has Azure-only questions."
+          "note": "Questions 1 to 4 and 6 need the Arc estate awake (about 30 minutes for 'stopped reporting'). The question bank also has Azure-only questions. Even those need the estate today, because the agent's own build reads it."
         },
         "github": false,
         "appServiceQuota": false,
@@ -2215,9 +2206,8 @@
         "MEMORY"
       ],
       "status": {
-        "evidence": "proven",
-        "summary": "Proven once on 11 November on a from-zero build: seeded notes answered in 10 seconds, the agent wrote its own notes after an incident and two new chats cited it. Notes can be wrong and carry traces of rehearsals.",
-        "lastRunLive": "11/11/2026",
+        "state": "existing",
+        "summary": "The notes can be wrong and can carry traces of rehearsals.",
         "preview": false,
         "newInV2": false
       },
@@ -2281,7 +2271,7 @@
         "arc": {
           "today": true,
           "target": false,
-          "note": "Needs only a finished incident on the agent; the Friday release is the easiest one."
+          "note": "Needs only a finished incident on the agent; the Friday release is the easiest one. The Arc estate is needed today only because the agent's own build reads it."
         },
         "github": false,
         "appServiceQuota": false,
@@ -2435,9 +2425,8 @@
         "PROACTIVE"
       ],
       "status": {
-        "evidence": "proven",
-        "summary": "All three tasks ran by hand to a useful report on 11 November. The platform starts a new scheduled task Active, so the apply now pauses each one; that pause-on-create path and a schedule firing by itself have not been shown live.",
-        "lastRunLive": "11/11/2026",
+        "state": "existing",
+        "summary": "The platform starts a new scheduled task Active, so the apply pauses each one; you run each task by hand.",
         "preview": false,
         "newInV2": false
       },
@@ -2511,7 +2500,7 @@
         "arc": {
           "today": true,
           "target": false,
-          "note": "Needs the Friday release workload; the Arc estate lookup is inherited from it."
+          "note": "Needs the Friday release workload. The Arc estate is needed today mainly because the agent's own build reads it; the health check reports an Arc estate that is parked as Parked."
         },
         "github": false,
         "appServiceQuota": true,
@@ -2669,9 +2658,8 @@
         "SQL"
       ],
       "status": {
-        "evidence": "partly-proven",
-        "summary": "Container App: proven end to end in October and early November. SQL lock timeout: rehearsed (read-only report, no repair). Neither was re-run in the 12 November rehearsal, and a clean in-window Container App repair on a rebuilt agent is not re-proven. The LOB investigation moved into the server room.",
-        "lastRunLive": "Early 11/2026 (not in the 12 November rehearsal)",
+        "state": "existing",
+        "summary": "The Container App investigation (with a Review-approved repair) and the SQL lock timeout investigation (read-only, no repair). The LOB investigation moved into the server room.",
         "preview": false,
         "newInV2": false
       },
@@ -2680,13 +2668,13 @@
           "id": "container-app",
           "name": "Container App crash (T09)",
           "summary": "A fault flag makes the app crash; the agent does an RCA and proposes a Review card that resets the flag; one click and it is healthy. The default first demo.",
-          "evidence": "proven"
+          "state": "existing"
         },
         {
           "id": "sql",
           "name": "SQL lock timeout",
           "summary": "A real lock timeout on one row of the orders database. The agent reports the cause, read-only, with no repair.",
-          "evidence": "rehearsed"
+          "state": "existing"
         }
       ],
       "value": {
@@ -2707,11 +2695,11 @@
           }
         ],
         "canClaim": [
-          "(Container App) Alert-to-thread routing, SRE RCA, Review approval, SRE-executed repair, recovery and the alert's own recovery were validated live in October and early November.",
+          "(Container App) Alert-to-thread routing, SRE RCA, Review approval, SRE-executed repair, recovery and the alert's own recovery are what this scenario shows.",
           "(SQL) A real lock timeout (error 1222) was detected and the agent reported the cause read-only."
         ],
         "mustNotClaim": [
-          "That a clean in-window Container App repair has been re-proven on a rebuilt agent.",
+          "That a clean in-window Container App repair is guaranteed on a rebuilt agent: rehearse it first.",
           "That an alert clears when the repair lands: an alert can clear by itself before the repair, so prove recovery from the app's own events.",
           "That the SQL scenario repairs anything: it does not, by design."
         ],

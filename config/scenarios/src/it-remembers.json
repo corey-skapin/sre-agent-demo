@@ -5,9 +5,8 @@
   "pitch": "A later investigation cites an earlier one: ask 'have we had an incident like this before?' and the agent recalls the cause and the fix, with sources.",
   "switches": ["MEMORY"],
   "status": {
-    "evidence": "proven",
-    "summary": "Proven once on 11 November on a from-zero build: seeded notes answered in 10 seconds, the agent wrote its own notes after an incident and two new chats cited it. Notes can be wrong and carry traces of rehearsals.",
-    "lastRunLive": "11/11/2026",
+    "state": "existing",
+    "summary": "The notes can be wrong and can carry traces of rehearsals.",
     "preview": false,
     "newInV2": false
   },
@@ -53,7 +52,7 @@
     "signals": ["knowledge", "on-call", "handover", "recurring-incidents", "tribal-knowledge"]
   },
   "needs": {
-    "arc": { "today": true, "target": false, "note": "Needs only a finished incident on the agent; the Friday release is the easiest one." },
+    "arc": { "today": true, "target": false, "note": "Needs only a finished incident on the agent; the Friday release is the easiest one. The Arc estate is needed today only because the agent's own build reads it." },
     "github": false,
     "appServiceQuota": false,
     "requires": [],

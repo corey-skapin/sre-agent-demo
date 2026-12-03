@@ -13,15 +13,14 @@ var U = (function () {
   function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
 
   var EV = {};
-  (D.evidenceLevels || []).forEach(function (e) { EV[e.id] = e; });
+  (D.evidenceLevels || []).concat(D.stateLevels || []).forEach(function (e) { EV[e.id] = e; });
   function evLabel(id) { return EV[id] ? EV[id].label : id; }
   function evMeaning(id) { return EV[id] ? EV[id].meaning : ''; }
 
   var ICONS = {
-    proven: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="currentColor"/><path d="M4.6 8.2l2.4 2.4 4.4-4.9" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    'partly-proven': '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 1.8a6.2 6.2 0 0 1 0 12.4z" fill="currentColor"/></svg>',
-    rehearsed: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8" cy="8" r="2" fill="currentColor"/></svg>',
+    existing: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="currentColor"/><path d="M4.6 8.2l2.4 2.4 4.4-4.9" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     'not-built': '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2.6 2.2"/></svg>',
+    'to-build': '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2.6 2.2"/></svg>',
     measured: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     estimate: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 6c1.6-1.6 3.4-1.6 5.5 0s3.9 1.6 5.5 0M2.5 10.5c1.6-1.6 3.4-1.6 5.5 0s3.9 1.6 5.5 0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>',
     'not-measured': '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 6.2c0-1.3 1-2.1 2.1-2.1s2 .8 2 1.9c0 1.7-2.1 1.8-2.1 3.4M8 12.4v.1" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>',

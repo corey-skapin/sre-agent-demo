@@ -3,7 +3,7 @@
   "title": "SRE demo scenario catalog",
   "description": "Single source of truth for every demo scenario. Diagrams, README tables, the selector, readiness checks and runsheets all read this file.",
   "type": "object",
-  "required": ["schemaVersion", "lanes", "evidenceLevels", "scenarios"],
+  "required": ["schemaVersion", "lanes", "stateLevels", "evidenceLevels", "scenarios"],
   "properties": {
     "schemaVersion": { "const": 1 },
     "asOf": { "type": "string", "description": "d/M/yyyy the content was last checked against the repos" },
@@ -12,9 +12,14 @@
       "description": "Swim lanes used by every scenario timeline, in display order.",
       "items": { "type": "object", "required": ["id", "label", "who"], "properties": { "id": { "type": "string" }, "label": { "type": "string" }, "who": { "type": "string" } } }
     },
+    "stateLevels": {
+      "type": "array",
+      "description": "The two states a scenario or depth can be in: existing (built and in the repo today) or to-build.",
+      "items": { "type": "object", "required": ["id", "label", "meaning"], "properties": { "id": { "enum": ["existing", "to-build"] }, "label": { "type": "string" }, "meaning": { "type": "string" } } }
+    },
     "evidenceLevels": {
       "type": "array",
-      "description": "How a step's timing or a scenario's status is backed.",
+      "description": "How a step's timing is backed.",
       "items": { "type": "object", "required": ["id", "label", "meaning"], "properties": { "id": { "type": "string" }, "label": { "type": "string" }, "meaning": { "type": "string" } } }
     },
     "impressiveTests": {
@@ -48,7 +53,7 @@
     },
     "chooser": {
       "type": "object",
-      "description": "How Help me choose and Select-SreScenarios.ps1 -Signals map answers onto fit.signals and fit.audience.",
+      "description": "How Help me choose and Select-SreScenarios.ps1 -Signals map answers onto fit.signals and fit.audience. readiness maps a state to points.",
       "required": ["audience", "story", "serversArc", "githubYes", "readiness", "shortest"],
       "properties": {
         "note": { "type": "string" },
@@ -82,11 +87,10 @@
         "switches": { "type": "array", "items": { "type": "string" }, "description": "Values for sre.requiredScenarios that turn this scenario on." },
         "status": {
           "type": "object",
-          "required": ["evidence", "summary"],
+          "required": ["state", "summary"],
           "properties": {
-            "evidence": { "enum": ["proven", "partly-proven", "rehearsed", "not-built"] },
-            "summary": { "type": "string" },
-            "lastRunLive": { "type": "string" },
+            "state": { "enum": ["existing", "to-build"], "description": "existing: built and in the repo today. to-build: designed only. Run history belongs in docs/status-and-evidence.md, not here." },
+            "summary": { "type": "string", "description": "What exists and what does not. No run counts or dates." },
             "preview": { "type": "boolean", "description": "Relies on a preview Microsoft feature." },
             "newInV2": { "type": "boolean" }
           }
@@ -94,7 +98,7 @@
         "depths": {
           "type": "array",
           "description": "Optional variants of the same story (for example rollback, blind, prove).",
-          "items": { "type": "object", "required": ["id", "name", "summary", "evidence"], "properties": { "id": { "type": "string" }, "name": { "type": "string" }, "summary": { "type": "string" }, "evidence": { "enum": ["proven", "partly-proven", "rehearsed", "not-built"] } } }
+          "items": { "type": "object", "required": ["id", "name", "summary", "state"], "properties": { "id": { "type": "string" }, "name": { "type": "string" }, "summary": { "type": "string" }, "state": { "enum": ["existing", "to-build"] } } }
         },
         "value": {
           "type": "object",

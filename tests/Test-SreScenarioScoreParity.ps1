@@ -10,7 +10,7 @@ $node = Get-Command node -ErrorAction SilentlyContinue
 if (-not $node) { Write-Output 'Score parity skipped: Node is not installed. CI has it.'; return }
 $cases = @(
     @{ Tokens = @('ops', 'infra', 'servers-arc'); Answers = @{ aud = @('ops', 'infra'); servers = 'arc' } },
-    @{ Tokens = @('exec', 'security-story', 'proven-only'); Answers = @{ aud = @('exec'); story = @('security-story'); proven = $true } },
+    @{ Tokens = @('exec', 'security-story', 'existing-only'); Answers = @{ aud = @('exec'); story = @('security-story'); existing = $true } },
     @{ Tokens = @('dev', 'github-yes', 'no-preview'); Answers = @{ aud = @('dev'); github = 'yes'; preview = $false } },
     @{ Tokens = @('platform', 'opener-story', 'servers-cloud', 'time:5'); Answers = @{ aud = @('platform'); story = @('opener-story'); servers = 'cloud'; time = 5 } },
     @{ Tokens = @('data', 'business-story', 'github-no', 'time:15'); Answers = @{ aud = @('data'); story = @('business-story'); github = 'no'; time = 15 } },

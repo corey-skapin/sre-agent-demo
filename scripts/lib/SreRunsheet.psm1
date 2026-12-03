@@ -35,7 +35,7 @@ function Get-SreRunsheetSwitchList {
     #>
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Context, [object]$Catalog = (Get-SreScenarioCatalog))
     if ($Context.Contains('requiredScenarios')) { return @($Context.requiredScenarios) }
-    $switches = @(Get-SreScenarioDefaultSwitches -Catalog $Catalog)
+    $switches = @(Get-SreScenarioDefaultSwitch -Catalog $Catalog)
     if ($Context.Contains('sql')) { $switches += 'SQL' }
     if ($Context.Contains('release')) { $switches += 'T12' }
     if ($Context.Contains('acts')) { $switches += @($Context.acts) }
@@ -70,6 +70,7 @@ function Get-SreRunsheetTemplate {
     }
     $expandSlots = {
         param([string]$Text, [hashtable]$Extra)
+        $extras = $Extra
         $Text = [regex]::Replace($Text, '\{\{slot:([A-Za-z]+)\}\}', {
                 param($m)
                 $name = $m.Groups[1].Value
@@ -80,7 +81,7 @@ function Get-SreRunsheetTemplate {
         [regex]::Replace($Text, '\{\{inline:([A-Za-z]+)\}\}', {
                 param($m)
                 $name = $m.Groups[1].Value
-                if ($Extra.ContainsKey($name)) { return $Extra[$name] }
+                if ($extras.ContainsKey($name)) { return $extras[$name] }
                 if ($slotText.ContainsKey($name)) { return $slotText[$name] }
                 return ''
             })

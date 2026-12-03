@@ -5,9 +5,8 @@
   "pitch": "Three jobs you run on demand: an estate health check, a Bicep drift scan that grades three planted drifts, and a six-slide governance deck.",
   "switches": ["PROACTIVE"],
   "status": {
-    "evidence": "proven",
-    "summary": "All three tasks ran by hand to a useful report on 11 November. The platform starts a new scheduled task Active, so the apply now pauses each one; that pause-on-create path and a schedule firing by itself have not been shown live.",
-    "lastRunLive": "11/11/2026",
+    "state": "existing",
+    "summary": "The platform starts a new scheduled task Active, so the apply pauses each one; you run each task by hand.",
     "preview": false,
     "newInV2": false
   },
@@ -56,7 +55,7 @@
     "signals": ["drift", "governance", "compliance", "reporting", "iac", "proactive", "executive-closer"]
   },
   "needs": {
-    "arc": { "today": true, "target": false, "note": "Needs the Friday release workload; the Arc estate lookup is inherited from it." },
+    "arc": { "today": true, "target": false, "note": "Needs the Friday release workload. The Arc estate is needed today mainly because the agent's own build reads it; the health check reports an Arc estate that is parked as Parked." },
     "github": false,
     "appServiceQuota": true,
     "requires": ["friday-release"],

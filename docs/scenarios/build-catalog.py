@@ -2,7 +2,7 @@
 
 Run from anywhere: python docs/scenarios/build-catalog.py
 Checks: JSON schema, lane ids, impressive-test ids, requires/worksBestWith ids, unique ids and switches,
-step ids unique per scenario, step depth ids match depths, the first step of each scenario is in a known lane,
+step ids unique per scenario, step depth ids match depths, status is existing or to-build with no run history, the first step of each scenario is in a known lane,
 switch traits and the default switches, runsheet fragments exist and are claimed once,
 no GUID-like strings, no em dashes.
 scripts/lib/SreScenarios.psm1 repeats the structural checks without Python; tests/Test-SreScenarios.ps1 keeps the two honest.
@@ -72,8 +72,10 @@ for s in scenarios:
         if st["lane"] not in lanes: errors.append(f"{sid}/{st['id']}: unknown lane {st['lane']}")
         if st.get("depth") and st["depth"] not in depths: errors.append(f"{sid}/{st['id']}: unknown depth {st['depth']}")
         if depths and not st.get("depth"): errors.append(f"{sid}/{st['id']}: scenario has depths but step has none")
-        if s["status"]["evidence"] == "not-built" and st["evidence"] in ("measured",):
-            errors.append(f"{sid}/{st['id']}: measured timing in a not-built scenario")
+    if s["status"]["state"] == "existing" and not any(d["state"] == "to-build" for d in s.get("depths", [])) and any(st["evidence"] == "not-built" for st in s["steps"]):
+        errors.append(f"{sid}: an existing scenario has not-built steps but no to-build depth")
+    if re.search(r"\d{1,2}/\d{1,2}/\d{4}|\b(November|December)\b|\b(once|twice|five times|ran live|run live)\b", s["status"]["summary"], re.I):
+        errors.append(f"{sid}: status.summary carries run history; keep that in docs/status-and-evidence.md")
     for i in s["value"]["impressive"]:
         if i["test"] not in tests: errors.append(f"{sid}: unknown impressive test {i['test']}")
     for k in ("requires", "worksBestWith", "conflicts"):
@@ -92,7 +94,7 @@ for bad in ("sk-", "password", "secret:"):
 
 print(f"scenarios: {len(scenarios)}; steps: {sum(len(s['steps']) for s in scenarios)}; chars: {len(text)}")
 for s in scenarios:
-    print(f"  {s['order']}. {s['id']:<20} {s['status']['evidence']:<14} steps={len(s['steps']):<3} switches={s['switches']}")
+    print(f"  {s['order']}. {s['id']:<20} {s['status']['state']:<14} steps={len(s['steps']):<3} switches={s['switches']}")
 if errors:
     print("ERRORS:"); [print("  " + e) for e in errors]; sys.exit(1)
 print("catalog OK")

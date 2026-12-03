@@ -4,7 +4,7 @@
   var D = U.D, esc = U.esc, rich = U.rich, $ = U.$, $$ = U.$$;
   var SC = D.scenarios, CH = D.chooser, byId = {};
   SC.forEach(function (s) { byId[s.id] = s; });
-  var STATUSES = ['proven', 'partly-proven', 'rehearsed', 'not-built'];
+  var STATUSES = ['existing', 'to-build'];
   var F = { q: '', status: {}, arc: 'any', github: 'any', preview: 'any', aud: {}, tags: {} };
   var sel = [];
 
@@ -24,7 +24,7 @@
       if (!q.split(/\s+/).every(function (t) { return hay.indexOf(t) >= 0; })) return false;
     }
     var st = Object.keys(F.status).filter(function (k) { return F.status[k]; });
-    if (st.length && st.indexOf(s.status.evidence) < 0) return false;
+    if (st.length && st.indexOf(s.status.state) < 0) return false;
     function tri(v, val) { return v === 'any' || (v === 'yes') === !!val; }
     if (!tri(F.arc, s.needs.arc.today) || !tri(F.github, s.needs.github) || !tri(F.preview, hasPreview(s))) return false;
     var au = Object.keys(F.aud).filter(function (k) { return F.aud[k]; });
@@ -36,7 +36,7 @@
 
   function renderFilters() {
     var counts = {};
-    SC.forEach(function (s) { counts[s.status.evidence] = (counts[s.status.evidence] || 0) + 1; });
+    SC.forEach(function (s) { counts[s.status.state] = (counts[s.status.state] || 0) + 1; });
     var h = '<div class="search"><input type="search" id="q" placeholder="Search name, pitch and signals" aria-label="Search scenarios"><button class="btn small" id="reset" type="button">Reset filters</button></div>';
     h += '<div class="fgroup"><span class="fl">Status</span>' + STATUSES.filter(function (k) { return counts[k]; }).map(function (k) {
       return '<button type="button" class="fchip" data-status="' + k + '" aria-pressed="false">' + esc(U.evLabel(k)) + ' <span class="n">' + counts[k] + '</span></button>';
@@ -76,8 +76,8 @@
     var a = s.fit.audience, shown = a.slice(0, 3), arc = s.needs.arc;
     var arcT = (arc.today ? 'Yes' : 'No') + ' (today)' + (arc.today && !arc.target ? '; target design: no' : '');
     var on = sel.indexOf(s.id) >= 0, full = sel.length >= 3 && !on;
-    var h = '<article class="sc' + (s.status.evidence === 'not-built' ? ' nb' : '') + (on ? ' sel' : '') + '" data-id="' + s.id + '"><div class="body">';
-    h += '<div class="chips">' + U.statusBadge(s.status.evidence) + (s.status.preview ? '<span class="badge preview">Preview feature</span>' : '') + '</div>';
+    var h = '<article class="sc' + (s.status.state === 'to-build' ? ' nb' : '') + (on ? ' sel' : '') + '" data-id="' + s.id + '"><div class="body">';
+    h += '<div class="chips">' + U.statusBadge(s.status.state) + (s.status.preview ? '<span class="badge preview">Preview feature</span>' : '') + '</div>';
     h += '<h2><a href="' + s.id + '.html">' + esc(s.name) + '</a></h2><p class="p">' + esc(s.pitch) + '</p>';
     h += '<div class="chips">' + shown.map(function (x) { return '<span class="tag" title="' + esc(x) + '">' + esc(x) + '</span>'; }).join('') + (a.length > 3 ? '<span class="tag" title="' + esc(a.slice(3).join('; ')) + '">+' + (a.length - 3) + ' more</span>' : '') + '</div>';
     h += '<dl><dt>Arc</dt><dd>' + esc(arcT) + '</dd><dt>Run time</dt><dd title="' + esc(s.run.runTime) + '">' + esc(s.run.runTime) + '</dd><dt>Approve clicks</dt><dd title="' + esc(s.run.approveClicks) + '">' + esc(s.run.approveClicks) + '</dd>' +
@@ -111,7 +111,7 @@
     h += '<div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="mt"><div class="mbox"><div class="mh"><h2 id="mt">Compare scenarios</h2><button class="btn small" id="mclose" type="button">Close</button></div><div class="tbl-wrap"><table class="cmp"><thead><tr><th></th>' +
       L.map(function (s) { return '<th scope="col"><a href="' + s.id + '.html">' + esc(s.name) + '</a></th>'; }).join('') + '</tr></thead><tbody>';
     h += row('Pitch', function (s) { return esc(s.pitch); });
-    h += row('Status', function (s) { return U.statusBadge(s.status.evidence) + '<p style="margin:6px 0 0;font-size:13px">' + esc(s.status.summary) + '</p>'; });
+    h += row('Status', function (s) { return U.statusBadge(s.status.state) + '<p style="margin:6px 0 0;font-size:13px">' + esc(s.status.summary) + '</p>'; });
     h += row('Audience', function (s) { return ul(s.fit.audience); });
     h += row('Good when', function (s) { return ul(s.fit.goodWhen); });
     h += row('Poor when', function (s) { return ul(s.fit.poorWhen); });
@@ -132,7 +132,7 @@
   }
 
   /* ---------- help me choose ---------- */
-  var A = { aud: {}, story: {}, servers: 'unsure', github: 'unsure', preview: true, proven: false, time: 'any' };
+  var A = { aud: {}, story: {}, servers: 'unsure', github: 'unsure', preview: true, existing: false, time: 'any' };
 
   function score(s) {
     var parts = [], used = {}, sigs = s.fit.signals || [];
@@ -153,10 +153,10 @@
     if (A.github === 'yes') addSignals({ label: 'They use GitHub', signals: CH.githubYes.signals }, 'x');
     if (A.github === 'no' && s.needs.github) parts.push({ pts: -1, text: 'Needs a GitHub account and they do not use GitHub' });
     if (!A.preview && hasPreview(s)) parts.push({ pts: -3, text: 'Relies on a preview feature and they are not comfortable with that' });
-    var ev = s.status.evidence;
-    if (A.proven && ev !== 'proven') parts.push({ pts: -3, text: 'Not proven live and you only want proven demos' });
+    var ev = s.status.state;
+    if (A.existing && ev !== 'existing') parts.push({ pts: -3, text: 'To build, and you only want demos that exist' });
     var rd = CH.readiness[ev] || 0;
-    if (rd) parts.push({ pts: rd, text: rd > 0 ? 'Proven live, so ready to run' : 'Not built yet, so not ready to run', ready: true });
+    if (rd) parts.push({ pts: rd, text: rd > 0 ? 'Existing, so ready to run' : 'To build, so not ready to run', ready: true });
     if (A.time !== 'any') {
       var lim = +A.time, t = CH.shortest[s.id];
       if (!t) parts.push({ pts: 0, text: 'No measured run time, so the time slot cannot be checked' });
@@ -168,7 +168,7 @@
   }
   function anyAnswer() {
     return Object.keys(A.aud).some(function (k) { return A.aud[k]; }) || Object.keys(A.story).some(function (k) { return A.story[k]; }) ||
-      A.servers !== 'unsure' || A.github !== 'unsure' || !A.preview || A.proven || A.time !== 'any';
+      A.servers !== 'unsure' || A.github !== 'unsure' || !A.preview || A.existing || A.time !== 'any';
   }
   function radio(name, opts, cur) {
     return '<div class="chips">' + opts.map(function (o) {
@@ -181,7 +181,7 @@
     h += '<div class="qgrp"><h3>The story you want to tell</h3><div class="chips">' + CH.story.map(function (c) { return '<button type="button" class="fchip" data-cs="' + c.id + '" aria-pressed="' + !!A.story[c.id] + '">' + esc(c.label) + '</button>'; }).join('') + '</div></div>';
     h += '<div class="qgrp"><h3>Their servers</h3>' + radio('servers', [['unsure', 'Not sure'], ['arc', 'Arc or on-premises servers'], ['cloud', 'Cloud only, no Arc']], A.servers) + '</div>';
     h += '<div class="qgrp"><h3>Do they use GitHub</h3>' + radio('github', [['unsure', 'Not sure'], ['yes', 'Yes'], ['no', 'No']], A.github) + '</div>';
-    h += '<div class="qgrp"><h3>Preview features and proof</h3><div class="chips"><label class="fchip" style="cursor:pointer"><input type="checkbox" id="prev"' + (A.preview ? ' checked' : '') + '> Comfortable with preview features</label><label class="fchip" style="cursor:pointer"><input type="checkbox" id="prov"' + (A.proven ? ' checked' : '') + '> Only show demos proven live</label></div></div>';
+    h += '<div class="qgrp"><h3>Preview features and what exists</h3><div class="chips"><label class="fchip" style="cursor:pointer"><input type="checkbox" id="prev"' + (A.preview ? ' checked' : '') + '> Comfortable with preview features</label><label class="fchip" style="cursor:pointer"><input type="checkbox" id="exist"' + (A.existing ? ' checked' : '') + '> Only show demos that exist</label></div></div>';
     h += '<div class="qgrp"><h3>Time available for the demo</h3>' + radio('time', [['any', 'Any'], ['5', '5 minutes or less'], ['10', 'About 10 minutes'], ['20', '20 minutes or more']], A.time) + '</div>';
     h += '</div><div><div id="ranking" aria-live="polite"></div></div></div>';
     h += '<details class="how-score"><summary>How the score is made, and what was assumed</summary><div id="howscore"></div></details>';
@@ -192,7 +192,7 @@
     $$('input[name=github]').forEach(function (r) { r.addEventListener('change', function () { A.github = r.value; renderRanking(); }); });
     $$('input[name=time]').forEach(function (r) { r.addEventListener('change', function () { A.time = r.value; renderRanking(); }); });
     $('#prev').addEventListener('change', function (e) { A.preview = e.target.checked; renderRanking(); });
-    $('#prov').addEventListener('change', function (e) { A.proven = e.target.checked; renderRanking(); });
+    $('#exist').addEventListener('change', function (e) { A.existing = e.target.checked; renderRanking(); });
     renderHow(); renderRanking();
   }
   function sgn(n) { return (n > 0 ? '+' : n < 0 ? '\u2212' : '') + Math.abs(n); }
@@ -204,7 +204,7 @@
     R.slice(0, 3).forEach(function (r, k) {
       var s = r.s, pos = r.parts.filter(function (p) { return p.pts > 0 && !p.ready; }).sort(function (a, b) { return b.pts - a.pts; }).slice(0, 3);
       var neg = r.parts.filter(function (p) { return p.pts < 0 && !p.ready; });
-      h += '<li class="top"><div class="rh"><span class="tag">#' + (k + 1) + '</span><a href="' + s.id + '.html">' + esc(s.name) + '</a>' + U.statusBadge(s.status.evidence) + '<span class="score">Score ' + r.total + '</span></div>';
+      h += '<li class="top"><div class="rh"><span class="tag">#' + (k + 1) + '</span><a href="' + s.id + '.html">' + esc(s.name) + '</a>' + U.statusBadge(s.status.state) + '<span class="score">Score ' + r.total + '</span></div>';
       h += '<p style="margin:6px 0 0;font-size:14px">' + esc(s.pitch) + '</p><ul>';
       pos.forEach(function (p) { h += '<li><b>' + sgn(p.pts) + '</b> ' + esc(p.text) + '</li>'; });
       if (!pos.length) h += '<li>No strong matches on what you ticked.</li>';
@@ -217,18 +217,18 @@
       h += '<details><summary>Full score breakdown</summary><ul>' + r.parts.map(function (p) { return '<li>' + sgn(p.pts) + ': ' + esc(p.text) + '</li>'; }).join('') + '</ul></details></li>';
     });
     h += '</ol><details class="how-score"><summary>All nine scores</summary><table class="tbl" style="margin-top:8px"><tbody>' +
-      R.map(function (r) { return '<tr><td><a href="' + r.s.id + '.html">' + esc(r.s.name) + '</a></td><td>' + U.evLabel(r.s.status.evidence) + '</td><td style="text-align:right">' + r.total + '</td></tr>'; }).join('') + '</tbody></table></details>';
+      R.map(function (r) { return '<tr><td><a href="' + r.s.id + '.html">' + esc(r.s.name) + '</a></td><td>' + U.evLabel(r.s.status.state) + '</td><td style="text-align:right">' + r.total + '</td></tr>'; }).join('') + '</tbody></table></details>';
     el.innerHTML = h;
   }
   function renderHow() {
     var h = '<p>Each scenario starts at 0 and gains or loses points. Ties keep the catalog order.</p><table class="tbl"><thead><tr><th>Rule</th><th>Points</th></tr></thead><tbody>' +
       '<tr><td>A signal in the scenario\'s <code>fit.signals</code> matches a ticked audience, story, server or GitHub option (each signal counted once)</td><td>+1 each</td></tr>' +
       '<tr><td>A ticked audience option matches a line in the scenario\'s <code>fit.audience</code> (whole word match)</td><td>+2 each</td></tr>' +
-      '<tr><td>Ready to run: proven live / not built yet</td><td>+1 / \u22121</td></tr>' +
+      '<tr><td>Ready to run: existing / to build</td><td>+1 / \u22121</td></tr>' +
       '<tr><td>Cloud only, and the scenario centres on Arc or on-premises servers (signals <code>arc</code> or <code>on-premises</code>)</td><td>\u22122</td></tr>' +
       '<tr><td>No GitHub, and <code>needs.github</code> is true</td><td>\u22121</td></tr>' +
       '<tr><td>Not comfortable with preview features, and the scenario uses one</td><td>\u22123</td></tr>' +
-      '<tr><td>Only proven demos wanted, and the scenario is not proven</td><td>\u22123</td></tr>' +
+      '<tr><td>Only demos that exist wanted, and the scenario is to build</td><td>\u22123</td></tr>' +
       '<tr><td>Time slot: shortest form fits / does not fit / not measured</td><td>+1 / \u22122 / 0</td></tr></tbody></table>';
     h += '<p><b>Assumptions.</b> The option groups below are my mapping onto the catalog\'s own signal tags and audience wording; the catalog has no audience categories of its own. Every scenario needs the Arc estate today, so Arc is scored on the customer\'s servers, not on your build.</p>';
     function map(title, arr) {

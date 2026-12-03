@@ -36,7 +36,7 @@ Units per hour) until it's parked.
    (`az connectedmachine list`) and customer labels. Then run
    `Select-SreScenarios.ps1 -Select <IDS> -SkinPath <PRIVATE_LAB_FOLDER>\sre-skin.json` (`-WhatIf` first). It adds what
    each scenario requires, writes `sre.requiredScenarios` and prints what will be built, lead times, cost, Approve
-   clicks, what isn't proven and preview features: tell the user and fill any section it says is missing. Build only
+   clicks, what is still to build and preview features: tell the user and fill any section it says is missing. Build only
    what they chose. Validate with `Initialize-SreConfiguration.ps1` (no cloud calls) and pass `-SkinPath` from here on.
 7. **Preview, then build** (see Commands). First read each chosen scenario's page: `T09` needs the Container App and its
    alert, `T11` the LOB app and alert from `New-LobArcAppMonitorAlert.ps1 -Action Create` and

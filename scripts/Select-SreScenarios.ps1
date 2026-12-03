@@ -8,10 +8,10 @@ Lists, describes, recommends and selects demo scenarios from the catalog (config
 -Describe  everything you need to decide on one scenario: the questions to ask the customer, when it fits and when it does not,
            what it costs, lead times, and what you can and cannot claim.
 -Signals   ranks the scenarios for a customer. Give chooser ids (for example exec, ops, infra, security-story), servers-arc,
-           github-yes, no-preview, proven-only, time:<minutes>, or signal tags from the catalog. The score is the one the
+           github-yes, no-preview, existing-only, time:<minutes>, or signal tags from the catalog. The score is the one the
            "Help me choose" panel in the diagram gallery uses (docs/scenarios/out/index.html).
 -Select    resolves the scenarios you name (adding what each one requires), writes sre.requiredScenarios into your private
-           skin file (-SkinPath) and prints what will be built, lead times, cost, Approve clicks, what is not yet proven and
+           skin file (-SkinPath) and prints what will be built, lead times, cost, Approve clicks, what is still to build and
            any preview features. It refuses a scenario that is not built yet unless you pass -AllowUnbuilt, and it never
            writes a switch the skin cannot accept yet. It never writes to a file git tracks.
 
@@ -36,6 +36,8 @@ param(
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+# -List is also what you get with no parameters.
+$null = $List
 $repoRoot = Split-Path $PSScriptRoot -Parent
 Import-Module (Join-Path $PSScriptRoot 'lib\DemoSkin.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'lib\SreScenarios.psm1') -Force
@@ -50,9 +52,9 @@ function Get-Scenario([string]$Id) {
     if (-not $found.Count) { throw "Unknown scenario '$Id'. Known scenarios: $(($scenarios | ForEach-Object { $_.id }) -join ', ')." }
     return $found[0]
 }
-function Get-StatusText($s) { "$(Get-SreEvidenceLabel -Evidence $s.status.evidence -Catalog $catalog)" + $(if ($s.status.preview -or @($s.needs['previewFeatures']).Count) { ', preview feature' } else { '' }) }
+function Get-StatusText($s) { "$(Get-SreStateLabel -State $s.status.state -Catalog $catalog)" + $(if ($s.status.preview -or @($s.needs['previewFeatures']).Count) { ', preview feature' } else { '' }) }
 function Get-TimeText($s) { "build: $(Get-SreFirstSentence $s.run.buildTime) run: $(Get-SreFirstSentence $s.run.runTime)" }
-function Write-Bullets([string]$Heading, [object[]]$Items) {
+function Write-BulletList([string]$Heading, [object[]]$Items) {
     if (-not @($Items).Count) { return }
     ''; $Heading
     foreach ($item in $Items) { "  - $item" }
@@ -60,7 +62,7 @@ function Write-Bullets([string]$Heading, [object[]]$Items) {
 
 if ($PSCmdlet.ParameterSetName -eq 'List') {
     foreach ($s in $scenarios) {
-        "$($s.id) | $($s.name) | $($s.pitch) | status: $(Get-StatusText $s) | needs: $(Get-SreScenarioNeedsText -Scenario $s -Catalog $catalog) | time: $(Get-TimeText $s) | Approve clicks: $($s.run.approveClicks)"
+        "$($s.id) | $($s.name) | $($s.pitch) | status: $(Get-StatusText $s) | needs: $(Get-SreScenarioNeedsText -Scenario $s) | time: $(Get-TimeText $s) | Approve clicks: $($s.run.approveClicks)"
     }
     return
 }
@@ -71,15 +73,14 @@ if ($PSCmdlet.ParameterSetName -eq 'Describe') {
     $s.pitch
     ''
     "Status: $(Get-StatusText $s). $($s.status.summary)"
-    if ($s.status['lastRunLive']) { "Last run live: $($s.status.lastRunLive)" }
     "Switches: $($s.switches -join ', ')$(if (-not (Test-SreScenarioBuilt -Scenario $s -Catalog $catalog).Built) { ' (not built as a switch yet; Select refuses it)' })"
-    "Needs: $(Get-SreScenarioNeedsText -Scenario $s -Catalog $catalog)"
+    "Needs: $(Get-SreScenarioNeedsText -Scenario $s)"
     "Arc estate: $(if ($s.needs.arc.today) { 'needed today' } else { 'not needed today' })$(if ($s.needs.arc.target -eq $false -and $s.needs.arc.today) { '; the target design can run it on a small stand-alone base' })"
     if ($s.needs.arc['note']) { "  $($s.needs.arc.note)" }
-    Write-Bullets 'Questions to ask the customer:' $s.fit.questions
-    Write-Bullets 'Good when:' $s.fit.goodWhen
-    Write-Bullets 'Poor when:' $s.fit.poorWhen
-    Write-Bullets 'Audience:' $s.fit.audience
+    Write-BulletList 'Questions to ask the customer:' $s.fit.questions
+    Write-BulletList 'Good when:' $s.fit.goodWhen
+    Write-BulletList 'Poor when:' $s.fit.poorWhen
+    Write-BulletList 'Audience:' $s.fit.audience
     ''
     'Time and cost:'
     "  Build: $($s.run.buildTime)"
@@ -88,9 +89,9 @@ if ($PSCmdlet.ParameterSetName -eq 'Describe') {
     if ($s.run['resetTime']) { "  Reset: $($s.run.resetTime)" }
     "  Approve clicks: $($s.run.approveClicks)"
     "  Cost: $(if ($s.run['cost']) { $s.run.cost } else { 'Not stated in the catalog.' })"
-    Write-Bullets 'You do:' $s.run.humanSteps
-    Write-Bullets 'You can claim:' $s.value.canClaim
-    Write-Bullets 'You must not claim:' $s.value.mustNotClaim
+    Write-BulletList 'You do:' $s.run.humanSteps
+    Write-BulletList 'You can claim:' $s.value.canClaim
+    Write-BulletList 'You must not claim:' $s.value.mustNotClaim
     $doc = Get-SreScenarioDocPath -Scenario $s
     ''
     "Page: $(if ($doc) { $doc } else { 'not written yet' })"
@@ -167,7 +168,7 @@ if ($updated) {
         # The schema repeats itself for every list entry; keep one line per distinct gap.
         $gaps = @($errs | ForEach-Object { $_.Exception.Message -replace '\\u0022', '"' -replace '^The JSON is not valid with the schema: ', '' } |
                 Where-Object { $_ -notmatch '^Expected |should contain at least' } | Select-Object -Unique)
-        Write-Bullets 'Your skin will not load yet. Fill these in first (each scenario page says how):' $gaps
+        Write-BulletList 'Your skin will not load yet. Fill these in first (each scenario page says how):' $gaps
     }
 }
 
@@ -199,12 +200,12 @@ foreach ($r in $resolved.Scenarios) {
 }
 "  Counting the first number on each line: $clickTotal (read each line for the variants)."
 ''
-'Not yet proven'
-$gaps = @($resolved.Scenarios | Where-Object { $_.Scenario.status.evidence -ne 'proven' })
+'Still to build'
+$gaps = @($resolved.Scenarios | Where-Object { $_.Scenario.status.state -ne 'existing' })
 if ($gaps.Count) {
-    foreach ($r in $gaps) { "  $($r.Name) ($(Get-SreEvidenceLabel -Evidence $r.Scenario.status.evidence -Catalog $catalog)): $($r.Scenario.status.summary)" }
+    foreach ($r in $gaps) { "  $($r.Name) ($(Get-SreStateLabel -State $r.Scenario.status.state -Catalog $catalog)): $($r.Scenario.status.summary)" }
 } else {
-    '  Every selected scenario has run live. Each still needs one rehearsal on your build; see the page for what was and was not shown.'
+    '  Nothing: every selected scenario exists. Rehearse each one on your build before you present; what has run live is in docs/status-and-evidence.md.'
 }
 $previews = @($resolved.Scenarios | Where-Object { $_.Scenario.status.preview -or @($_.Scenario.needs['previewFeatures']).Count })
 ''

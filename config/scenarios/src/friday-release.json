@@ -5,16 +5,15 @@
   "pitch": "A release that looks routine breaks checkout; the agent names the release, the file and the line, and puts the last good version back after one click.",
   "switches": ["T12"],
   "status": {
-    "evidence": "proven",
-    "summary": "Rollback has run live five times (10, 11 and 12 November, and again on 24 November). Blind and prove are designed but not built.",
-    "lastRunLive": "24/11/2026",
+    "state": "existing",
+    "summary": "The rollback depth exists; the blind and prove depths are not built.",
     "preview": false,
     "newInV2": false
   },
   "depths": [
-    { "id": "rollback", "name": "Rollback", "summary": "Today's demo. A known bad release; the agent finds it and proposes redeploying the last good version.", "evidence": "proven" },
-    { "id": "blind", "name": "Blind", "summary": "A bug picked at random from a sealed bank of subtle, intermittent regressions, with an optional decoy alert. Neither you nor the room knows the answer until the reveal.", "evidence": "not-built" },
-    { "id": "prove", "name": "Prove", "summary": "Copilot's permanent fix arrives with the incident's failing cases as a regression test, run against the bad version (fails) and the fix (passes). You review the evidence, then approve the promotion.", "evidence": "not-built" }
+    { "id": "rollback", "name": "Rollback", "summary": "Today's demo. A known bad release; the agent finds it and proposes redeploying the last good version.", "state": "existing" },
+    { "id": "blind", "name": "Blind", "summary": "A bug picked at random from a sealed bank of subtle, intermittent regressions, with an optional decoy alert. Neither you nor the room knows the answer until the reveal.", "state": "to-build" },
+    { "id": "prove", "name": "Prove", "summary": "Copilot's permanent fix arrives with the incident's failing cases as a regression test, run against the bad version (fails) and the fix (passes). You review the evidence, then approve the promotion.", "state": "to-build" }
   ],
   "value": {
     "shows": "The whole on-call loop on a real web app: alert, evidence-based root cause down to the file and line, one reversible fix behind a click, and a permanent fix handed to Copilot as a pull request.",
@@ -33,7 +32,7 @@
     "canClaim": [
       "Review mode held the Azure change until a person approved it, and the approved command ran under the agent's own identity.",
       "The agent found the release, the file and the line (when the repo clone is connected before the thread starts).",
-      "`az webapp delete` and `az group delete` were refused with no card (measured 11 November).",
+      "`az webapp delete` and `az group delete` were refused with no card (measured).",
       "Copilot's draft pull request opened 8 to 9 seconds after the approved issue."
     ],
     "mustNotClaim": [
@@ -65,7 +64,7 @@
     "signals": ["releases", "on-call", "mttr", "github", "web-apps", "devops", "executive-opener"]
   },
   "needs": {
-    "arc": { "today": true, "target": false, "note": "Today the deploy script looks up the Arc estate's workspace and action group, so it needs a deployed (or parked) arc-demo. The target design lets this run on a small stand-alone base." },
+    "arc": { "today": true, "target": false, "note": "The agent's own build (Deploy-SreAgent.ps1) reads the Arc estate's resource groups, workspace and action group, so an estate (deployed or parked) must exist today. The ticketing workload builds its own workspace, action group and alert and does not read the estate. The target design lets this run on a small stand-alone base." },
     "github": true,
     "appServiceQuota": true,
     "extraResources": ["A copy of the app repository in your GitHub account, with one release per version"],
@@ -106,7 +105,7 @@
     { "id": "blind-find", "lane": "agent", "depth": "blind", "title": "Blind: the agent finds the pattern", "detail": "It has to find which requests fail and why from telemetry and the diff, and disprove the decoy.", "onScreen": "The failing pattern, not just 'checkout fails'.", "evidence": "not-built", "timing": "Not built", "risk": "A blind run can miss. Microsoft reports its own agent met the on-call engineer's intent on about 75% of novel incidents (March 2026). Have the line ready: this is why it stops at a person." },
     { "id": "blind-reveal", "lane": "you", "depth": "blind", "title": "Blind: reveal", "detail": "A reveal command shows which bug was released and whether the agent's cause matches.", "evidence": "not-built", "timing": "Not built", "value": "Honest scoring in front of the room." },
 
-    { "id": "prove-ci", "lane": "agent", "depth": "prove", "title": "Prove: the fix arrives with a regression test", "detail": "Copilot's pull request includes the incident's failing cases as a test. CI runs it against the bad version (fails) and the fix (passes) and posts the evidence on the pull request.", "evidence": "not-built", "timing": "Not built", "value": "Lands where people work: evidence on the pull request.", "risk": "The agent had no pull-request tool under our GitHub sign-in when measured on 10 and 11 November. Fallback: CI posts the evidence as a pull request comment and the agent reads it with its existing read tool." },
+    { "id": "prove-ci", "lane": "agent", "depth": "prove", "title": "Prove: the fix arrives with a regression test", "detail": "Copilot's pull request includes the incident's failing cases as a test. CI runs it against the bad version (fails) and the fix (passes) and posts the evidence on the pull request.", "evidence": "not-built", "timing": "Not built", "value": "Lands where people work: evidence on the pull request.", "risk": "The agent had no pull-request tool under our GitHub sign-in when measured. Fallback: CI posts the evidence as a pull request comment and the agent reads it with its existing read tool." },
     { "id": "prove-review", "lane": "approver", "depth": "prove", "title": "Prove: you review the outcome, then approve the promotion", "detail": "You judge the evidence, not the diff, then approve the promotion. It stays in Review mode, so this costs one or two clicks.", "approve": true, "evidence": "not-built", "timing": "Not built", "value": "Moves human review from the diff to the outcome." }
   ],
   "build": {
@@ -120,7 +119,7 @@
       { "name": "Response plan and handler", "kind": "ticketing-release-review-v1 and ticketing-release-investigator", "state": "agent", "note": "Cooldown off" },
       { "name": "Skills and Stop hook", "kind": "azure-monitor-rca, github-issue-followup, release-closing-check", "state": "agent" },
       { "name": "App repository", "kind": "Your GitHub copy, one release per version", "state": "new", "group": "GitHub" },
-      { "name": "Arc estate workspace and action group", "kind": "Looked up by the deploy script", "state": "estate", "note": "Needed today; not needed in the target design" }
+      { "name": "Arc estate workspace and action group", "kind": "Read by the agent build (Deploy-SreAgent.ps1), not by the ticketing workload", "state": "estate", "note": "Needed today for the agent itself; not needed in the target design" }
     ],
     "links": [
       { "from": "Ticketing web app", "to": "Application Insights and workspace", "label": "telemetry" },

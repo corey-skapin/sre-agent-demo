@@ -93,10 +93,11 @@ def main():
     meta = {
         "asOf": cat.get("asOf", ""),
         "lanes": cat["lanes"],
+        "stateLevels": cat["stateLevels"],
         "evidenceLevels": cat["evidenceLevels"],
         "impressiveTests": cat["impressiveTests"],
     }
-    index = [{"id": s["id"], "name": s["name"], "evidence": s["status"]["evidence"]} for s in scenarios]
+    index = [{"id": s["id"], "name": s["name"], "state": s["status"]["state"]} for s in scenarios]
 
     tpl = read(os.path.join(SRC, "scenario.template.html"))
     js = read(os.path.join(SRC, "scenario.js"))

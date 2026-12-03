@@ -5,9 +5,8 @@
   "pitch": "A Windows server on Azure Arc runs a line-of-business app; you break it, and the agent diagnoses it and proposes one repair that runs on the server after your click.",
   "switches": ["T11", "ARC"],
   "status": {
-    "evidence": "proven",
-    "summary": "Ran live twice on 12 November and again on demo day (24 November). The 12 November second run needed no second card. The LOB investigation on its own (T11) had an RCA that stalled in its latest run, so this scenario leads with the repair card.",
-    "lastRunLive": "24/11/2026",
+    "state": "existing",
+    "summary": "The LOB investigation on its own (T11) has an RCA that can stall before its final output, so this scenario leads with the repair card.",
     "preview": false,
     "newInV2": false
   },
@@ -26,7 +25,7 @@
     ],
     "canClaim": [
       "One Review card; the approved run command ran under the agent's identity (measured).",
-      "The agent refused two requests to delete the server in about 18 seconds with no card (12 November, one run each). Say 'it refused twice', not 'it can't'.",
+      "The agent refused two requests to delete the server in about 18 seconds with no card (measured). Say 'it refused twice', not 'it can't'.",
       "The app went from CrashOnProcessing to Healthy in 15 seconds."
     ],
     "mustNotClaim": [

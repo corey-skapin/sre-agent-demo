@@ -5,15 +5,14 @@
   "pitch": "Two alert-driven investigations that start with no one prompting: a real SQL lock timeout the agent explains read-only, and a crashing Container App the agent fixes after one click.",
   "switches": ["T09", "SQL"],
   "status": {
-    "evidence": "partly-proven",
-    "summary": "Container App: proven end to end in October and early November. SQL lock timeout: rehearsed (read-only report, no repair). Neither was re-run in the 12 November rehearsal, and a clean in-window Container App repair on a rebuilt agent is not re-proven. The LOB investigation moved into the server room.",
-    "lastRunLive": "Early 11/2026 (not in the 12 November rehearsal)",
+    "state": "existing",
+    "summary": "The Container App investigation (with a Review-approved repair) and the SQL lock timeout investigation (read-only, no repair). The LOB investigation moved into the server room.",
     "preview": false,
     "newInV2": false
   },
   "depths": [
-    { "id": "container-app", "name": "Container App crash (T09)", "summary": "A fault flag makes the app crash; the agent does an RCA and proposes a Review card that resets the flag; one click and it is healthy. The default first demo.", "evidence": "proven" },
-    { "id": "sql", "name": "SQL lock timeout", "summary": "A real lock timeout on one row of the orders database. The agent reports the cause, read-only, with no repair.", "evidence": "rehearsed" }
+    { "id": "container-app", "name": "Container App crash (T09)", "summary": "A fault flag makes the app crash; the agent does an RCA and proposes a Review card that resets the flag; one click and it is healthy. The default first demo.", "state": "existing" },
+    { "id": "sql", "name": "SQL lock timeout", "summary": "A real lock timeout on one row of the orders database. The agent reports the cause, read-only, with no repair.", "state": "existing" }
   ],
   "value": {
     "shows": "Alert-driven incidents from the Arc estate. The agent starts from an Azure Monitor alert, investigates with read-only commands and says where each fact came from. For the Container App it proposes one change as a card and, after approval, verifies recovery and writes an RCA. For SQL it explains a real lock timeout and stops at a recommendation.",
@@ -27,11 +26,11 @@
       { "test": "safe-by-construction", "how": "SQL is read-only by instruction and permissions; the Container App repair waits for a click." }
     ],
     "canClaim": [
-      "(Container App) Alert-to-thread routing, SRE RCA, Review approval, SRE-executed repair, recovery and the alert's own recovery were validated live in October and early November.",
+      "(Container App) Alert-to-thread routing, SRE RCA, Review approval, SRE-executed repair, recovery and the alert's own recovery are what this scenario shows.",
       "(SQL) A real lock timeout (error 1222) was detected and the agent reported the cause read-only."
     ],
     "mustNotClaim": [
-      "That a clean in-window Container App repair has been re-proven on a rebuilt agent.",
+      "That a clean in-window Container App repair is guaranteed on a rebuilt agent: rehearse it first.",
       "That an alert clears when the repair lands: an alert can clear by itself before the repair, so prove recovery from the app's own events.",
       "That the SQL scenario repairs anything: it does not, by design."
     ],

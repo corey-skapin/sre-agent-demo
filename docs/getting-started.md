@@ -112,7 +112,7 @@ rank them for the room ([choosing a demo](choosing-a-demo.md)). Then
 `.\scripts\Select-SreScenarios.ps1 -Select <ids> -SkinPath <PRIVATE_LAB_FOLDER>\sre-skin.json`
 (add `-WhatIf` to preview) writes the switches into your private skin, adds what each scenario
 requires and prints what will be built, the lead times, the cost, the Approve clicks and what is
-not yet proven. It refuses a scenario that isn't built yet.
+still to build. It refuses a scenario that isn't built yet.
 
 Each of these has prerequisites, so read its page before you build:
 

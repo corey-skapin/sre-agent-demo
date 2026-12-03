@@ -4,9 +4,8 @@
 Writes the parts of the docs that come from the scenario catalog, or checks they are up to date. Offline.
 
 .DESCRIPTION
-Regenerates the "Pick your demo" table in README.md, the demos table in docs/README.md, the status lines between the scenarios:status markers in
-docs/status-and-evidence.md (skipped while that page has no markers) and the whole of docs/choosing-a-demo.md, all from config/scenarios/catalog.json.
-Edit the catalog, not the generated text. With -Check nothing is written; the script fails when anything is stale.
+Regenerates the "Pick your demo" table in README.md, the demos table in docs/README.md and the whole of docs/choosing-a-demo.md, all from
+config/scenarios/catalog.json. docs/status-and-evidence.md is hand-written run history and is never touched. Edit the catalog, not the generated text. With -Check nothing is written; the script fails when anything is stale.
 
 .EXAMPLE
 .\scripts\Update-ScenarioDocs.ps1
@@ -28,11 +27,9 @@ $problems = @(Test-SreScenarioCatalog -Catalog $catalog -RepoRoot $RepoRoot)
 if ($problems.Count) { throw "The scenario catalog is not valid:`n  $($problems -join "`n  ")" }
 
 $targets = @(
-    @{ File = 'README.md'; Block = 'pick-your-demo'; Body = { Get-SrePickYourDemoTable -Catalog $catalog }; Required = $true },
-    @{ File = 'docs\README.md'; Block = 'demos'; Body = { Get-SreDocsDemosTable -Catalog $catalog }; Required = $true },
-    # The status page keeps its own wording until the catalog and the page agree; it is generated only once it carries the markers.
-    @{ File = 'docs\status-and-evidence.md'; Block = 'status'; Body = { Get-SreStatusTable -Catalog $catalog }; Required = $false },
-    @{ File = 'docs\choosing-a-demo.md'; Whole = { Get-SreChoosingADemoPage -Catalog $catalog }; Required = $true }
+    @{ File = 'README.md'; Block = 'pick-your-demo'; Body = { Get-SrePickYourDemoTable -Catalog $catalog } },
+    @{ File = 'docs\README.md'; Block = 'demos'; Body = { Get-SreDocsDemosTable -Catalog $catalog } },
+    @{ File = 'docs\choosing-a-demo.md'; Whole = { Get-SreChoosingADemoPage -Catalog $catalog } }
 )
 $stale = [Collections.Generic.List[string]]::new()
 foreach ($target in $targets) {
@@ -47,9 +44,7 @@ foreach ($target in $targets) {
         if (-not $exists) { throw "$($target.File) is missing." }
         $wanted = Get-SreTextWithBlock -Text $current -Name $target.Block -Body (& $target.Body)
         if ($null -eq $wanted) {
-            if ($target.Required) { throw "$($target.File) has no <!-- scenarios:$($target.Block):start --> and <!-- scenarios:$($target.Block):end --> markers." }
-            Write-Output "Skipped $($target.File): no scenarios:$($target.Block) markers."
-            continue
+            throw "$($target.File) has no <!-- scenarios:$($target.Block):start --> and <!-- scenarios:$($target.Block):end --> markers."
         }
     }
     if ($wanted -ceq $current) { Write-Output "Up to date: $($target.File)"; continue }

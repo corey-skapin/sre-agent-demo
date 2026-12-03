@@ -94,9 +94,9 @@ runtime is missing.
 - The scenario list lives in one place, `config\scenarios\src`. Edit it, then run
   `python docs/scenarios/build-catalog.py`, `python docs/scenarios/out/build-diagrams.py`,
   `python docs/scenarios/out/bundle.py` and `.\scripts\Update-ScenarioDocs.ps1`, and commit
-  the output. CI fails if any generated file differs. The README and docs demo tables, the
-  status block in `docs\status-and-evidence.md` (once it has markers) and
-  `docs\choosing-a-demo.md` are generated; don't edit them by hand. A new scenario needs a
+  the output. CI fails if any generated file differs. The README and docs demo tables and
+  `docs\choosing-a-demo.md` are generated; don't edit them by hand. `docs\status-and-evidence.md`
+  stays hand-written run history: the catalog records only `existing` or `to-build`, never run counts or dates. A new scenario needs a
   switch (`switchTraits`, the skin schema and `Test-SreScenarios.ps1` agree on the list), a
   docs page or a "not yet written" marker, a runsheet fragment and a diagram.
 - Several tests and the generated guide link to specific pages and anchors in `docs\`.

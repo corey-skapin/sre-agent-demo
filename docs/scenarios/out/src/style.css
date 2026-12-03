@@ -41,10 +41,8 @@ h1,h2,h3,h4{line-height:1.25;margin:0}
 /* badges */
 .badge{display:inline-flex;align-items:center;gap:6px;padding:3px 10px 3px 8px;border-radius:999px;font-size:12.5px;font-weight:600;line-height:1.3;border:1.5px solid var(--line2);background:var(--surface);color:var(--ink);white-space:nowrap}
 .badge svg{width:14px;height:14px;flex:none}
-.st-proven{border-color:var(--good);color:var(--good);background:var(--good-soft)}
-.st-partly-proven{border-color:var(--warn);color:var(--warn);background:var(--warn-soft)}
-.st-rehearsed{border-color:var(--ink2);color:var(--ink2);background:var(--surface2)}
-.st-not-built{border:1.5px dashed var(--ink2);color:var(--ink2);background:repeating-linear-gradient(135deg,transparent 0 5px,var(--hatch) 5px 6px)}
+.st-existing{border-color:var(--good);color:var(--good);background:var(--good-soft)}
+.st-to-build{border:1.5px dashed var(--ink2);color:var(--ink2);background:repeating-linear-gradient(135deg,transparent 0 5px,var(--hatch) 5px 6px)}
 .badge.preview{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
 .badge.new{border-color:var(--line2);color:var(--ink2);background:var(--surface2);font-weight:500}
 .tag{display:inline-block;padding:2px 9px;border-radius:999px;background:var(--surface2);border:1px solid var(--line);font-size:12.5px;color:var(--ink2);line-height:1.4}

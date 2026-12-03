@@ -5,8 +5,8 @@
   "pitch": "Everything deployed 'Succeeded' and checkout still fails; the agent walks app, identity, network and DNS and finds a cause two layers away from the symptom.",
   "switches": ["T13"],
   "status": {
-    "evidence": "not-built",
-    "summary": "Designed only. The only outside evidence is one Microsoft engineer's walkthrough (30/12/2025). Nothing here has run.",
+    "state": "to-build",
+    "summary": "Designed only. Nothing is built.",
     "preview": false,
     "newInV2": true
   },
@@ -53,7 +53,7 @@
     "signals": ["private-networking", "iac", "bicep", "developers", "platform-team", "multi-layer"]
   },
   "needs": {
-    "arc": { "today": true, "target": false, "note": "Inherits the T12 dependency on the Arc estate's workspace and action group until the stand-alone base exists." },
+    "arc": { "today": true, "target": false, "note": "Needs the Friday release, and the agent's own build reads the Arc estate today. It could run on the stand-alone base once that exists." },
     "github": true,
     "appServiceQuota": true,
     "requires": ["friday-release"],

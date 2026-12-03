@@ -36,7 +36,7 @@ try {
     # ---- the reader and its checks ----
     Check (@(Test-SreScenarioCatalog -Catalog $catalog -RepoRoot $root).Count -eq 0) 'The shipped catalog passes every structural check'
     Check ($catalog.scenarios.Count -eq 9) 'All nine scenarios are in the catalog'
-    Check ((@(Get-SreScenarioDefaultSwitches) -join ',') -ceq 'T09,T11') 'The default is T09 and T11, as a skin with no scenarios always built'
+    Check ((@(Get-SreScenarioDefaultSwitch) -join ',') -ceq 'T09,T11') 'The default is T09 and T11, as a skin with no scenarios always built'
     $byId = @{}; foreach ($s in $catalog.scenarios) { $byId[$s.id] = $s }
     $expectedSwitches = @{ 'friday-release' = 'T12'; 'cross-layer' = 'T13'; 'front-door' = 'FRONTDOOR'; 'red-team' = 'REDTEAM'; 'server-room' = 'T11,ARC'; 'ask-anything' = 'ASK'; 'it-remembers' = 'MEMORY'; 'nothing-broken' = 'PROACTIVE'; 'base-investigations' = 'T09,SQL' }
     foreach ($id in $expectedSwitches.Keys) { Check (($byId[$id].switches -join ',') -ceq $expectedSwitches[$id]) "Switches for $id" }
@@ -50,7 +50,9 @@ try {
         @{ Name = 'an unknown worksBestWith id'; Mutate = { param($c) (Get-Scenario $c 'ask-anything').needs.worksBestWith = @('nope') }; Pattern = 'needs.worksBestWith references unknown scenario nope' },
         @{ Name = 'a scenario that requires itself'; Mutate = { param($c) (Get-Scenario $c 'ask-anything').needs.requires = @('ask-anything') }; Pattern = 'references itself' },
         @{ Name = 'a step in an unknown lane'; Mutate = { param($c) (Get-Scenario $c 'ask-anything').steps[0].lane = 'backstage' }; Pattern = 'unknown lane backstage' },
-        @{ Name = 'a bad evidence level'; Mutate = { param($c) (Get-Scenario $c 'ask-anything').status.evidence = 'probably' }; Pattern = 'status.evidence must be one of' },
+        @{ Name = 'a bad state'; Mutate = { param($c) (Get-Scenario $c 'ask-anything').status.state = 'proven' }; Pattern = 'status.state must be one of existing, to-build' },
+        @{ Name = 'run history in the status text'; Mutate = { param($c) (Get-Scenario $c 'ask-anything').status.summary = 'Ran live twice on 11 November.' }; Pattern = 'status.summary carries run history' },
+        @{ Name = 'a last-run date'; Mutate = { param($c) (Get-Scenario $c 'ask-anything').status.lastRunLive = '11/11/2026' }; Pattern = 'status.lastRunLive is run history' },
         @{ Name = 'a default switch with no traits'; Mutate = { param($c) $c.defaultSwitches = @('T09', 'NOPE') }; Pattern = 'defaultSwitches names NOPE' },
         @{ Name = 'a trait that needs an unknown switch'; Mutate = { param($c) $c.switchTraits.ARC.needs[0].switch = 'NOPE' }; Pattern = 'needs unknown switch NOPE' },
         @{ Name = 'a runsheet fragment that does not exist'; Mutate = { param($c) (Get-Scenario $c 'ask-anything').runsheet.parts[0].file = 'missing-fragment.md' }; Pattern = 'config/runsheet/missing-fragment.md is missing' },
@@ -131,9 +133,11 @@ try {
     Check ((@((Resolve-SreScenarioSelection -Ids @('ask-anything', 'ask-anything')).Scenarios).Count) -eq 1) 'Naming a scenario twice selects it once'
     Check ((Resolve-SreScenarioSelection -Ids @('nope')).Errors[0] -match "Unknown scenario 'nope'\. Known scenarios: friday-release") 'An unknown id lists the known ones'
     $front = Resolve-SreScenarioSelection -Ids @('front-door')
-    Check ($front.Errors.Count -ge 1 -and ($front.Errors -join ' ') -match 'front-door cannot be built: it is marked not built yet' -and ($front.Scenarios.Id -contains 'friday-release')) 'A not-built scenario is refused with the reason'
+    Check ($front.Errors.Count -ge 1 -and ($front.Errors -join ' ') -match 'front-door cannot be built: it is marked to build, so it is not built yet' -and ($front.Scenarios.Id -contains 'friday-release')) 'A not-built scenario is refused with the reason'
     $red = Resolve-SreScenarioSelection -Ids @('red-team')
-    Check (($red.Errors -join ' ') -match 'red-team cannot be built: it has no switch yet') 'A partly proven scenario with no switch is refused because there is nothing to build'
+    Check (($red.Errors -join ' ') -match 'red-team cannot be built: it is marked to build, so it is not built yet') 'Red-team is refused for the same reason as every other scenario that is still to build'
+    Check (@('friday-release', 'server-room', 'ask-anything', 'it-remembers', 'nothing-broken', 'base-investigations' | Where-Object { $byId[$_].status.state -ne 'existing' }).Count -eq 0 -and @('red-team', 'cross-layer', 'front-door' | Where-Object { $byId[$_].status.state -ne 'to-build' }).Count -eq 0) 'Six scenarios exist and three are to build'
+    Check (@($byId['friday-release'].depths | Where-Object state -eq 'to-build' | ForEach-Object { $_.id }) -join ',' -ceq 'blind,prove') 'The Friday release depths blind and prove are to build'
     $allowed = Resolve-SreScenarioSelection -Ids @('front-door', 'ask-anything') -AllowUnbuilt
     Check ($allowed.Errors.Count -eq 0 -and (@($allowed.BuildableSwitches) -join ',') -ceq 'T12,ASK' -and $allowed.Switches -contains 'FRONTDOOR' -and $allowed.Unbuilt.Count -eq 1) 'AllowUnbuilt plans with a not-built scenario but never lists its switch as buildable'
     $conflictCatalog = Copy-Catalog
@@ -146,16 +150,16 @@ try {
     $ranking = @(Get-SreScenarioRanking -Tokens @('infra', 'servers-arc'))
     Check ($ranking[0].Id -ceq 'server-room' -and $ranking.Count -eq 9) 'Infrastructure with Arc servers puts the server room first'
     $none = @(Get-SreScenarioRanking -Tokens @())
-    Check ((@($none | Select-Object -First 3 | ForEach-Object { $_.Id }) -join ',') -ceq 'friday-release,server-room,ask-anything' -and ($none | Where-Object { $_.Evidence -eq 'not-built' } | ForEach-Object { $_.Total } | Sort-Object -Unique) -contains -1) 'With no answers only readiness scores, ties keep catalog order and unbuilt scenarios lose a point'
+    Check ((@($none | Select-Object -First 3 | ForEach-Object { $_.Id }) -join ',') -ceq 'friday-release,server-room,ask-anything' -and ($none | Where-Object { $_.State -eq 'to-build' } | ForEach-Object { $_.Total } | Sort-Object -Unique) -contains -1) 'With no answers only readiness scores, ties keep catalog order and unbuilt scenarios lose a point'
     Check ((@(Get-SreScenarioRanking -Tokens @('no-preview', 'github-no')) | Where-Object Id -eq 'front-door').Total -le -4) 'No preview and no GitHub both count against the front door'
     Reject { Get-SreScenarioRanking -Tokens @('made-up-signal') } "Unknown signal 'made-up-signal'" 'An unknown signal is rejected with the valid choices'
     Check (((@(Get-SreScenarioRanking -Tokens @('time:5') | Where-Object Id -eq 'friday-release')).Parts.Text -join ' ') -match 'longer than the slot') 'A 5 minute slot rules out the 6 minute short form of the Friday release'
 
     # ---- the selector script ----
     $list = @(& $select -List)
-    Check ($list.Count -eq 9 -and $list[0] -match '^friday-release \| ' -and $list[0] -match 'status: Proven live' -and $list[0] -match 'needs: the Arc estate, a GitHub account' -and $list[0] -match 'time: build: ' -and $list[0] -match 'Approve clicks: 1') '-List gives one line per scenario with name, pitch, status, needs, time and clicks'
+    Check ($list.Count -eq 9 -and $list[0] -match '^friday-release \| ' -and $list[0] -match 'status: Existing' -and $list[0] -match 'needs: the Arc estate, a GitHub account' -and $list[0] -match 'time: build: ' -and $list[0] -match 'Approve clicks: 1') '-List gives one line per scenario with name, pitch, status, needs, time and clicks'
     Check ((@(& $select) | Measure-Object).Count -eq 9) 'No parameters lists too'
-    Check (@($list | Where-Object { $_ -match '^front-door .*Not built yet, preview feature' }).Count -eq 1) '-List says plainly which scenarios are not built and which use a preview feature'
+    Check (@($list | Where-Object { $_ -match '^front-door .*status: To build, preview feature' }).Count -eq 1) '-List says plainly which scenarios are not built and which use a preview feature'
     $described = (& $select -Describe server-room) -join "`n"
     foreach ($needle in 'Questions to ask the customer:', 'Do you run servers on-premises', 'Good when:', 'Poor when:', 'Cost: No extra resource', 'Lead time: Arc estate awake for at least 40 minutes', 'You can claim:', 'You must not claim:', 'Page: docs/arc-server-room.md', 'Diagram: docs/scenarios/out/server-room.html') {
         Check ($described.Contains($needle)) "-Describe shows: $needle"
@@ -174,15 +178,15 @@ try {
     $written = (& $select -Select ask-anything, it-remembers -SkinPath $skinPath) -join "`n"
     $newText = Get-Content -LiteralPath $skinPath -Raw
     Check ($newText -match '"requiredScenarios": \["ASK", "MEMORY"\]' -and $newText.Replace('["ASK", "MEMORY"]', '["T09", "T11"]') -ceq $original) '-Select changes only the requiredScenarios line of the skin'
-    foreach ($needle in 'sre.requiredScenarios: ASK, MEMORY', 'What will be built', 'Lead times', 'Azure Agent Units', 'Approve clicks', 'Not yet proven', 'Preview features', 'Wrote ') {
+    foreach ($needle in 'sre.requiredScenarios: ASK, MEMORY', 'What will be built', 'Lead times', 'Azure Agent Units', 'Approve clicks', 'Still to build', 'Preview features', 'Wrote ') {
         Check ($written.Contains($needle)) "-Select prints: $needle"
     }
     Check (((Get-SreSkinSwitchList -Skin (Get-DemoSkin -Path $skinPath)) -join ',') -ceq 'ASK,MEMORY') 'The written skin loads and names only what was chosen'
     $dependent = (& $select -Select nothing-broken -SkinPath $skinPath) -join "`n"
     Check ($dependent -match 'needed by nothing-broken' -and (Get-Content -LiteralPath $skinPath -Raw) -match '"requiredScenarios": \["T12", "PROACTIVE"\]' -and $dependent -match 'Required properties \["release"\]') '-Select adds what a scenario requires and says which skin section is still missing'
     $before = Get-Content -LiteralPath $skinPath -Raw
-    Reject { & $select -Select front-door -SkinPath $skinPath } 'front-door cannot be built: it is marked not built yet' '-Select refuses a not-built scenario'
-    Reject { & $select -Select red-team -SkinPath $skinPath } 'red-team cannot be built: it has no switch yet' '-Select refuses a scenario with no switch'
+    Reject { & $select -Select front-door -SkinPath $skinPath } 'front-door cannot be built: it is marked to build, so it is not built yet' '-Select refuses a not-built scenario'
+    Reject { & $select -Select red-team -SkinPath $skinPath } 'red-team cannot be built: it is marked to build' '-Select refuses red-team like any other scenario that is still to build'
     $planned = (& $select -Select front-door, ask-anything -SkinPath $skinPath -AllowUnbuilt) -join "`n"
     Check ($planned -match 'Not written, because the skin does not accept them yet: FRONTDOOR' -and (Get-Content -LiteralPath $skinPath -Raw) -match '"requiredScenarios": \["T12", "ASK"\]' -and $planned -match 'Connector Triggers') '-AllowUnbuilt plans with it, names the preview feature and never writes a switch the skin rejects'
     Reject { & $select -Select ask-anything -SkinPath (Join-Path $work 'missing.json') } 'Skin file not found' '-Select needs an existing skin'
@@ -209,7 +213,7 @@ try {
             Check $covered "Switch $switch ($($s.id)) has a runsheet fragment"
         }
         foreach ($part in $s.runsheet.parts) { Check (Test-Path -LiteralPath (Join-Path $root "config\runsheet\$($part.file)") -PathType Leaf) "$($s.id): fragment $($part.file) exists" }
-        if ($s.status.evidence -eq 'not-built') {
+        if ($s.status.state -eq 'to-build') {
             $text = Get-Content -LiteralPath (Join-Path $root "config\runsheet\$($s.runsheet.parts[0].file)") -Raw
             Check ($text -match 'not built yet' -and $text.Contains("{{diagram:$($s.id)}}")) "$($s.id): its runsheet fragment is a stub that says so and links the diagram"
         }
