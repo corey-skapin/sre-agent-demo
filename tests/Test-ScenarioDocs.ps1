@@ -76,7 +76,8 @@ Hand-written closing.
     $null = & $update -RepoRoot $fixture
     Check ((Get-Content -LiteralPath $readmePath -Raw) -ceq $original) 'Running the script restores the generated table'
     # A Windows checkout may have CRLF line endings: the script keeps them and still counts the file as up to date.
-    [IO.File]::WriteAllText($readmePath, ($original -replace "`n", "`r`n"))
+    # Normalise first: a Windows checkout is already CRLF, and doubling it would make a lone CR.
+    [IO.File]::WriteAllText($readmePath, (($original -replace "`r`n", "`n") -replace "`n", "`r`n"))
     Check (@(& $update -RepoRoot $fixture -Check) -contains 'Up to date: README.md') 'A CRLF copy of the README is up to date'
     [IO.File]::WriteAllText($readmePath, 'No markers in this file.')
     $failure = $null
