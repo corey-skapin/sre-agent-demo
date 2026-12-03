@@ -45,6 +45,7 @@
           "arcMachine": { "type": "boolean", "description": "Reads sre.targetArcMachine." },
           "walkthrough": { "type": "boolean", "description": "Has a scene in the presenter walk-through (config/runsheet/base-investigations-*.md)." },
           "context": { "type": "array", "items": { "type": "string" }, "description": "Presenter-context fields the guide needs once this switch is selected." },
+          "slot": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$", "description": "The scenario's slot name. Its files sit at the paths docs/contributing.md names (scripts/lib/Sre<Name>.psm1, config/acts/<slot>/, infra/ticketing/modules/<slot>.bicep). The switch is registered but refused until the scenario's catalog state is existing." },
           "needs": {
             "type": "array",
             "description": "Switches that must also be on, with the reason and page used in the error message.",
@@ -100,7 +101,7 @@
         "depths": {
           "type": "array",
           "description": "Optional variants of the same story (for example rollback, blind, prove).",
-          "items": { "type": "object", "required": ["id", "name", "summary", "state"], "properties": { "id": { "type": "string" }, "name": { "type": "string" }, "summary": { "type": "string" }, "state": { "enum": ["existing", "to-build"] } } }
+          "items": { "type": "object", "required": ["id", "name", "summary", "state"], "properties": { "id": { "type": "string" }, "name": { "type": "string" }, "summary": { "type": "string" }, "state": { "enum": ["existing", "to-build"] }, "slot": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$", "description": "A depth with files of its own names its slot here; it is refused until this state is existing." } } }
         },
         "value": {
           "type": "object",
@@ -191,7 +192,7 @@
           "required": ["order", "parts"],
           "properties": {
             "order": { "type": "integer", "description": "Position in the assembled runsheet. Not the catalog order: the guide runs the walk-through first, then the acts in act order." },
-            "parts": { "type": "array", "items": { "type": "object", "required": ["file", "switches"], "properties": { "file": { "type": "string" }, "slot": { "type": "string", "description": "Omit for a block of its own; a named slot is spliced into a placeholder in another fragment." }, "switches": { "type": "array", "items": { "type": "string" }, "description": "The fragment is included when any of these switches is selected." }, "with": { "type": "array", "items": { "type": "string" }, "description": "And all of these are selected too." }, "without": { "type": "array", "items": { "type": "string" }, "description": "And none of these is selected." }, "actual": { "type": "boolean", "description": "Test what you selected, not the narrative set (an older saved guide always narrated SQL)." } } } }
+            "parts": { "type": "array", "items": { "type": "object", "required": ["file", "switches"], "properties": { "file": { "type": "string" }, "slot": { "type": "string", "description": "Omit for a block of its own; a named slot is spliced into a placeholder in another fragment." }, "switches": { "type": "array", "items": { "type": "string" }, "description": "The fragment is included when any of these switches is selected." }, "with": { "type": "array", "items": { "type": "string" }, "description": "And all of these are selected too." }, "without": { "type": "array", "items": { "type": "string" }, "description": "And none of these is selected." }, "actual": { "type": "boolean", "description": "Test what you selected, not the narrative set (an older saved guide always narrated SQL)." }, "depth": { "type": "string", "description": "Only for a scenario with depths: include the fragment only when the saved guide's fridayDepth is this depth (matches a depths[].id)." } } } }
           }
         },
         "links": {

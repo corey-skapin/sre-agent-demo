@@ -65,7 +65,14 @@ function Test-SreScenarioCatalog {
         foreach ($need in @($trait['needs'])) {
             if ($need -and -not (Has $traits $need.switch)) { $errors.Add("catalog: switchTraits $switch needs unknown switch $($need.switch)") }
         }
+        if (Has $trait 'slot') {
+            $owner = @($scenarios | Where-Object { $switch -cin @($_.switches) } | ForEach-Object { [string]$_.id }) | Select-Object -First 1
+            if ([string]$trait.slot -cnotmatch '^[a-z][a-z0-9-]*$' -or [string]$trait.slot -cne $owner) { $errors.Add("catalog: switchTraits $switch slot must be the id of the scenario that lists it ($owner)") }
+        }
     }
+    $slotNames = @(@($traits.Keys | Where-Object { Has $traits[$_] 'slot' } | ForEach-Object { [string]$traits[$_].slot }) +
+        @($scenarios | ForEach-Object { @($_['depths']) } | Where-Object { Has $_ 'slot' } | ForEach-Object { [string]$_.slot }))
+    foreach ($duplicate in @($slotNames | Group-Object | Where-Object Count -GT 1)) { $errors.Add("catalog: slot $($duplicate.Name) is used twice") }
     $signals = @($scenarios | ForEach-Object { @($_.fit.signals) })
     foreach ($group in @($Catalog.chooser.audience) + @($Catalog.chooser.story)) {
         foreach ($signal in $group.signals) { if ($signal -cnotin $signals) { $errors.Add("catalog: chooser $($group.id) names unknown signal $signal") } }
@@ -108,6 +115,7 @@ function Test-SreScenarioCatalog {
             if ($file -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]*\.md$') { $errors.Add("${sid}: runsheet part file name is not a plain .md name: $file"); continue }
             if ($RepoRoot -and -not (Test-Path -LiteralPath (Join-Path $RepoRoot "config\runsheet\$file") -PathType Leaf)) { $errors.Add("${sid}: runsheet fragment config/runsheet/$file is missing") }
             foreach ($switch in @($part.switches) + @($part['with']) + @($part['without'])) { if ($switch -and $switch -cnotin $switches) { $errors.Add("${sid}: runsheet part $file names unknown switch $switch") } }
+            if ($part['depth'] -and [string]$part.depth -cnotin @($s['depths'] | ForEach-Object { [string]$_.id })) { $errors.Add("${sid}: runsheet part $file names unknown depth $($part.depth)") }
         }
     }
     if (@($orders | Select-Object -Unique).Count -ne $orders.Count) { $errors.Add('catalog: two scenarios share a runsheet order') }
@@ -248,7 +256,11 @@ function Resolve-SreScenarioSelection {
         }
     }
     $switches = @(foreach ($s in $chosen) { foreach ($switch in $s.switches) { $switch } })
-    $buildable = @($switches | Where-Object { $Catalog.switchTraits.Contains($_) -and $Catalog.switchTraits[$_].kind -ne 'legacy' })
+    # A registered switch of a scenario that is not built is still refused: it is never written to a skin until its catalog state is existing.
+    $buildable = @(foreach ($s in $chosen) {
+            if (-not (Test-SreScenarioBuilt -Scenario $s -Catalog $Catalog).Built) { continue }
+            foreach ($switch in $s.switches) { if ($Catalog.switchTraits.Contains($switch) -and $Catalog.switchTraits[$switch].kind -ne 'legacy') { $switch } }
+        })
     [pscustomobject]@{
         Scenarios = @($chosen | ForEach-Object { [pscustomobject]@{ Id = $_.id; Name = $_.name; Reason = $reason[[string]$_.id]; Scenario = $_ } })
         Switches = $switches
@@ -408,8 +420,85 @@ function Get-SreScenarioDocPath {
     return $doc
 }
 
+function ConvertTo-SrePascalCase {
+    # red-team -> RedTeam. Slot names are lower-case words joined by hyphens.
+    param([Parameter(Mandatory)][string]$Name)
+    -join @($Name -split '-' | ForEach-Object { if ($_) { $_.Substring(0, 1).ToUpperInvariant() + $_.Substring(1) } })
+}
+
+function Get-SreSlot {
+    <#
+    .SYNOPSIS
+    The scenario slots the catalog registers: a switch trait with a "slot" (red-team, cross-layer, front-door) or a depth with a "slot"
+    (friday-blind, friday-prove). Each slot has files at fixed paths, so a scenario adds files instead of editing shared lists.
+    Registered does not mean built: Built is the catalog state of the scenario, or of the depth, being existing.
+    #>
+    [CmdletBinding()]
+    param([object]$Catalog = (Get-SreScenarioCatalog))
+    $slots = [Collections.Generic.List[object]]::new()
+    $make = {
+        param([string]$Id, [string]$Switch, [string]$Depth, [object]$Scenario, [bool]$Built, [string]$Doc)
+        $pascal = ConvertTo-SrePascalCase -Name $Id
+        $camel = $pascal.Substring(0, 1).ToLowerInvariant() + $pascal.Substring(1)
+        [pscustomobject][ordered]@{
+            Id = $Id; Pascal = $pascal; Switch = $Switch; Depth = $Depth; ScenarioId = [string]$Scenario.id; Built = $Built
+            Module = "scripts/lib/Sre$pascal.psm1"; Runner = "scripts/Invoke-$pascal.ps1"; Test = "tests/Test-$pascal.ps1"
+            Acts = "config/acts/$Id"; Bicep = "infra/ticketing/modules/$Id.bicep"; Runsheet = "config/runsheet/$Id.md"; Doc = $Doc
+            DeployParameter = "deploy$pascal"; SettingsParameter = "${camel}Settings"
+        }
+    }
+    foreach ($switch in $Catalog.switchTraits.Keys) {
+        $trait = $Catalog.switchTraits[$switch]
+        if (-not ($trait -is [Collections.IDictionary] -and $trait.Contains('slot') -and $trait.slot)) { continue }
+        $scenario = Get-SreScenarioForSwitch -Switch $switch -Catalog $Catalog
+        $slots.Add((& $make ([string]$trait.slot) $switch '' $scenario ([bool]((Test-SreScenarioBuilt -Scenario $scenario -Catalog $Catalog).Built)) (([string]$scenario.links['doc'] -split ' ')[0])))
+    }
+    foreach ($scenario in ($Catalog.scenarios | Sort-Object { [int]$_.order })) {
+        foreach ($depth in @($scenario['depths'])) {
+            if (-not ($depth -is [Collections.IDictionary] -and $depth.Contains('slot') -and $depth.slot)) { continue }
+            $slots.Add((& $make ([string]$depth.slot) ([string]@($scenario.switches)[0]) ([string]$depth.id) $scenario ([bool]($depth.state -eq 'existing' -and $scenario.status.state -eq 'existing')) "docs/$($depth.slot).md"))
+        }
+    }
+    return @($slots.ToArray())
+}
+
+function Get-SreSkinFridayDepth {
+    <#
+    .SYNOPSIS
+    The Friday release depth a skin asks for: sre.fridayDepth, or rollback (today's demo) when the skin names none.
+    #>
+    param([Parameter(Mandatory)][object]$Skin)
+    return [string](Get-DemoSkinValue -Skin $Skin -Path 'sre.fridayDepth' -Default 'rollback')
+}
+
+function Get-SreSkinSlot {
+    <#
+    .SYNOPSIS
+    The slots a skin turns on: those of its switches, and the one for its Friday depth. Built or not; see Assert-SreSkinBuilt.
+    #>
+    param([Parameter(Mandatory)][object]$Skin, [object]$Catalog = (Get-SreScenarioCatalog))
+    $switches = @(Get-SreSkinSwitchList -Skin $Skin -Catalog $Catalog)
+    $depth = Get-SreSkinFridayDepth -Skin $Skin
+    @(Get-SreSlot -Catalog $Catalog | Where-Object { if ($_.Depth) { 'T12' -in $switches -and $_.Depth -ceq $depth } else { $_.Switch -in $switches } })
+}
+
+function Assert-SreSkinBuilt {
+    <#
+    .SYNOPSIS
+    Refuses a skin that turns on a scenario or Friday depth that is registered but not built (catalog state to-build), so a build never
+    half-applies it. A scenario's own pull request lifts the refusal by flipping its catalog state to existing.
+    #>
+    param([Parameter(Mandatory)][object]$Skin, [object]$Catalog = (Get-SreScenarioCatalog))
+    $unbuilt = @(Get-SreSkinSlot -Skin $Skin -Catalog $Catalog | Where-Object { -not $_.Built })
+    if ($unbuilt.Count) {
+        $names = @($unbuilt | ForEach-Object { if ($_.Depth) { "sre.fridayDepth '$($_.Depth)'" } else { "$($_.Switch) ($($_.ScenarioId))" } })
+        throw "Not built yet: $($names -join ', '). The skin accepts the name so the build can be developed in parallel, but nothing is deployed or applied for it until its catalog state is existing (docs/contributing.md, Adding a scenario). Remove it from the skin, or run -List on Select-SreScenarios.ps1 to see what is built."
+    }
+}
+
 Export-ModuleMember -Function Get-SreScenarioCatalogPath, Get-SreScenarioCatalog, Test-SreScenarioCatalog, Get-SreScenarioDefaultSwitch,
 Get-SreSkinSwitchList, Get-SreSwitchTrait, Get-SreSwitchList, Test-SreSwitchTrait, Get-SreSwitchRequirementError,
 Get-SreScenarioForSwitch, Get-SreScenarioForSwitchSet, Test-SreScenarioBuilt, Resolve-SreScenarioSelection,
 Get-SreArcDependentScenario, Get-SreScenarioScore, Get-SreScenarioRanking, Get-SreStateLabel, Get-SreFirstSentence,
-Get-SreScenarioNeedsText, Get-SreScenarioDocPath
+Get-SreScenarioNeedsText, Get-SreScenarioDocPath, ConvertTo-SrePascalCase, Get-SreSlot, Get-SreSkinFridayDepth, Get-SreSkinSlot,
+Assert-SreSkinBuilt

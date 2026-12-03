@@ -3,15 +3,18 @@ Import-Module (Join-Path $PSScriptRoot 'DemoSkin.psm1')
 Import-Module (Join-Path $PSScriptRoot 'SreRuntime.psm1')
 Import-Module (Join-Path $PSScriptRoot 'SreRelease.psm1')
 Import-Module (Join-Path $PSScriptRoot 'SreActs.psm1')
+Import-Module (Join-Path $PSScriptRoot 'SreSlots.psm1')
 Import-Module (Join-Path $PSScriptRoot 'SreScenarios.psm1')
 
 # Protocol contracts and re-pin/fallback procedure: docs/sre-response-plan-automation.md.
 $script:TemplateRevision = 'ff317310cca5894fcd42ccc32f5452c3f408cc3c'
 
 function Get-SreDesiredConfiguration {
-    param([string]$SubscriptionId, [string]$TenantId, [string]$SkinPath = '')
+    param([string]$SubscriptionId, [string]$TenantId, [string]$SkinPath = '', [switch]$AllowUnbuilt)
     Assert-SreContextIds -SubscriptionId $SubscriptionId -TenantId $TenantId
     $skin = Get-DemoSkin -Path $SkinPath
+    # A scenario or Friday depth that is registered but not built is only rendered when you ask for a preview (-AllowUnbuilt); it is never applied.
+    if (-not $AllowUnbuilt) { Assert-SreSkinBuilt -Skin $skin }
     $prefix = $skin.azure.namePrefix
     $scenarios = @(Get-SreSkinSwitchList -Skin $skin)
     $tokens = @{
@@ -86,10 +89,13 @@ function Get-SreDesiredConfiguration {
         if (@($plans | ForEach-Object { $_.name } | Select-Object -Unique).Count -ne $plans.Count) { throw 'Required scenarios must use distinct response-plan names.' }
     }
     $acts = Get-SreActsDesired -Skin $skin -SubscriptionId $SubscriptionId
+    # The slots of the selected scenarios (config/acts/<slot>/) join the acts, the release handler and the T12 tool policy; every one needs T12.
+    $slotConfiguration = if ($release) { Get-SreSlotConfiguration -Skin $skin -SubscriptionId $SubscriptionId -ReleaseHandlerName $release.handler.name } else { $null }
+    if ($slotConfiguration) { $acts = Merge-SreSlotConfiguration -Acts $acts -Release $release -Slots $slotConfiguration }
     $extraHandlers = @()
     if ($release) { $extraHandlers += $release.handler }
     if ($acts) { $extraHandlers += @($acts.agents) }
-    @{
+    $desired = @{
         schemaVersion = 2; kind = 'SreDesiredConfiguration'; sourceRevision = $script:TemplateRevision
         subscriptionId = $SubscriptionId; tenantId = $TenantId
         resourceGroup = "rg-$prefix-sre"; agentName = $skin.labels.agentName
@@ -112,6 +118,9 @@ function Get-SreDesiredConfiguration {
         } else { $null }
         acts = $acts
     }
+    # Only a skin that turns a slot on carries this key, so every other skin renders exactly as before.
+    if ($slotConfiguration) { $desired.slots = @($slotConfiguration.slots) }
+    $desired
 }
 
 function ConvertTo-SreCanonicalJson {

@@ -30,6 +30,8 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 Import-Module (Join-Path $PSScriptRoot 'lib\SreRuntime.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'lib\DemoSkin.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'lib\SreRelease.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'lib\SreScenarios.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'lib\SreSlots.psm1') -Force
 
 function Invoke-AzCli {
     param([Parameter(Mandatory = $true)][string[]]$Arguments)
@@ -61,7 +63,15 @@ $resources = @(Invoke-AzCli -Arguments @('resource', 'list', '--resource-group',
 Write-Host "Ticketing group '$($release.resourceGroup)' holds $($resources.Count) resources:"
 foreach ($resource in $resources) { Write-Host "  - $($resource.type)/$($resource.name)" }
 
-if (-not $PSCmdlet.ShouldProcess($group.id, "Delete the ticketing resource group and its $($resources.Count) resources (the agent's web-app grant goes with the app)")) { return }
+# Built slots of the skin's scenarios get to prepare the group (for example, take off a lock the group delete would trip over). Each hook previews itself under -WhatIf.
+$slots = @(Get-SreSkinSlot -Skin $skin | Where-Object Built)
+if ($slots.Count) { Write-Information "Scenario slots on this group: $(($slots | ForEach-Object { $_.Id }) -join ', ')." -InformationAction Continue }
+$hookArguments = { param([bool]$Preview) @{ Skin = $skin; SubscriptionId = $SubscriptionId; ResourceGroup = $release.resourceGroup; WhatIf = $Preview } }
+if (-not $PSCmdlet.ShouldProcess($group.id, "Delete the ticketing resource group and its $($resources.Count) resources (the agent's web-app grant goes with the app)")) {
+    foreach ($slot in $slots) { Invoke-SreSlotHook -Slot $slot -Hook PreRemove -Arguments (& $hookArguments $true) | Out-Null }
+    return
+}
+foreach ($slot in $slots) { Invoke-SreSlotHook -Slot $slot -Hook PreRemove -Arguments (& $hookArguments $false) | Out-Null }
 $clock = [Diagnostics.Stopwatch]::StartNew()
 Invoke-AzCli -Arguments @('group', 'delete', '--name', $release.resourceGroup, '--yes', '--no-wait') | Out-Null
 do {

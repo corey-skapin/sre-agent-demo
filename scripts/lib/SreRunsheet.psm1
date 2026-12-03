@@ -126,11 +126,13 @@ function Get-SreRunsheetTemplate {
     .SYNOPSIS
     The guide template for the selected switches: the shared opening, each selected scenario's fragments in running order, the packages
     that can be built from them, and the shared close. -Compatibility keeps the "not configured" notes an older saved guide had.
+    -Depth is the Friday release depth (blind or prove) whose fragment is added; leave it empty for the rollback depth.
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Switches,
         [switch]$Compatibility,
+        [string]$Depth = '',
         [object]$Catalog = (Get-SreScenarioCatalog),
         [string]$RepoRoot = $script:RepoRoot
     )
@@ -139,9 +141,12 @@ function Get-SreRunsheetTemplate {
     # An older saved guide always narrated SQL (only its scene and plan row were optional), so compatibility mode keeps SQL in the narrative.
     $effective = @($Switches) + @(if ($Compatibility -and 'SQL' -notin $Switches) { 'SQL' })
     # A part is on when any of its switches is selected, all of its "with" switches are and none of its "without" switches are.
-    # A part marked "actual" looks at what you selected, not at the narrative set.
+    # A part marked "actual" looks at what you selected, not at the narrative set. A part with a "depth" is on only for that Friday release depth
+    # (the saved guide's fridayDepth; none means rollback, which no part names).
+    $wantedDepth = $Depth
     $selectedParts = {
         param($Part)
+        if ($Part['depth'] -and $Part.depth -cne $wantedDepth) { return $false }
         $set = if ($Part['actual']) { $Switches } else { $effective }
         if (-not @($Part.switches | Where-Object { $_ -in $set }).Count) { return $false }
         if ($Part['with'] -and @($Part.with | Where-Object { $_ -notin $set }).Count) { return $false }
@@ -202,7 +207,7 @@ function Get-SreRunsheetTemplate {
                 $blocks.Add((& $expandSlots (Read-SreRunsheetFragment -File $part.file -RepoRoot $RepoRoot) @{}))
                 continue
             }
-            if (-not $Compatibility) { continue }
+            if (-not $Compatibility -or $part['depth']) { continue }
             # An older saved guide named what it left out: always the Friday release, and the acts only when it listed some.
             $owner = @($part.switches)[0]
             if ($owner -eq 'T12') { $blocks.Add($script:SkipNotes.T12 + "`n") }

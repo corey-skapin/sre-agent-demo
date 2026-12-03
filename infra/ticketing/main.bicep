@@ -87,6 +87,96 @@ module workload 'workload.bicep' = {
   }
 }
 
+// Scenario slots. One block each, wired once here so a scenario adds its own file in modules/ and never edits this one.
+// Every slot is off by default: Deploy-TicketingWorkload.ps1 turns on only the slots your skin selects whose module returns settings
+// (Get-Sre<Name>TicketingSettings), so a default deployment is exactly the workload above. Slot resources go in the workload group.
+var slotContext = {
+  location: workloadLocation
+  namePrefix: namePrefix
+  siteSuffix: siteSuffix
+  siteName: workload.outputs.siteName
+  siteId: workload.outputs.siteId
+  workspaceId: workload.outputs.workspaceId
+  actionGroupId: workload.outputs.actionGroupId
+  agentPrincipalId: sreIdentity.outputs.principalId
+  tags: tags
+}
+
+@description('Deploys infra/ticketing/modules/red-team.bicep.')
+param deployRedTeam bool = false
+
+@description('Settings for the red-team slot, from its module.')
+param redTeamSettings object = {}
+
+module redTeam 'modules/red-team.bicep' = if (deployRedTeam) {
+  name: 'ticketing-red-team'
+  scope: workloadRg
+  params: {
+    context: slotContext
+    settings: redTeamSettings
+  }
+}
+
+@description('Deploys infra/ticketing/modules/cross-layer.bicep.')
+param deployCrossLayer bool = false
+
+@description('Settings for the cross-layer slot, from its module.')
+param crossLayerSettings object = {}
+
+module crossLayer 'modules/cross-layer.bicep' = if (deployCrossLayer) {
+  name: 'ticketing-cross-layer'
+  scope: workloadRg
+  params: {
+    context: slotContext
+    settings: crossLayerSettings
+  }
+}
+
+@description('Deploys infra/ticketing/modules/front-door.bicep.')
+param deployFrontDoor bool = false
+
+@description('Settings for the front-door slot, from its module.')
+param frontDoorSettings object = {}
+
+module frontDoor 'modules/front-door.bicep' = if (deployFrontDoor) {
+  name: 'ticketing-front-door'
+  scope: workloadRg
+  params: {
+    context: slotContext
+    settings: frontDoorSettings
+  }
+}
+
+@description('Deploys infra/ticketing/modules/friday-blind.bicep.')
+param deployFridayBlind bool = false
+
+@description('Settings for the friday-blind slot, from its module.')
+param fridayBlindSettings object = {}
+
+module fridayBlind 'modules/friday-blind.bicep' = if (deployFridayBlind) {
+  name: 'ticketing-friday-blind'
+  scope: workloadRg
+  params: {
+    context: slotContext
+    settings: fridayBlindSettings
+  }
+}
+
+@description('Deploys infra/ticketing/modules/friday-prove.bicep.')
+param deployFridayProve bool = false
+
+@description('Settings for the friday-prove slot, from its module.')
+param fridayProveSettings object = {}
+
+module fridayProve 'modules/friday-prove.bicep' = if (deployFridayProve) {
+  name: 'ticketing-friday-prove'
+  scope: workloadRg
+  params: {
+    context: slotContext
+    settings: fridayProveSettings
+  }
+}
+
 output workloadResourceGroupName string = workloadRg.name
 output siteName string = workload.outputs.siteName
 output siteId string = workload.outputs.siteId

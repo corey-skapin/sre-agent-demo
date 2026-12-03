@@ -35,6 +35,8 @@ Import-Module (Join-Path $PSScriptRoot 'lib\SreRuntime.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'lib\DemoSkin.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'lib\SreLifecycle.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'lib\SreRelease.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'lib\SreScenarios.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'lib\SreSlots.psm1') -Force
 
 function Invoke-AzCli {
     param([Parameter(Mandatory = $true)][string[]]$Arguments)
@@ -56,6 +58,8 @@ $skin = Get-DemoSkin -Path $SkinPath -RepoRoot $repoRoot
 if (-not (Test-SreReleaseScenario -Skin $skin)) {
     throw 'This skin does not require T12. Add T12 to sre.requiredScenarios and fill in the release section (docs/t12-friday-release.md).'
 }
+# A scenario slot or Friday depth that is registered but not built is refused before anything is created; a preview only warns.
+if ($WhatIf) { try { Assert-SreSkinBuilt -Skin $skin } catch { Write-Warning "$($_.Exception.Message) A real deploy stops here." } } else { Assert-SreSkinBuilt -Skin $skin }
 Assert-SreContext -SubscriptionId $SubscriptionId -TenantId $TenantId | Out-Null
 $release = Get-SreReleaseSettings -Skin $skin -SubscriptionId $SubscriptionId
 $prefix = $skin.azure.namePrefix
@@ -126,6 +130,10 @@ if ($sreGroupExists) {
 # 4. Deploy (or preview).
 $paramFile = Join-Path $env:TEMP "ticketing-params-$(Get-Random).json"
 $parameterBody = Get-SreReleaseDeploymentParameters -Skin $skin -Settings $release -Version $release.goodVersion -SiteWriterAssignmentName $adoptName -Tags $demoTags
+# The scenario slots (infra/ticketing/modules): each slot whose module returns settings turns its own Bicep module on. With none selected this adds nothing.
+$slotParameters = Get-SreSlotDeploymentParameter -Skin $skin -SubscriptionId $SubscriptionId
+foreach ($name in $slotParameters.Keys) { $parameterBody.parameters[$name] = @{ value = $slotParameters[$name] } }
+if ($slotParameters.Count) { Write-Information "Scenario slots deployed with the workload: $(@($slotParameters.Keys | Where-Object { $_ -like 'deploy*' }) -join ', ')." -InformationAction Continue }
 [IO.File]::WriteAllText($paramFile, ($parameterBody | ConvertTo-Json -Depth 20), [Text.UTF8Encoding]::new($false))
 $templateFile = Join-Path $repoRoot 'infra\ticketing\main.bicep'
 $verb = if ($WhatIf) { 'what-if' } else { 'create' }

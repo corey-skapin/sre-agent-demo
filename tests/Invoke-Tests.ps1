@@ -29,6 +29,11 @@ function Assert-Throws([scriptblock]$Action, [string]$Pattern) {
     throw "Expected failure matching '$Pattern'."
 }
 
+# Every tests\Test-*.ps1 runs. The suites named below run first and in this order because they share the mocks above. Any other Test-*.ps1 is
+# found and run after them (see the end of this file), so a new scenario adds a file instead of editing this one.
+$ranSuites = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+function Invoke-Suite([string]$Name) { $null = $ranSuites.Add($Name); & (Join-Path $PSScriptRoot $Name) }
+
 $parseErrors = @()
 Get-ChildItem -LiteralPath $root -Recurse -File -Include *.ps1, *.psm1 | ForEach-Object {
     $tokens = $null; $errors = $null
@@ -59,13 +64,13 @@ Assert-True ((Get-SreAzWarningText -Text ($extensionWarning * 2)).Trim() -eq '')
 Assert-True ((Get-SreAzWarningText -Text "ERROR: real problem`n$extensionWarning").Trim() -eq 'ERROR: real problem') 'A real error beside the extension warning is preserved'
 Assert-True ((Get-SreAzWarningText -Text "WARNING: keep this`r`n") -eq "WARNING: keep this`r`n" -and (Get-SreAzWarningText -Text $null) -eq '') 'Unrelated stderr text and empty input are untouched'
 $skin = Get-DemoSkin -RepoRoot $root
-& (Join-Path $PSScriptRoot 'Test-RepoDefaults.ps1')
-& (Join-Path $PSScriptRoot 'Test-SreScenarios.ps1')
-& (Join-Path $PSScriptRoot 'Test-SreScenarioScoreParity.ps1')
-& (Join-Path $PSScriptRoot 'Test-ScenarioDocs.ps1')
-& (Join-Path $PSScriptRoot 'Test-PresenterRunsheet.ps1')
-& (Join-Path $PSScriptRoot 'Test-RunsheetGolden.ps1')
-& (Join-Path $PSScriptRoot 'Test-LobWarning.ps1')
+Invoke-Suite 'Test-RepoDefaults.ps1'
+Invoke-Suite 'Test-SreScenarios.ps1'
+Invoke-Suite 'Test-SreScenarioScoreParity.ps1'
+Invoke-Suite 'Test-ScenarioDocs.ps1'
+Invoke-Suite 'Test-PresenterRunsheet.ps1'
+Invoke-Suite 'Test-RunsheetGolden.ps1'
+Invoke-Suite 'Test-LobWarning.ps1'
 Assert-True ($skin.sre.requiredScenarios[0] -is [string]) 'JSON array strings remain strings, not PSCustomObject Length properties'
 foreach ($file in @('demo-skin.json', 'dummy-customer.demo-skin.json')) {
     $config = Get-DemoSkin -Path (Join-Path $root "config\$file") -RepoRoot $root
@@ -155,9 +160,9 @@ Assert-True (-not (Get-Command $initialize).Parameters.ContainsKey('AllowLegacyM
 Assert-True (-not (Get-Command (Join-Path $root 'scripts\Deploy-SreAgent.ps1')).Parameters.ContainsKey('AllowLegacyMigration')) 'Deployment has no legacy-instance migration switch'
 $second = & $initialize -SubscriptionId $subscription -TenantId $tenant
 Assert-True (($desired | ConvertTo-Json -Depth 30 -Compress) -eq (($second | ConvertFrom-Json) | ConvertTo-Json -Depth 30 -Compress)) 'Repeated desired-state rendering is deterministic'
-& (Join-Path $PSScriptRoot 'Test-SreConfiguration.ps1')
-& (Join-Path $PSScriptRoot 'Test-SreSqlConfiguration.ps1')
-& (Join-Path $PSScriptRoot 'Test-SreSqlReadiness.ps1')
+Invoke-Suite 'Test-SreConfiguration.ps1'
+Invoke-Suite 'Test-SreSqlConfiguration.ps1'
+Invoke-Suite 'Test-SreSqlReadiness.ps1'
 
 Import-Module (Join-Path $root 'scripts\lib\SreReadiness.psm1') -Force
 $hibernated = Get-SreReadinessReport -SubscriptionId $subscription -TenantId $tenant -DesiredState Hibernated
@@ -662,15 +667,22 @@ try {
     Remove-Item -LiteralPath $sqlSkinPath -Force
 }
 
-& (Join-Path $PSScriptRoot 'Test-SreMonitorAccess.ps1')
-& (Join-Path $PSScriptRoot 'Test-SreLifecycle.ps1')
-& (Join-Path $PSScriptRoot 'Test-SreDemoRoute.ps1')
-& (Join-Path $PSScriptRoot 'Test-SreRelease.ps1')
-& (Join-Path $PSScriptRoot 'Test-SreReleaseExtras.ps1')
-& (Join-Path $PSScriptRoot 'Test-FridayRelease.ps1')
-& (Join-Path $PSScriptRoot 'Test-SreActs.ps1')
-& (Join-Path $PSScriptRoot 'Test-SreArc.ps1')
-& (Join-Path $PSScriptRoot 'Test-DriftDemo.ps1')
+Invoke-Suite 'Test-SreMonitorAccess.ps1'
+Invoke-Suite 'Test-SreLifecycle.ps1'
+Invoke-Suite 'Test-SreDemoRoute.ps1'
+Invoke-Suite 'Test-SreRelease.ps1'
+Invoke-Suite 'Test-SreReleaseExtras.ps1'
+Invoke-Suite 'Test-FridayRelease.ps1'
+Invoke-Suite 'Test-SreActs.ps1'
+Invoke-Suite 'Test-SreArc.ps1'
+Invoke-Suite 'Test-DriftDemo.ps1'
+foreach ($suite in (Get-ChildItem -LiteralPath $PSScriptRoot -Filter 'Test-*.ps1' -File | Sort-Object Name)) {
+    if ($ranSuites.Contains($suite.Name)) { continue }
+    # A suite with a mandatory parameter (the compiled-template tests) cannot run here: CI runs it with its argument.
+    $mandatory = @((Get-Command -Name $suite.FullName).Parameters.Values | Where-Object { @($_.Attributes | Where-Object { $_ -is [Management.Automation.ParameterAttribute] -and $_.Mandatory }).Count })
+    if ($mandatory.Count) { Write-Host "Skipping $($suite.Name): it needs $($mandatory.Name -join ', '), so CI runs it."; continue }
+    Invoke-Suite $suite.Name
+}
 $tokens = $null; $errors = $null
 $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $root 'scripts\Invoke-T10ArcFault.ps1'), [ref]$tokens, [ref]$errors)
 $generator = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-ScenarioScript' }, $true)

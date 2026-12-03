@@ -41,7 +41,7 @@ $required = @(
 $baseFields = @('schemaVersion', 'subscriptionId', 'tenantId', 'recordedAtUtc', 'resourceGroups', 'agentName', 'agentUrl')
 if ($context -isnot [System.Collections.IDictionary]) { throw 'Context must be a JSON object.' }
 foreach ($key in $context.Keys) {
-    if ($key -notin ($required + @('companionArcRunsheetPath', 'sql', 'release', 'acts', 'requiredScenarios'))) {
+    if ($key -notin ($required + @('companionArcRunsheetPath', 'sql', 'release', 'acts', 'requiredScenarios', 'fridayDepth'))) {
         throw "Unsupported context field '$key'. Store only the documented nonsecret presenter fields."
     }
 }
@@ -61,6 +61,14 @@ if ($scenarioMode) {
     }
 }
 $selectedSwitches = @(Get-SreRunsheetSwitchList -Context $context -Catalog $catalog)
+# The Friday release depth (blind or prove) adds its own fragment; no value means the rollback depth. A depth needs the Friday release.
+$fridayDepth = ''
+if ($context.Contains('fridayDepth')) {
+    $depthIds = @((Get-SreScenarioForSwitch -Switch 'T12' -Catalog $catalog).depths | ForEach-Object { [string]$_.id })
+    if ($context.fridayDepth -isnot [string] -or $context.fridayDepth -cnotin $depthIds) { throw "fridayDepth must be one of $($depthIds -join ', ')." }
+    if ('T12' -notin $selectedSwitches) { throw 'fridayDepth needs the Friday release: list T12 in requiredScenarios.' }
+    if ($context.fridayDepth -cne 'rollback') { $fridayDepth = $context.fridayDepth }
+}
 $walkthroughSwitches = @(Get-SreSwitchList -Trait walkthrough -Catalog $catalog)
 $hasWalkthrough = @($selectedSwitches | Where-Object { $_ -in $walkthroughSwitches }).Count -gt 0
 if ($scenarioMode) {
@@ -266,7 +274,7 @@ $closeNumber = (Get-SreRunsheetNumbering -T09 ('T09' -in $selectedSwitches -or -
 $values.closeHeading = if ($hasWalkthrough) { "$closeNumber. Close" } else { 'Close' }
 $values.closeReturn = if ($hasWalkthrough -and $context.Contains('applicationUrl') -and ('T09' -in $selectedSwitches -or -not $scenarioMode)) { "Return to [the application]($($context.applicationUrl)).`n`n" } else { '' }
 # The guide is assembled from config/runsheet: only the scenarios you selected, in running order (see New-PresenterRunsheet's help).
-$template = Get-SreRunsheetTemplate -Switches $selectedSwitches -Compatibility:(-not $scenarioMode) -Catalog $catalog -RepoRoot $root
+$template = Get-SreRunsheetTemplate -Switches $selectedSwitches -Compatibility:(-not $scenarioMode) -Depth $fridayDepth -Catalog $catalog -RepoRoot $root
 $template = [regex]::Replace($template, '\{\{diagram:([a-z0-9-]+)\}\}', { param($match) Get-RelativeLink (Join-Path $root "docs\scenarios\out\$($match.Groups[1].Value).html") })
 $rendered = [regex]::Replace($template, '\{\{([A-Za-z]+)\}\}', {
     param($match)

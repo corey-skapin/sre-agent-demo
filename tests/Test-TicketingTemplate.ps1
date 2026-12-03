@@ -7,6 +7,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 Import-Module (Join-Path $root 'scripts\lib\DemoSkin.psm1') -Force
 Import-Module (Join-Path $root 'scripts\lib\SreRelease.psm1') -Force
+Import-Module (Join-Path $root 'scripts\lib\SreScenarios.psm1') -Force
 $count = 0
 function Check([bool]$Value, [string]$Message) {
     if (-not $Value) { throw "Ticketing template assertion failed: $Message" }
@@ -49,6 +50,14 @@ $resources = @($workloadModule.properties.template.resources)
 $variables = $workloadModule.properties.template.variables
 $workloadGroup = @($groups | Where-Object { $_.name -like "*workloadResourceGroupName*" })[0]
 Check ([string]$workloadGroup.tags -match "'sreScenario', 'T12'") 'The workload group is tagged sreScenario=T12 so Remove-TicketingWorkload.ps1 can prove ownership'
+
+# Scenario slots: one conditional module each, off by default, so a default deployment is the workload and nothing else.
+foreach ($slot in @(Get-SreSlot)) {
+    $deployParameter = $template.parameters[$slot.DeployParameter]
+    $slotModule = @($template.resources | Where-Object name -EQ "ticketing-$($slot.Id)")
+    Check ($deployParameter -and $deployParameter.type -eq 'bool' -and $deployParameter.defaultValue -eq $false -and $template.parameters.ContainsKey($slot.SettingsParameter)) "The $($slot.Id) slot is a bool parameter that defaults to false, with a settings parameter"
+    Check ($slotModule.Count -eq 1 -and $slotModule[0].condition -eq "[parameters('$($slot.DeployParameter)')]") "The $($slot.Id) module is deployed only when its parameter is true"
+}
 
 # Names match what the scripts derive from the skin.
 $values = @{ namePrefix = $skin.azure.namePrefix; siteSuffix = $settings.siteSuffix }
