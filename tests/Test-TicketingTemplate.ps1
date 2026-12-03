@@ -103,7 +103,49 @@ $known = @(Get-SreReleaseKnownGrants -Settings $settings)
 Check ($known.Count -eq 1 -and $known[0].scope -ceq $settings.appId -and $known[0].roleId -ceq $variables.websiteContributorRoleId) 'The known-grants list matches the template exactly'
 $text = $template | ConvertTo-Json -Depth 100
 $guids = @([regex]::Matches($text, '(?i)\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b') | ForEach-Object { $_.Value.ToLowerInvariant() } | Select-Object -Unique)
-Check ($guids.Count -eq 1 -and $guids[0] -ceq 'de139f84-1756-47ae-9be6-808fbbe84772') 'The only role the template knows is Website Contributor: no Reader, Contributor, Owner or subscription Monitoring Contributor grant is created'
+# Every role the template can create is listed here on purpose, so a new grant fails this test until its author names it, its scope and its reason.
+#   de139f84-1756-47ae-9be6-808fbbe84772  Website Contributor           T12, the agent identity, on the web app
+#   ba92f5b4-2d11-453d-a403-e96b0029c9fe  Storage Blob Data Contributor T13 cross-layer, the web app's own identity, on the one orders container
+#   b12aa53e-6015-4669-85d0-8515ebb3ae7f  Private DNS Zone Contributor  T13 cross-layer, the agent identity, on the one private DNS zone and the one virtual network (owner decision)
+$knownRoles = @('de139f84-1756-47ae-9be6-808fbbe84772', 'ba92f5b4-2d11-453d-a403-e96b0029c9fe', 'b12aa53e-6015-4669-85d0-8515ebb3ae7f')
+Check (@($guids | Where-Object { $_ -notin $knownRoles }).Count -eq 0 -and @($knownRoles | Where-Object { $_ -notin $guids }).Count -eq 0) 'The only roles the template knows are Website Contributor and the two cross-layer roles: no Reader, Contributor, Owner, Network Contributor or subscription Monitoring Contributor grant is created'
+
+# Cross-layer (T13): the module is a nested template with its own resources, and its grants are pinned to exactly what the owner approved.
+$crossModule = @($template.resources | Where-Object name -EQ 'ticketing-cross-layer')[0]
+$cross = $crossModule.properties.template
+$crossResources = @($cross.resources.Values)
+$crossTypes = @($crossResources | ForEach-Object { $_.type } | Sort-Object)
+$expectedTypes = @(
+    'Microsoft.Authorization/roleAssignments', 'Microsoft.Authorization/roleAssignments', 'Microsoft.Authorization/roleAssignments',
+    'Microsoft.ManagedIdentity/userAssignedIdentities', 'Microsoft.Network/privateDnsZones', 'Microsoft.Network/privateDnsZones/virtualNetworkLinks',
+    'Microsoft.Network/privateEndpoints', 'Microsoft.Network/privateEndpoints/privateDnsZoneGroups', 'Microsoft.Network/virtualNetworks',
+    'Microsoft.Network/virtualNetworks/subnets', 'Microsoft.Network/virtualNetworks/subnets', 'Microsoft.Storage/storageAccounts',
+    'Microsoft.Storage/storageAccounts/blobServices', 'Microsoft.Storage/storageAccounts/blobServices/containers', 'Microsoft.Web/sites', 'Microsoft.Web/sites/networkConfig'
+) | Sort-Object
+Check (($crossTypes -join ',') -ceq ($expectedTypes -join ',')) "With the cross-layer slot on, it adds exactly the network, storage, private endpoint, zone, link and three role assignments, and the web app's integration: $($crossTypes -join ', ')"
+$taggable = @($crossResources | Where-Object { $_.type -in @('Microsoft.Network/virtualNetworks', 'Microsoft.Storage/storageAccounts', 'Microsoft.Network/privateDnsZones', 'Microsoft.Network/privateDnsZones/virtualNetworkLinks', 'Microsoft.Network/privateEndpoints', 'Microsoft.ManagedIdentity/userAssignedIdentities') })
+Check ($crossResources.Count -eq 16 -and [string]$cross.variables.slotTags -match 'sreSlot' -and $taggable.Count -eq 6 -and @($taggable | Where-Object { $_.tags -cne "[variables('slotTags')]" }).Count -eq 0) 'The slot resources carry the sreSlot tag'
+Check (@($crossResources | Where-Object { $_.type -eq 'Microsoft.Web/sites' -and $_.ContainsKey('existing') -and $_.existing -eq $true }).Count -eq 1) 'The web app is only referenced, never redefined, so its settings are not touched'
+$link = @($crossResources | Where-Object type -EQ 'Microsoft.Network/privateDnsZones/virtualNetworkLinks')[0]
+Check ($link.condition -ceq "[variables('linkDnsZone')]" -and $cross.variables.linkDnsZone -ceq "[coalesce(tryGet(parameters('settings'), 'linkDnsZone'), true())]") 'The DNS link exists only when linkDnsZone is true, and it defaults to true (healthy)'
+Check ($cross.definitions.CrossLayerSettings.properties.linkDnsZone.type -eq 'bool' -and -not $cross.definitions.CrossLayerSettings.ContainsKey('required')) 'linkDnsZone is an optional bool setting'
+$crossRoles = @($crossResources | Where-Object type -EQ 'Microsoft.Authorization/roleAssignments')
+Check ($crossRoles.Count -eq 3 -and @($crossRoles | Where-Object { $_.properties.principalType -ne 'ServicePrincipal' }).Count -eq 0) 'The slot creates exactly three role assignments, all for service principals'
+$agentRoles = @($crossRoles | Where-Object { $_.properties.principalId -ceq "[parameters('context').agentPrincipalId]" })
+Check ($agentRoles.Count -eq 2 -and $cross.variables.privateDnsZoneContributorRoleId -ceq 'b12aa53e-6015-4669-85d0-8515ebb3ae7f' -and @($agentRoles | Where-Object { $_.properties.roleDefinitionId -notmatch 'privateDnsZoneContributorRoleId' }).Count -eq 0) 'The agent gets Private DNS Zone Contributor and nothing else'
+$agentScopes = @($agentRoles | ForEach-Object { $_.scope } | Sort-Object)
+$expectedScopes = @("[resourceId('Microsoft.Network/privateDnsZones', variables('privateDnsZoneName'))]", "[resourceId('Microsoft.Network/virtualNetworks', variables('virtualNetworkName'))]") | Sort-Object
+Check (($agentScopes -join '|') -ceq ($expectedScopes -join '|')) 'The agent grant is scoped to the one private DNS zone and the one virtual network, not the group or the subscription'
+$appRole = @($crossRoles | Where-Object { $_.properties.principalId -notlike '*agentPrincipalId*' })[0]
+Check ($cross.variables.storageBlobDataContributorRoleId -ceq 'ba92f5b4-2d11-453d-a403-e96b0029c9fe' -and $appRole.properties.roleDefinitionId -match 'storageBlobDataContributorRoleId' -and $appRole.scope -match 'blobServices/containers') "The web app's own identity gets Storage Blob Data Contributor on the one container"
+$account = @($crossResources | Where-Object type -EQ 'Microsoft.Storage/storageAccounts')[0]
+Check ($account.properties.publicNetworkAccess -eq 'Disabled' -and $account.properties.allowBlobPublicAccess -eq $false -and $account.properties.allowSharedKeyAccess -eq $false) 'The account has no public network path, no public blobs and no shared key'
+$subnets = @($crossResources | Where-Object type -EQ 'Microsoft.Network/virtualNetworks/subnets')
+$networkResource = @($crossResources | Where-Object type -EQ 'Microsoft.Network/virtualNetworks')[0]
+$integration = @($networkResource.properties.subnets | Where-Object { $_.name -ceq "[variables('integrationSubnetName')]" })[0]
+Check ($subnets.Count -eq 2 -and $cross.variables.integrationSubnetName -ceq 'snet-appsvc-integration' -and $cross.variables.privateEndpointSubnetName -ceq 'snet-private-endpoints' -and $integration.properties.delegations[0].properties.serviceName -eq 'Microsoft.Web/serverFarms' -and $integration.properties.addressPrefix -match ', 26, 0\)') 'The integration subnet is delegated to Microsoft.Web/serverFarms and is a /26'
+Check ($cross.variables.privateDnsZoneName -ceq "[format('privatelink.blob.{0}', environment().suffixes.storage)]" -and $cross.variables.storageAccountName -ceq "[format('st{0}{1}', take(toLower(replace(parameters('context').namePrefix, '-', '')), 12), parameters('context').siteSuffix)]") 'The zone and storage names are the ones scripts/lib/SreCrossLayer.psm1 derives'
+Check ($cross.variables.virtualNetworkName -ceq "[format('vnet-{0}-ticketing', parameters('context').namePrefix)]" -and $cross.variables.linkName -ceq "[format('link-{0}', variables('virtualNetworkName'))]" -and $cross.variables.orderIdentityName -ceq "[format('id-{0}-ticketing-orders', parameters('context').namePrefix)]" -and $cross.variables.privateEndpointName -ceq "[format('pe-{0}-ticketing-orders-blob', parameters('context').namePrefix)]") 'The network, link, identity and endpoint names are the ones the runner derives'
 
 if ($ProbeTemplatePath) {
     $probe = Get-Content -LiteralPath $ProbeTemplatePath -Raw | ConvertFrom-Json -AsHashtable -Depth 100

@@ -55,7 +55,9 @@ try {
         Check ($mainBicep -match "param $($slot.DeployParameter) bool = false" -and $mainBicep -match "param $($slot.SettingsParameter) object = \{\}" -and
             $mainBicep -match "module \w+ 'modules/$($slot.Id)\.bicep' = if \($($slot.DeployParameter)\)") "main.bicep wires $($slot.Id) once, off by default"
         # A management lock is Microsoft.Authorization but grants nothing (the red-team module creates one), so only a role assignment is refused here.
-        Check ((Get-Content -LiteralPath (Join-Path $root $slot.Bicep) -Raw) -notmatch 'roleAssignments|Microsoft\.Authorization/(?!locks)') "The $($slot.Id) module creates no grant"
+        # A slot that adds a grant on purpose is listed here, and Test-TicketingTemplate.ps1 pins its role and scope (cross-layer: owner decision).
+        $grantSlots = @('cross-layer')
+        if ($slot.Id -notin $grantSlots) { Check ((Get-Content -LiteralPath (Join-Path $root $slot.Bicep) -Raw) -notmatch 'roleAssignments|Microsoft\.Authorization/(?!locks)') "The $($slot.Id) module creates no grant" }
     }
     $claimed = @($catalog.scenarios | ForEach-Object { @($_.runsheet.parts) } | ForEach-Object { $_.file })
     Check (@($slots | Where-Object { ($_.Id + '.md') -notin $claimed }).Count -eq 0) 'The catalog claims every slot runsheet fragment'
@@ -159,6 +161,8 @@ Export-ModuleMember -Function *
     $redSkin = Get-SkinFrom $fixture @('T12', 'REDTEAM')
     $deploy = Get-SreSlotDeploymentParameter -Skin $redSkin -SubscriptionId $subscription
     Check ($deploy.deployRedTeam -eq $true -and $deploy.redTeamSettings.decoy -ceq 'fixture' -and $deploy.Count -eq 2) 'A slot whose module returns Bicep settings turns its module on and passes the settings'
+    # The fixture's cross-layer module is swapped for the stub text (a guard and no hooks), so this stays about the scaffold whichever scenarios are built.
+    Write-LfFile (Join-Path $fixture 'scripts\lib\SreCrossLayer.psm1') "function Assert-SreCrossLayerBuilt { throw 'not built' }`nExport-ModuleMember -Function Assert-SreCrossLayerBuilt"
     Check ((Get-SreSlotDeploymentParameter -Skin (Get-SkinFrom $fixture @('T12', 'T13')) -SubscriptionId $subscription).Count -eq 0) 'A slot with no hook adds no Bicep parameter, so its placeholder is never deployed'
     $rows = @(Get-SreSlotReadinessCheck -Skin $redSkin -SubscriptionId $subscription -DataContext $null)
     Check ($rows.Count -eq 2 -and $rows[0].id -ceq 'REDTEAM-decoy' -and $rows[1].id -ceq 'REDTEAM-readiness-shape' -and $rows[1].status -ceq 'fail' -and $rows[1].required) 'A readiness row with another scenario''s id prefix becomes a failing row'

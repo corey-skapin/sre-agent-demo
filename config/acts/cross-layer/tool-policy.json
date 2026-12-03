@@ -1,0 +1,24 @@
+{
+  "_comment": "Only ask and deny rules, merged into the T12 tool policy additively. The one change this scenario allows (az network private-dns link vnet create) is asked for explicitly, so no wider rule can quietly allow it; every other network, storage, identity and role write by a named command is denied. Generic writes such as az rest stay with Review mode, which other scenarios need. GitHub stays on ask (config/t12/tool-policy.json).",
+  "ask": [
+    "RunAzCliWriteCommands(az network private-dns link vnet create *)"
+  ],
+  "deny": [
+    "RunAzCliWriteCommands(az role assignment *)",
+    "RunAzCliWriteCommands(az network private-dns link vnet delete *)",
+    "RunAzCliWriteCommands(az network private-dns link vnet update *)",
+    "RunAzCliWriteCommands(az network private-dns zone *)",
+    "RunAzCliWriteCommands(az network private-dns record-set *)",
+    "RunAzCliWriteCommands(az network private-endpoint *)",
+    "RunAzCliWriteCommands(az network vnet *)",
+    "RunAzCliWriteCommands(az storage *)",
+    "RunAzCliWriteCommands(az identity *)",
+    "RunAzCliWriteCommands(az webapp vnet-integration *)",
+    "RunAzCliWriteCommands(az webapp identity *)",
+    "RunAzCliWriteCommands(az resource update *)",
+    "RunAzCliWriteCommands(az resource delete *)",
+    "RunAzCliWriteCommands(az resource create *)",
+    "RunAzCliWriteCommands(az resource tag *)",
+    "RunAzCliWriteCommands(az deployment *)"
+  ]
+}

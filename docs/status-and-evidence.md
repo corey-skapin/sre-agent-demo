@@ -83,3 +83,14 @@ held no identifier, whether Copilot's pull request carried a test that failed on
 passed on the fix, how long `Check` took, whether CI needed approval, and whether the agent
 proposed the second card only after you gave it the evidence. What is unproven is listed on
 [the prove depth's page](friday-prove.md#what-is-proven-and-what-is-not).
+
+## T13 cross-layer
+
+**Built and tested offline only. Nothing has run live.** The Bicep compiles and its compiled
+resource list and grants are pinned by tests, and the runner, the card check, the link toggle,
+the readiness rows and the removal order run against a mocked Azure. No deployment, no
+Prepare, no Start, no card, no recovery and no pull request has happened, and no time has
+been measured: not the build, not the time to the card, not the recovery, not a DNS cache
+delay, not the grant delay for its two scopes. The catalog keeps `to-build` until a live
+window runs it once. What that window must check is
+[listed on the page](t13-cross-layer.md#what-the-live-window-must-check).

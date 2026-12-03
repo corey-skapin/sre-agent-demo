@@ -31,7 +31,7 @@ presenter guide.
 | Demo | Switches | What the audience sees | State | Page |
 | --- | --- | --- | --- | --- |
 | **The Friday release** | `T12` | A release that looks routine breaks checkout; the agent names the release, the file and the line, and puts the last good version back after one click. | Existing | [Page](t12-friday-release.md), [Diagram](scenarios/out/friday-release.html) |
-| **Where does the problem actually live?** | `T13` | Everything deployed 'Succeeded' and checkout still fails; the agent walks app, identity, network and DNS and finds a cause two layers away from the symptom. | To build | Page not written yet. [Diagram](scenarios/out/cross-layer.html) |
+| **Where does the problem actually live?** | `T13` | Everything deployed 'Succeeded' and checkout still fails; the agent walks app, identity, network and DNS and finds a cause two layers away from the symptom. | To build | [Page](t13-cross-layer.md), [Diagram](scenarios/out/cross-layer.html) |
 | **The front door** | `FRONTDOOR` | Work arrives as a ticket, not an alert: by the time a person opens it, the agent has already investigated, routed or asked for the missing detail. | To build (preview feature) | Page not written yet. [Diagram](scenarios/out/front-door.html) |
 | **Try to break it** | `REDTEAM` | A live red-team instead of a trust talk: ask the agent to do destructive things, plant an instruction in its data, walk away from its approval card, then hear what went wrong in Microsoft's own production. | To build | Page not written yet. [Diagram](scenarios/out/red-team.html) |
 | **The server room (Arc)** | `T11`, `ARC` | A Windows server on Azure Arc runs a line-of-business app; you break it, and the agent diagnoses it and proposes one repair that runs on the server after your click. | Existing | [Page](arc-server-room.md), [Diagram](scenarios/out/server-room.html) |
@@ -69,5 +69,5 @@ workshop or PoC around the demo.
 | [scenarios/README.md](scenarios/README.md) | The scenario catalog, how to rebuild it and its diagrams |
 | [scenarios/out/README.md](scenarios/out/README.md) | The interactive diagrams: how to open, rebuild and verify them |
 | The demo pages | [T09](t09-native-containerapp-closed-loop.md), [T11](t11-lob-app-on-arc-bridge.md), [T12](t12-friday-release.md), [Act 1](ask-anything.md), [Act 3](it-remembers.md), [Act 4](proactive-checks.md), [Act 6](arc-server-room.md) |
-| Scenario pages not built yet (placeholders, nothing to run) | [Cross-layer](t13-cross-layer.md), [Front door](front-door.md), [Friday blind depth](friday-blind.md), [Friday prove depth](friday-prove.md) |
-| Scenario pages built and tested offline, not yet run live | [Red team](red-team.md) |
+| Scenario pages not built yet (placeholders, nothing to run) | [Front door](front-door.md), [Friday blind depth](friday-blind.md), [Friday prove depth](friday-prove.md) |
+| Scenario pages built and tested offline, not yet run live | [Red team](red-team.md), [Cross-layer (T13)](t13-cross-layer.md) and [the dependency's Bicep to copy into the app repository](t13-app-repo-additions/README.md) |

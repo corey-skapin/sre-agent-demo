@@ -79,7 +79,7 @@ function Get-SreReadinessReport {
         $releaseGrants = @()
         if (Test-SreReleaseScenario -Skin $skin) {
             $release = Get-SreReleaseSettings -Skin $skin -SubscriptionId $SubscriptionId
-            $releaseGrants = @(Get-SreReleaseKnownGrants -Settings $release)
+            $releaseGrants = @(Get-SreReleaseGrantsForSkin -Skin $skin -SubscriptionId $SubscriptionId)
             $groups += $release.resourceGroup
         }
         $base = "/subscriptions/$SubscriptionId/resourceGroups"
