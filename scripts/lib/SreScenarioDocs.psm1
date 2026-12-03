@@ -38,7 +38,7 @@ function Get-SreSwitchText {
 }
 
 function Get-SreScenarioNeedsSentence {
-    param([Parameter(Mandatory)][object]$Scenario, [object]$Catalog = (Get-SreScenarioCatalog))
+    param([Parameter(Mandatory)][object]$Scenario)
     $text = Get-SreScenarioNeedsText -Scenario $Scenario
     return $text.Substring(0, 1).ToUpperInvariant() + $text.Substring(1)
 }
@@ -58,7 +58,7 @@ function Get-SrePickYourDemoTable {
     foreach ($s in ($Catalog.scenarios | Sort-Object { [int]$_.order })) {
         $links = Get-SreScenarioLink -Scenario $s
         $page = if ($s.status.state -eq 'to-build' -or $links.Page -eq 'Page not written yet') { "$($links.Page). $($links.Diagram)" } else { "$($links.Page), $($links.Diagram)" }
-        $rows.Add("| **$(ConvertTo-SreTableCell $s.name)** ($(Get-SreSwitchText $s)) | $(ConvertTo-SreTableCell $s.pitch) | $(ConvertTo-SreTableCell (Get-SreScenarioNeedsSentence -Scenario $s -Catalog $Catalog)) | $(Get-SreStateCell -Scenario $s -Catalog $Catalog) | $page |")
+        $rows.Add("| **$(ConvertTo-SreTableCell $s.name)** ($(Get-SreSwitchText $s)) | $(ConvertTo-SreTableCell $s.pitch) | $(ConvertTo-SreTableCell (Get-SreScenarioNeedsSentence -Scenario $s)) | $(Get-SreStateCell -Scenario $s -Catalog $Catalog) | $page |")
     }
     return ($rows -join "`n")
 }
@@ -101,7 +101,7 @@ function Get-SreChoosingADemoPage {
         $lines.Add('')
         $lines.Add("- **Switches:** $(Get-SreSwitchText $s)")
         $lines.Add("- **State:** $(Get-SreStateCell -Scenario $s -Catalog $Catalog). $($s.status.summary)")
-        $lines.Add("- **Needs:** $(Get-SreScenarioNeedsSentence -Scenario $s -Catalog $Catalog)")
+        $lines.Add("- **Needs:** $(Get-SreScenarioNeedsSentence -Scenario $s)")
         $arc = if ($s.needs.arc.today) { 'needs the Arc estate today' } else { 'does not need the Arc estate' }
         $arcTarget = if ($s.needs.arc.target) { 'the target design keeps it' } else { 'the target design can run it on a small stand-alone base' }
         $lines.Add("- **Arc estate:** $arc; $arcTarget.")
