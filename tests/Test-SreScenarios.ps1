@@ -254,6 +254,33 @@ try {
     Set-Content -LiteralPath $localSkin -Value $plainSkin -NoNewline
     $null = & $noGitSelect -Select ask-anything -SkinPath $localSkin
     Check ((Get-Content -LiteralPath $localSkin -Raw) -match '"requiredScenarios": \["ASK"\]') 'Without .git a skin under .local is still writable'
+    # The same file in another form must be refused too: relative paths with '..', and (on Windows) 8.3 short names.
+    $here = Get-Location
+    try {
+        Set-Location -LiteralPath $work
+        Reject { & $noGitSelect -Select ask-anything -SkinPath (Join-Path 'no-git' 'config\..\config\demo-skin.json') } 'ships as a template' 'A relative path with .. segments to the shipped skin is refused'
+        Reject { & $noGitSelect -Select ask-anything -SkinPath (Join-Path 'no-git' 'scripts\..\my-skin.json') } 'not a git repository' 'A relative path with .. segments to a file in the repo is refused'
+        Set-Location -LiteralPath (Join-Path $noGit 'scripts')
+        Reject { & $noGitSelect -Select ask-anything -SkinPath '..\config\demo-skin.json' } 'ships as a template' 'A path relative to the scripts folder is refused'
+    } finally { Set-Location -LiteralPath $here }
+    if ($IsWindows) {
+        $fso = New-Object -ComObject Scripting.FileSystemObject
+        $shortShipped = $fso.GetFile((Join-Path $noGit 'config\demo-skin.json')).ShortPath
+        $shortMine = $fso.GetFile($insideCopy).ShortPath
+        if ($shortShipped -notmatch '~' -or $shortMine -eq $insideCopy) {
+            Write-Host 'SKIPPED: 8.3 short names are disabled on this volume, so the short-path guard cases did not run.'
+        } else {
+            Reject { & $noGitSelect -Select ask-anything -SkinPath $shortShipped } 'ships as a template' 'The shipped skin given as an 8.3 short path is refused'
+            Reject { & $noGitSelect -Select ask-anything -SkinPath $shortMine } 'not a git repository' 'A file in the repo given as an 8.3 short path is refused'
+            Check ((Get-Content -LiteralPath (Join-Path $noGit 'config\demo-skin.json') -Raw) -ceq $shippedBefore) 'The shipped skin is untouched after the short-path attempts'
+        }
+    }
+    if (-not $IsWindows) {
+        $link = Join-Path $work 'link-to-copy'
+        New-Item -ItemType SymbolicLink -Path $link -Target $noGit | Out-Null
+        Reject { & $noGitSelect -Select ask-anything -SkinPath (Join-Path $link 'config/demo-skin.json') } 'ships as a template' 'The shipped skin reached through a symbolic link is refused'
+        Reject { & $noGitSelect -Select ask-anything -SkinPath (Join-Path $link 'my-skin.json') } 'not a git repository' 'A file in the repo reached through a symbolic link is refused'
+    }
     $outside = Join-Path $work 'outside-skin.json'
     Set-Content -LiteralPath $outside -Value $plainSkin -NoNewline
     $null = & $noGitSelect -Select ask-anything -SkinPath $outside

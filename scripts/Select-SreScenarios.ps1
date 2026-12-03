@@ -53,10 +53,43 @@ function Get-Scenario([string]$Id) {
     return $found[0]
 }
 function Get-StatusText($s) { "$(Get-SreStateLabel -State $s.status.state -Catalog $catalog)" + $(if ($s.status.preview -or @($s.needs['previewFeatures']).Count) { ', preview feature' } else { '' }) }
+function Get-CanonicalPath([string]$Path) {
+    # One form for every path, so a short 8.3 name, a relative '..' segment or a link cannot make the same file look like a different one.
+    $full = [IO.Path]::GetFullPath($Path)
+    if ($IsWindows -and $full.Contains('~')) {
+        try {
+            if (-not ('SreSelectNative' -as [type])) {
+                Add-Type -Namespace '' -Name 'SreSelectNative' -MemberDefinition '[System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] public static extern uint GetLongPathName(string shortPath, System.Text.StringBuilder longPath, uint bufferLength);'
+            }
+            $builder = [Text.StringBuilder]::new(32768)
+            if ([SreSelectNative]::GetLongPathName($full, $builder, [uint32]$builder.Capacity) -gt 0) { $full = $builder.ToString() }
+        } catch { Write-Verbose "Could not expand short names in ${full}: $($_.Exception.Message)" }
+    }
+    $separator = [IO.Path]::DirectorySeparatorChar
+    $current = [IO.Path]::GetPathRoot($full)
+    foreach ($segment in $full.Substring($current.Length).Split($separator, [StringSplitOptions]::RemoveEmptyEntries)) {
+        $current = Join-Path $current $segment
+        if (-not (Test-Path -LiteralPath $current)) { continue }
+        $item = Get-Item -LiteralPath $current -Force
+        if ($item.LinkTarget) {
+            $target = $item.ResolveLinkTarget($true)
+            if ($target) { $current = $target.FullName }
+        }
+    }
+    return $current.TrimEnd('\', '/')
+}
 function Get-SkinWriteRefusal([string]$FullPath) {
     # Returns why this file must not be written, or $null when it may be. It fails closed: when it cannot tell, it refuses.
-    $root = [IO.Path]::GetFullPath($repoRoot).TrimEnd('\', '/')
     $separator = [IO.Path]::DirectorySeparatorChar
+    $root = Get-CanonicalPath $repoRoot
+    $FullPath = Get-CanonicalPath $FullPath
+    # A file named like a shipped skin, in a folder named config that holds the skin schema, is refused wherever the repo appears to be.
+    $leaf = Split-Path $FullPath -Leaf
+    $folder = Split-Path $FullPath -Parent
+    if ($leaf -match '(^|\.)demo-skin\.json$|~' -and (Split-Path $folder -Leaf) -ieq 'config' -and (Test-Path -LiteralPath (Join-Path $folder 'demo-skin.schema.json'))) {
+        $shownAs = if ($FullPath.StartsWith($root + $separator, [StringComparison]::OrdinalIgnoreCase)) { [IO.Path]::GetRelativePath($root, $FullPath) } else { $leaf }
+        return "Refusing to write to ${shownAs}: it is a skin this repo ships as a template. Copy it to a private folder outside the repo as sre-skin.json and pass that."
+    }
     if (-not $FullPath.StartsWith($root + $separator, [StringComparison]::OrdinalIgnoreCase)) { return $null }
     $relative = [IO.Path]::GetRelativePath($root, $FullPath)
     $shipped = @('config\demo-skin.json') + @(Get-ChildItem -LiteralPath (Join-Path $root 'config') -Filter '*.demo-skin.json' -File -ErrorAction SilentlyContinue | ForEach-Object { "config\$($_.Name)" })
@@ -67,7 +100,7 @@ function Get-SkinWriteRefusal([string]$FullPath) {
     $ownRepo = $false
     if ($git) {
         $top = (& git -C $root rev-parse --show-toplevel 2>$null)
-        if ($LASTEXITCODE -eq 0 -and $top) { $ownRepo = ([IO.Path]::GetFullPath($top).TrimEnd('\', '/') -ieq $root) }
+        if ($LASTEXITCODE -eq 0 -and $top) { $ownRepo = ((Get-CanonicalPath $top) -ieq $root) }
     }
     if ($ownRepo) {
         & git -C $root ls-files --error-unmatch -- $relative 2>$null | Out-Null
