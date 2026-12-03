@@ -100,7 +100,7 @@ The retained subscription Monitoring Contributor grant already gives the agent `
 Everything [T12](t12-friday-release.md#prerequisites) needs, plus:
 
 - The T12 workload deployed and its alert working, with App Service quota in the region your skin names.
-- A release of the app that has the order store. It is in the app repository's `main` branch but not in `v1.1.0` to `v1.3.0`; the lanes page proposes `v1.4.0`. `Prepare` stops and says so if the release cannot be downloaded.
+- A release of the app that has the order store. It is in the app repository's `main` branch but not in `v1.1.0` to `v1.3.0`. It ships in `v1.4.0`, which the app repository has prepared but not yet tagged, so create that tag first. From `v1.4.0` the default checkout is healthy without a payment gateway, so the link is the only fault. `Prepare` stops and says so if the release cannot be downloaded.
 - The dependency's Bicep in the app repository, so the agent can read it. [The files to copy](t13-app-repo-additions/README.md) are in this repository.
 - A decision from the owner on [the new grant](#new-grant-owner-decision).
 
@@ -128,7 +128,7 @@ Follow [T12 step 3](t12-friday-release.md#3-deploy-the-sre-agent). The apply add
 .\scripts\Invoke-CrossLayer.ps1 -SubscriptionId <SUBSCRIPTION_ID> -TenantId <TENANT_ID> -SkinPath <PRIVATE_LAB_FOLDER>\sre-skin.json -Action Prepare -WhatIf
 ```
 
-Prepare checks the dependency exists, restores the link if a past run left it absent, attaches the order identity, sets `ORDER_STORE_ACCOUNT_URL`, `ORDER_STORE_CONTAINER`, `ORDER_STORE_CLIENT_ID` and `PAYMENT_GATEWAY_SIMULATE=true` (the app needs a gateway, or a simulated one), points the app at `-AppVersion`, then proves five checkouts succeed. It sets only the settings that differ, never prints a setting, and warns if a SAS token is set. A 403 or a 500 right after the settings is usually the app's storage role not working yet; Prepare waits up to `-HealthyTimeoutMinutes` and does not let you Start until checkout passes.
+Prepare checks the dependency exists, restores the link if a past run left it absent, attaches the order identity, sets `ORDER_STORE_ACCOUNT_URL`, `ORDER_STORE_CONTAINER` and `ORDER_STORE_CLIENT_ID`, points the app at `-AppVersion`, then proves five checkouts succeed. It sets no payment setting: a default v1.4.0 checkout is healthy, because an unset `PAYMENT_GATEWAY_URL` simulates the authorisation and `PAYMENT_GATEWAY_REQUIRED` stays unset. With the link missing, the only part of checkout that fails is the order-store write; the payment step still passes. It sets only the settings that differ, never prints a setting, and warns if a SAS token is set. A 403 or a 500 right after the settings is usually the app's storage role not working yet; Prepare waits up to `-HealthyTimeoutMinutes` and does not let you Start until checkout passes.
 
 Prepare does not deploy the dependency itself. `Deploy-TicketingWorkload.ps1` is the one deploy path, with the quota check and the group ownership check.
 

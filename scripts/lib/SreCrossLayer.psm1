@@ -12,7 +12,7 @@ Import-Module (Join-Path $PSScriptRoot 'SreFridayRelease.psm1')
 #   Get-SreCrossLayerTicketingSettings, Get-SreCrossLayerActsSettings, Get-SreCrossLayerKnownGrants, Get-SreCrossLayerReadinessCheck, Invoke-SreCrossLayerPreRemove.
 # Everything else is for scripts/Invoke-CrossLayer.ps1. Nothing here has run against a live subscription.
 $script:ZoneContributorRoleId = 'b12aa53e-6015-4669-85d0-8515ebb3ae7f'
-$script:OrderSettingNames = @('ORDER_STORE_ACCOUNT_URL', 'ORDER_STORE_CONTAINER', 'ORDER_STORE_CLIENT_ID', 'PAYMENT_GATEWAY_SIMULATE')
+$script:OrderSettingNames = @('ORDER_STORE_ACCOUNT_URL', 'ORDER_STORE_CONTAINER', 'ORDER_STORE_CLIENT_ID')
 $script:EventOrder = @('linkRemoved', 'firstFailure', 'alertFired', 'threadCreated', 'firstAgentMessage', 'cardPending', 'cardCompleted', 'linkRestored', 'healthyAgain', 'alertResolved')
 $script:EventLabels = @{
     linkRemoved = 'DNS link removed'; firstFailure = 'first failed checkout'; alertFired = 'alert fired'; threadCreated = 'investigation thread created'
@@ -296,7 +296,7 @@ function Get-CrossLayerAppSettingState {
     )
     $desired = [ordered]@{
         ORDER_STORE_ACCOUNT_URL = $Names.storageUrl; ORDER_STORE_CONTAINER = $Names.containerName
-        ORDER_STORE_CLIENT_ID = $ClientId; PAYMENT_GATEWAY_SIMULATE = 'true'; WEBSITE_RUN_FROM_PACKAGE = $PackageUrl
+        ORDER_STORE_CLIENT_ID = $ClientId; WEBSITE_RUN_FROM_PACKAGE = $PackageUrl
     }
     $listed = @(Get-CrossLayerJson -SubscriptionId $SubscriptionId -Arguments @('webapp', 'config', 'appsettings', 'list', '--resource-group', $Names.resourceGroup, '--name', $Names.appName))
     $current = @{}
@@ -580,7 +580,7 @@ function Get-SreCrossLayerReadinessCheck {
 
     $state = $null
     try { $state = Get-CrossLayerAppSettingState -SubscriptionId $SubscriptionId -Names $names -ClientId '00000000-0000-0000-0000-000000000000' -PackageUrl 'unused' } catch { $null = $_ }
-    $wired = $state -and $state.current.ContainsKey('ORDER_STORE_ACCOUNT_URL') -and $state.current['ORDER_STORE_ACCOUNT_URL'] -ceq $names.storageUrl -and $state.current['PAYMENT_GATEWAY_SIMULATE'] -ceq 'true'
+    $wired = $state -and $state.current.ContainsKey('ORDER_STORE_ACCOUNT_URL') -and $state.current['ORDER_STORE_ACCOUNT_URL'] -ceq $names.storageUrl
     & $add 'T13-app-settings' $names.appId $(if ($wired) { 'pass' } else { 'pending' }) 'ORDER_STORE_ACCOUNT_URL points at the account (Invoke-CrossLayer.ps1 -Action Prepare sets it)' $(if ($state) { @($state.current.Keys | Where-Object { $_ -in $script:OrderSettingNames }) } else { 'not readable' }) 'Not an error before Prepare. A SAS token must never be set: the app signs in with its managed identity.' $false
     return @($rows.ToArray())
 }

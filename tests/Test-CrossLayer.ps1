@@ -53,6 +53,8 @@ try {
     $page = Read-Lf 'docs\t13-cross-layer.md'
     foreach ($heading in 'What you will show', 'What is proven', 'Measured nothing', 'New grant') { Check ($page -match [regex]::Escape($heading)) "The page has the section '$heading'" }
     Check ($page -match 'Private DNS Zone Contributor' -and $page -notmatch '\u2014') 'The page names the role of the new grant and uses no em dash'
+    Check ($page -match 'It sets no payment setting' -and $page -match 'default v1\.4\.0 checkout is healthy' -and $page -match 'only part of checkout that fails is the order-store write') 'The page says Prepare sets no payment setting and that, with the link missing, the order-store write is what fails'
+    Check (@(@('scripts\Invoke-CrossLayer.ps1', 'scripts\lib\SreCrossLayer.psm1', 'docs\t13-cross-layer.md', 'tests\Test-CrossLayer.ps1') | Where-Object { (Read-Lf $_) -match ('PAYMENT_GATEWAY_SIM' + 'ULATE') }).Count -eq 0) 'Nothing in the T13 runner, module, page or tests uses the payment flag that v1.4.0 removed'
     foreach ($path in 'config\acts\cross-layer\skills\cross-layer-rca.md', 'config\acts\cross-layer\instructions.txt', 'config\acts\cross-layer\tool-policy.json', 'docs\t13-app-repo-additions\README.md', 'docs\t13-app-repo-additions\infra\orders-store\main.bicep') {
         Check ((Test-Path -LiteralPath (Join-Path $root $path) -PathType Leaf) -and (Read-Lf $path) -notmatch '\u2014') "$path exists and uses no em dash"
     }
@@ -305,11 +307,11 @@ try {
     # --- App settings and identity: only what differs, and no setting is printed ------------------------------------------------------------------
     $package = Get-SreReleasePackageUrl -Settings $release -Version 'v1.4.0'
     $state = Get-CrossLayerAppSettingState -SubscriptionId $subscription -Names $names -ClientId $orderClient -PackageUrl $package
-    Check (($state.differ -join ',') -ceq 'ORDER_STORE_ACCOUNT_URL,ORDER_STORE_CONTAINER,ORDER_STORE_CLIENT_ID,PAYMENT_GATEWAY_SIMULATE,WEBSITE_RUN_FROM_PACKAGE' -and -not $state.sasPresent) 'All five settings differ on a fresh app, and none is a SAS token'
+    Check (($state.differ -join ',') -ceq 'ORDER_STORE_ACCOUNT_URL,ORDER_STORE_CONTAINER,ORDER_STORE_CLIENT_ID,WEBSITE_RUN_FROM_PACKAGE' -and -not $state.sasPresent) 'All four settings differ on a fresh app, none is a SAS token and none is a payment setting'
     $global:CrossCalls.Clear()
     $changed = @(Set-CrossLayerAppSetting -SubscriptionId $subscription -Names $names -State $state -ClientId $orderClient -PackageUrl $package)
     $setCall = @($global:CrossCalls | Where-Object { $_ -like 'webapp config appsettings set*' })
-    Check ($changed.Count -eq 5 -and $setCall.Count -eq 1 -and $setCall[0] -match "ORDER_STORE_ACCOUNT_URL=$([regex]::Escape($names.storageUrl))" -and $setCall[0] -match "ORDER_STORE_CLIENT_ID=$orderClient" -and $setCall[0] -match ' -o none ' -and $setCall[0] -notmatch 'InstrumentationKey|NODE_OPTIONS') 'One write sets the five settings, prints nothing and touches no other setting'
+    Check ($changed.Count -eq 4 -and $setCall.Count -eq 1 -and $setCall[0] -match "ORDER_STORE_ACCOUNT_URL=$([regex]::Escape($names.storageUrl))" -and $setCall[0] -match "ORDER_STORE_CLIENT_ID=$orderClient" -and $setCall[0] -match ' -o none ' -and $setCall[0] -notmatch 'InstrumentationKey|NODE_OPTIONS') 'One write sets the four settings, prints nothing and touches no other setting'
     Check ($global:CrossState.settings['APPLICATIONINSIGHTS_CONNECTION_STRING'] -ceq 'InstrumentationKey=00000000-secret' -and $global:CrossState.settings['NODE_OPTIONS'] -ceq '--enable-source-maps') 'The other app settings are untouched'
     $global:CrossCalls.Clear()
     $second = Get-CrossLayerAppSettingState -SubscriptionId $subscription -Names $names -ClientId $orderClient -PackageUrl $package
@@ -331,7 +333,7 @@ try {
     $global:CrossState.setMode = 'error-effect'
     $global:CrossCalls.Clear()
     $viaReadBack = @(Set-CrossLayerAppSetting -SubscriptionId $subscription -Names $names -State $fresh -ClientId $orderClient -PackageUrl $package 3>$null)
-    Check ($viaReadBack.Count -eq 5 -and @($global:CrossCalls | Where-Object { $_ -like 'webapp config appsettings set*' }).Count -eq 1) 'A settings write that errors but took effect is read back as done, without a second write'
+    Check ($viaReadBack.Count -eq 4 -and @($global:CrossCalls | Where-Object { $_ -like 'webapp config appsettings set*' }).Count -eq 1) 'A settings write that errors but took effect is read back as done, without a second write'
     $global:CrossState.assignMode = 'error-noeffect'
     Throws { Add-CrossLayerIdentity -SubscriptionId $subscription -Names $names } '(?s)not attached after the assignment.*not repeated' 'An identity assignment that fails with no effect says so'
     $global:CrossState.assignMode = 'error-effect'
@@ -411,7 +413,7 @@ try {
     $output = (& $runRunner 'Prepare' @{ HealthyTimeoutMinutes = 5 }) -join "`n"
     $order = @($global:CrossCalls | Where-Object { $_ -match '^network private-dns link vnet create|^webapp identity assign|^webapp config appsettings set' } | ForEach-Object { ($_ -split ' ')[0..3] -join ' ' })
     Check (($order -join '|') -ceq 'network private-dns link vnet|webapp identity assign --resource-group|webapp config appsettings set') 'Prepare creates the missing link, attaches the identity, then sets the settings, once each'
-    Check ($global:CrossState.links.Count -eq 1 -and $global:CrossState.attached -and $global:CrossState.serving -ceq '1.4.0' -and $global:CrossState.settings['PAYMENT_GATEWAY_SIMULATE'] -ceq 'true') 'The link, the identity, the release and the simulated gateway are in place'
+    Check ($global:CrossState.links.Count -eq 1 -and $global:CrossState.attached -and $global:CrossState.serving -ceq '1.4.0' -and @($global:CrossState.settings.Keys | Where-Object { $_ -like 'PAYMENT_GATEWAY*' }).Count -eq 0) 'The link, the identity and the release are in place, and no payment setting was written (the default v1.4.0 checkout is healthy)'
     Check ($output -match 'Checkout is healthy: 5 of 5' -and $output -match 'a new role can take many minutes' -and $output -notmatch 'InstrumentationKey') 'Prepare waited out the 403s, proved five checkouts and printed no app setting value'
     $global:CrossCalls.Clear()
     $output = (& $runRunner 'Prepare') -join "`n"
@@ -481,7 +483,6 @@ try {
     $global:CrossState.grants[$names.privateDnsZoneId] = $true
     $global:CrossState.grants[$names.virtualNetworkId] = $true
     foreach ($key in 'ORDER_STORE_ACCOUNT_URL') { $global:CrossState.settings[$key] = $names.storageUrl }
-    $global:CrossState.settings['PAYMENT_GATEWAY_SIMULATE'] = 'true'
     $rows = @(Get-SreSlotReadinessCheck -Skin $skin -SubscriptionId $subscription -DataContext $null)
     Restore-CrossLayerModule
     $byId = @{}

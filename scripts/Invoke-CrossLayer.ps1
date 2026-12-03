@@ -73,7 +73,7 @@ $names = Get-SreCrossLayerName -Skin $skin -SubscriptionId $SubscriptionId
 $agentGroup = "rg-$($skin.azure.namePrefix)-sre"
 $agentName = [string]$skin.labels.agentName
 $packageUrl = Get-SreReleasePackageUrl -Settings $release -Version $AppVersion
-$orderSettingNames = @('ORDER_STORE_ACCOUNT_URL', 'ORDER_STORE_CONTAINER', 'ORDER_STORE_CLIENT_ID', 'PAYMENT_GATEWAY_SIMULATE')
+$orderSettingNames = @('ORDER_STORE_ACCOUNT_URL', 'ORDER_STORE_CONTAINER', 'ORDER_STORE_CLIENT_ID')
 
 function Write-Line {
     # Progress text for the person running this, on the information stream so it can be captured and silenced.
