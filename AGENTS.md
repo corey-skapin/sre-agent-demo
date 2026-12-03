@@ -51,7 +51,7 @@ Units per hour) until it's parked.
 
 Run from the repo root as `.\scripts\NAME.ps1`, each with `-SubscriptionId`, `-TenantId` and `-SkinPath`
 ([every option](docs/build-and-lifecycle.md)); `Select-SreScenarios.ps1`, `Update-ScenarioDocs.ps1` and
-`New-PresenterRunsheet.ps1` are offline and take none.
+`New-PresenterRunsheet.ps1` are offline and need no `-SubscriptionId` or `-TenantId`.
 
 - **Build:** `Deploy-SreAgent.ps1 -WhatIf`, show the preview, then
   `Deploy-SreAgent.ps1 -ApproveParentCreation -GrantAzureMonitorAlertAccess -ConfigurationBackupPath <NEW_FILE_OUTSIDE_REPO.json>`.
@@ -71,8 +71,8 @@ Run from the repo root as `.\scripts\NAME.ps1`, each with `-SubscriptionId`, `-T
 - **Acts:** `ASK`, `MEMORY`, `PROACTIVE` and `ARC` add skills, notes, paused tasks and one Arc repair script, no grant;
   `PROACTIVE` needs `T12`, `ARC` needs `T11`. Run a task or fault only when asked; export notes before parking
   ([Act 4](docs/proactive-checks.md), [Act 6](docs/arc-server-room.md)).
-- **Present:** `New-PresenterRunsheet.ps1` ([how](docs/ai-deploy-handbook.md#your-presenter-guide)); add
-  `requiredScenarios` to the context so the guide holds only what was built.
+- **Present:** `New-PresenterRunsheet.ps1 -SkinPath <PRIVATE_LAB_FOLDER>\sre-skin.json`: the guide then holds only
+  the scenarios you selected ([how](docs/ai-deploy-handbook.md#your-presenter-guide)).
 
 ## Safety
 

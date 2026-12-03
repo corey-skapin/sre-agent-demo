@@ -5,7 +5,7 @@
 come here for the exact configuration, the protocol pin and troubleshooting. To present a
 demo that is already set up,
 open the generated `.local/presenter-runsheet.md` (built from
-[the SRE guide source](../config/runsheet/base-investigations.md)); you don't need the setup commands
+[the SRE guide source](../config/runsheet/base-investigations-opening.md)); you don't need the setup commands
 below. [The docs map](README.md) has the reading order.
 
 ## Setup path at a glance

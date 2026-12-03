@@ -107,7 +107,7 @@ function Test-SreScenarioCatalog {
             $fragments.Add($file)
             if ($file -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]*\.md$') { $errors.Add("${sid}: runsheet part file name is not a plain .md name: $file"); continue }
             if ($RepoRoot -and -not (Test-Path -LiteralPath (Join-Path $RepoRoot "config\runsheet\$file") -PathType Leaf)) { $errors.Add("${sid}: runsheet fragment config/runsheet/$file is missing") }
-            foreach ($switch in @($part.switches)) { if ($switch -cnotin $switches) { $errors.Add("${sid}: runsheet part $file names unknown switch $switch") } }
+            foreach ($switch in @($part.switches) + @($part['with']) + @($part['without'])) { if ($switch -and $switch -cnotin $switches) { $errors.Add("${sid}: runsheet part $file names unknown switch $switch") } }
         }
     }
     if (@($orders | Select-Object -Unique).Count -ne $orders.Count) { $errors.Add('catalog: two scenarios share a runsheet order') }
@@ -139,7 +139,7 @@ function Get-SreSwitchTrait {
 function Get-SreSwitchList {
     <#
     .SYNOPSIS
-    Switches by kind (workload, module, legacy) or by a true boolean trait (baseHandler, responsePlan, arcMachine), in catalog order.
+    Switches by kind (workload, module, legacy) or by a true boolean trait (baseHandler, responsePlan, arcMachine, walkthrough), in catalog order.
     #>
     [CmdletBinding()]
     param([ValidateSet('workload', 'module', 'legacy')][string]$Kind, [string]$Trait, [object]$Catalog = (Get-SreScenarioCatalog))

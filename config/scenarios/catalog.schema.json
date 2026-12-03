@@ -43,6 +43,8 @@
           "baseHandler": { "type": "boolean", "description": "Uses the shared handler instructions." },
           "responsePlan": { "type": "boolean", "description": "Gets its own Review-mode response plan." },
           "arcMachine": { "type": "boolean", "description": "Reads sre.targetArcMachine." },
+          "walkthrough": { "type": "boolean", "description": "Has a scene in the presenter walk-through (config/runsheet/base-investigations-*.md)." },
+          "context": { "type": "array", "items": { "type": "string" }, "description": "Presenter-context fields the guide needs once this switch is selected." },
           "needs": {
             "type": "array",
             "description": "Switches that must also be on, with the reason and page used in the error message.",
@@ -189,7 +191,7 @@
           "required": ["order", "parts"],
           "properties": {
             "order": { "type": "integer", "description": "Position in the assembled runsheet. Not the catalog order: the guide runs the walk-through first, then the acts in act order." },
-            "parts": { "type": "array", "items": { "type": "object", "required": ["file", "switches"], "properties": { "file": { "type": "string" }, "slot": { "type": "string", "description": "Omit for a block of its own; a named slot is spliced into a placeholder in another fragment." }, "switches": { "type": "array", "items": { "type": "string" }, "description": "The fragment is included when any of these switches is selected." } } } }
+            "parts": { "type": "array", "items": { "type": "object", "required": ["file", "switches"], "properties": { "file": { "type": "string" }, "slot": { "type": "string", "description": "Omit for a block of its own; a named slot is spliced into a placeholder in another fragment." }, "switches": { "type": "array", "items": { "type": "string" }, "description": "The fragment is included when any of these switches is selected." }, "with": { "type": "array", "items": { "type": "string" }, "description": "And all of these are selected too." }, "without": { "type": "array", "items": { "type": "string" }, "description": "And none of these is selected." }, "actual": { "type": "boolean", "description": "Test what you selected, not the narrative set (an older saved guide always narrated SQL)." } } } }
           }
         },
         "links": {

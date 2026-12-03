@@ -1,7 +1,13 @@
+# SRE demo: investigate, review, verify
+
+Follow this guide from top to bottom. Setup fills the names and links into
+`.local/presenter-runsheet.md`; open that local copy for the presentation.
+Context recorded: **2026-10-27T00:00:00Z**. These saved links do not certify current health.
+
 ## This afternoon: verified existing investigations
 
-Before presenting, open [{{agentName}}]({{agentUrl}}) read-only and
-check which investigations already exist: SQL, LOB and Container App, each with its
+Before presenting, open [sre-demo](https://sre.azure.com) read-only and
+check which investigations already exist: LOB and Container App, each with its
 actual title, ID and creation time. Use only those as the dated threads in steps 1, 4
 and 5, and say each one's real date when you open it. If a scenario has none, say so
 and explain the same flow from the configured plan; do not send a chat message or
@@ -25,17 +31,15 @@ navigation-only rehearsal runs none of them.
 ### Sequence
 
 1. Start only after Arc chapter 7 has shown the alert rules. Run
-   `Invoke-SreDemoRoute.ps1 -Action Prepare` for each configured route (SQL, LOB and
-   the Container App, which is T09). It disables the original rule and enables a
+   `Invoke-SreDemoRoute.ps1 -Action Prepare` for each configured route (LOB and the Container App, which is T09). It disables the original rule and enables a
    fresh copy, so a new alert starts a new investigation instead of merging into an
    old thread.
-2. Fire **SQL**, wait for its alert, thread and report, and verify its cleanup. Then
-   fire **LOB** the same way. One at a time, never together.
+2. Fire **LOB**, wait for its alert, thread and report, and verify its cleanup.
 3. Fire **T09** about 10 minutes before the Review beat in step 6.
 4. When you are done and the investigations have finished, run
    `-Action Restore` for every prepared route: the copies are deleted and the
    originals are enabled again. Azure Monitor can replay an old alert or email on
-   restore; see [the reset procedure]({{lifecycleGuideUrl}}#reset-between-demo-runs).
+   restore; see [the reset procedure](../docs/sre-response-plan-automation.md#reset-between-demo-runs).
 
 ### Observed timings
 
@@ -43,28 +47,14 @@ Minutes after the fault is fired, as observed in rehearsal: typical, not a promi
 
 | Scenario | Alert | Thread | Report or card |
 | --- | --- | --- | --- |
-| SQL | about 2 | about 2.5 | report about 4.5 |
 | LOB | about 6 | about 6.5 | report about 8.5 |
 | T09 | about 5 to 7 | about 6 to 8 | Review card about 7 to 10 |
 
-- Prepare takes 1 to 2 minutes. Prepare, SQL, LOB and T09 one after another take
-  about 25 minutes.
+- Prepare takes 1 to 2 minutes.
 - Alerts auto-resolve about 21 to 31 minutes after firing. Read the Monitor
   condition separately from the thread and workflow status.
 - No approval-card expiry is documented; waits of about 7 minutes worked.
 - One run per scenario per three hours. The plan cooldown stays enabled.
-
-### Running the live faults inside a 30-minute slot
-
-About 25 minutes of faults do not fit after Arc chapter 7 in a 30-minute slot.
-Instead, run Prepare, SQL and LOB, one at a time with cleanup verified
-between, before the Arc half or early in it, so the SRE half opens
-already-finished investigations. This is the one exception to starting after Arc
-chapter 7.
-If the original rules already read as disabled when you show them, say the copies
-are the same rules, temporary, and leave the originals alone. Fire T09 about 10
-minutes before its Review beat so the card is waiting. Restore after the last
-investigation has finished.
 
 ### Approval provenance
 
@@ -78,17 +68,15 @@ result as proof of who approved.
 
 ## 1. Pick up from Arc
 
-**Say:** "Everything you've seen so far told us what's true. Now something goes wrong. The same alert rules you saw start an investigation by themselves: the agent gathers the evidence, proposes an action and stops at a person for anything that changes Azure. We'll watch that happen three times: the orders database, the application worker, and a container app."
+**Say:** "Everything you've seen so far told us what's true. Now something goes wrong. The same alert rules you saw start an investigation by themselves: the agent gathers the evidence, proposes an action and stops at a person for anything that changes Azure. We'll watch that happen twice: the application worker and a container app."
 
-{{arcStep}}
+Complete [the Arc section](../Arc%20guide%20%5Bone%5D%20%231/presenter.md) first, then continue here.
 
-The first live fault is **SQL**, then LOB, then T09, continuing Arc's orders-database
-story. With dated threads, describe the earlier incident rather than a new live fault.
+The first live fault is **LOB**, then T09. With dated threads, describe the earlier incident rather than a new live fault.
 Prepare the live-fault copies only **after Arc chapter 7 has shown
 the alert rules**; the best moment is its audience question. Prepare disables the
 original rules while their copies exist, so do not run it before showing those rules.
-**Live faults** above has the order, the observed timings and the one 30-minute-slot
-exception to this rule.
+**Live faults** above has the order and the observed timings.
 
 This section takes about 15 minutes. Navigation stays read-only; sending the
 investigation in step 5 and triggering a fault in step 6 are the parts that use the
@@ -96,8 +84,8 @@ agent or change anything.
 
 ## 2. Show the healthy Container App
 
-Open [{{containerAppResourceIdName}}]({{containerAppResourceIdUrl}}), then open
-[the application]({{applicationUrl}}). Show the page loading. In the resource,
+Open [ca-demo](https://portal.azure.com/#resource/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-demo-infra/providers/Microsoft.App/containerApps/ca-demo), then open
+[the application](https://app.example.test). Show the page loading. In the resource,
 check the serving revision and replicas in **Revisions and replicas**.
 If the page is unhealthy, don't claim the demo is live-ready; fix the app first.
 
@@ -109,7 +97,7 @@ Windows server. Keep those two workloads distinct.
 
 ## 3. Show the configured response
 
-Open [{{agentName}}]({{agentUrl}}). Open the existing response plans using the
+Open [sre-demo](https://sre.azure.com). Open the existing response plans using the
 navigation visible in this portal. Current Learn describes
 [Incidents > Triggers & response plans](https://learn.microsoft.com/azure/sre-agent/incident-response-plans);
 if the deployed layout differs, use its visible response-plan list.
@@ -118,14 +106,14 @@ Inspect these existing entries without editing:
 
 | Plan | Signal | Check |
 | --- | --- | --- |
-| {{containerResponsePlan}} | Container App restart alert | On, Azure Monitor, Sev2, Review, three-hour cooldown |
-| {{lobResponsePlan}} | {{lobAlertTitleContains}} | On, Azure Monitor, Sev2, Review, three-hour cooldown |
-{{inline:sqlPlanRow}}{{inline:releasePlanRow}}
-These plans use **{{agentName}}** as the handling agent. To show its instructions,
+| container-review | Container App restart alert | On, Azure Monitor, Sev2, Review, three-hour cooldown |
+| lob-review | lob-fault | On, Azure Monitor, Sev2, Review, three-hour cooldown |
+
+These plans use **sre-demo** as the handling agent. To show its instructions,
 which hold the narrow app reset and the boundary that Arc recovery is yours to run,
 not the agent's, open
-[{{agentName}}]({{agentUrl}}), then **Builder** > **Agent Canvas**, and click the
-**{{agentName}}** subagent node. The **Instructions** box in the right panel holds
+[sre-demo](https://sre.azure.com), then **Builder** > **Agent Canvas**, and click the
+**sre-demo** subagent node. The **Instructions** box in the right panel holds
 the text; scroll to its **Governance** section and its **Separate Container App
 recovery policy** section. Look only; do not edit or save. That is the path observed
 in the portal. [Learn](https://learn.microsoft.com/azure/sre-agent/create-subagent#edit-a-subagent)
@@ -142,7 +130,7 @@ card during this walkthrough or accept a request for additional permissions.
 
 ## 4. Walk through an existing investigation
 
-For a navigation-only rehearsal, prefer the existing SQL and LOB investigations
+For a navigation-only rehearsal, prefer the existing LOB investigations
 whose IDs and creation times you have freshly verified. Open the original
 completed investigation report, not only the later generated Session Insights:
 those summaries can repeat overconfident claims that the report qualified.
@@ -157,22 +145,22 @@ If there is no investigation, explain the same flow using the configured plan
 and healthy app. Do not send a new chat message or create an incident just to
 fill this view. Label any previous-run evidence with its actual date.
 
-## 5. Investigate the LOB app, then SQL
+## 5. Investigate the LOB app
 
-The sample on **{{arcMachineResourceIdName}}** can be investigated while healthy.
+The sample on **win-demo** can be investigated while healthy.
 This sends **one read-only SRE investigation of app events and host
 performance logs** and spends agent usage. Open
-[{{agentName}}]({{agentUrl}}), select **New thread**, and send this whole block.
+[sre-demo](https://sre.azure.com), select **New thread**, and send this whole block.
 This is the supported [chat investigation path](https://learn.microsoft.com/azure/sre-agent/first-investigation).
 Do not send it as part of a navigation-only rehearsal.
 
 ```text
 Investigate the LOB sample using application events and host performance logs
 only. Do not repair anything.
-Tenant: {{tenantId}}
-Subscription: {{subscriptionId}}
-Arc machine: {{arcMachineResourceId}}
-Log Analytics workspace: {{logAnalyticsWorkspaceId}}
+Tenant: 00000000-0000-0000-0000-000000000002
+Subscription: 00000000-0000-0000-0000-000000000001
+Arc machine: /subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-demo/providers/Microsoft.HybridCompute/machines/win-demo
+Log Analytics workspace: /subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-demo/providers/Microsoft.OperationalInsights/workspaces/law-demo
 
 Use the built-in Log Analytics query capability on that workspace.
 If necessary, resolve its workspace ID with one read-only metadata lookup.
@@ -181,9 +169,9 @@ union kind=outer
 (
     Event
     | where TimeGenerated > ago(30m)
-    | where _ResourceId =~ "{{arcMachineResourceId}}"
+    | where _ResourceId =~ "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-demo/providers/Microsoft.HybridCompute/machines/win-demo"
     | where EventLog =~ "Application"
-    | where Source == "{{lobEventSource}}"
+    | where Source == "LobSample"
     | where EventID in (4000, 4100, 4101, 4200)
     | project TimeGenerated, Computer, EventID, RenderedDescription, _ResourceId
     | top 50 by TimeGenerated desc
@@ -192,7 +180,7 @@ union kind=outer
 (
     Perf
     | where TimeGenerated > ago(30m)
-    | where _ResourceId =~ "{{arcMachineResourceId}}"
+    | where _ResourceId =~ "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-demo/providers/Microsoft.HybridCompute/machines/win-demo"
     | where (ObjectName =~ "Processor Information" and CounterName =~ "% Processor Time" and InstanceName == "_Total")
         or (ObjectName =~ "Memory" and CounterName in~ ("% Committed Bytes In Use", "Available MBytes"))
         or (ObjectName =~ "LogicalDisk" and CounterName =~ "% Free Space" and InstanceName == "_Total")
@@ -249,7 +237,7 @@ additional-access banner or create a connector to make the walkthrough work.
 The Container App remains the SRE repair demonstration."
 
 If the query is denied, empty or stalls, show the reported gap and stop the
-agent demonstration. Open [{{logAnalyticsWorkspaceIdName}}]({{logAnalyticsWorkspaceIdUrl}})
+agent demonstration. Open [law-demo](https://portal.azure.com/#resource/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-demo/providers/Microsoft.OperationalInsights/workspaces/law-demo)
 and run the same KQL in **Logs** as an independent check.
 Label it as your own query. A manual query or scripted explanation does not
 establish that SRE completed the investigation. Historical automatic T11 RCA
@@ -265,15 +253,15 @@ host metrics across the recorded warning window. Do not promise incident
 delivery, automatic RCA or SRE Arc repair. The read-only request above does not
 trigger this warning.
 
-The [earlier 2026-11-02 rehearsal]({{lifecycleGuideUrl}}#earlier-sql-and-lob-rehearsals)
+The [earlier 2026-11-02 rehearsal](../docs/sre-response-plan-automation.md#earlier-sql-and-lob-rehearsals)
 captured a completed automatic investigation, but its stale-evidence
 ongoing-warning inference and overconfident host-pressure exclusion were wrong.
-See the [representative-instruction follow-up]({{lifecycleGuideUrl}}#representative-investigation-instructions)
+See the [representative-instruction follow-up](../docs/sre-response-plan-automation.md#representative-investigation-instructions)
 for the subsequent context/method/governance rewrite and its actual validation
 status. Do not present source setup as reliable RCA or SRE repair.
 
-{{slot:sql}}For the investigation you ran or an existing SRE execution, open
-[{{applicationInsightsResourceIdName}}]({{applicationInsightsResourceIdUrl}}),
+For the investigation you ran or an existing SRE execution, open
+[sre-demo-appi](https://portal.azure.com/#resource/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-demo-sre/providers/Microsoft.Insights/components/sre-demo-appi),
 select **Logs**, and run:
 
 ```kusto
@@ -295,9 +283,9 @@ Keep raw context and payloads off the projected screen.
 ## 6. Optional: one live incident
 
 Skip this step unless you want to run one live Container App incident. Your AI
-tool can run the [existing T09 procedure]({{incidentGuideUrl}}) for you.
+tool can run the [existing T09 procedure](../docs/t09-native-containerapp-closed-loop.md) for you.
 You approve only the current run's exact reset card; the
-[click path to that card]({{incidentGuideUrl}}#7-approve-the-governed-fix) is in the
+[click path to that card](../docs/t09-native-containerapp-closed-loop.md#7-approve-the-governed-fix) is in the
 incident runbook.
 If you reset the app yourself instead, don't approve the old card afterwards (deny
 it or leave it alone). The card appears about 7 to 10
@@ -308,3 +296,17 @@ under **Live faults**).
 After execution, verify the false fault flag, serving revision and HTTP 200.
 Check the alert's Monitor condition separately from its workflow status.
 Describe a manual reset as a manual reset, not agent repair, if you needed one.
+
+There is no running order in this saved guide. The staged 40 minutes, the executive cut and the security cut are built from the acts (`ASK`, `MEMORY`, `PROACTIVE`, `ARC`) and the Friday release, so they need those scenarios.
+
+## 7. Close
+
+Return to [the application](https://app.example.test).
+
+Leave the demo running if you will present again. To park it, see
+[hibernation and reactivation](../docs/sre-response-plan-automation.md#hibernation-and-later-reactivation):
+park SRE before Arc.
+
+Deliver this closing after the SRE half, whether using live incidents or dated threads:
+
+**Say:** "Back to Monday morning. How many servers, are they safe, do we have room, where is the money going, and who is looking when it breaks? You've seen each answered from one view, with the gaps showing as gaps. Arc gave every server, Windows, Linux and SQL, an identity in Azure. Azure Monitor gave us evidence that says when it doesn't know. The workbooks turned that evidence into decisions we can defend. And the SRE agent turned an alert into an investigation while a person decided what, if anything, changed."

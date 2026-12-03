@@ -60,7 +60,7 @@ for s in scenarios:
     for part in s["runsheet"]["parts"]:
         claimed.append(part["file"])
         if not (repo / "config" / "runsheet" / part["file"]).is_file(): errors.append(f"{sid}: runsheet fragment config/runsheet/{part['file']} is missing")
-        for sw in part["switches"]:
+        for sw in part["switches"] + part.get("with", []) + part.get("without", []):
             if sw not in listed: errors.append(f"{sid}: runsheet part {part['file']} names unknown switch {sw}")
 if len(set(claimed)) != len(claimed): errors.append("a runsheet fragment is claimed twice")
 for s in scenarios:

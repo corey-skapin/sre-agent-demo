@@ -46,3 +46,33 @@ function Get-RunsheetGoldenContexts {
     $configs['t12-proactive'] = $executive
     $configs
 }
+
+function Get-RunsheetSelectionContexts {
+    # Contexts that name their scenarios (requiredScenarios) and carry only the fields those scenarios need, to prove nothing else is required.
+    param([Parameter(Mandatory)][string]$CompanionPath)
+    $legacy = Get-RunsheetGoldenContexts -CompanionPath $CompanionPath
+    $t09Fields = 'applicationUrl', 'containerAppResourceId', 'containerResponsePlan'
+    $t11Fields = 'arcMachineResourceId', 'lobResponsePlan', 'lobAlertTitleContains', 'lobEventSource'
+    $sharedFields = 'applicationInsightsResourceId', 'logAnalyticsWorkspaceId'
+    function New-Selection($Name, [string[]]$Switches, [string[]]$Keep, [hashtable]$Extra = @{}) {
+        $source = $legacy['all-switches']
+        $context = [ordered]@{}
+        foreach ($key in $source.Keys) {
+            if ($key -in 'sql', 'release', 'acts') { continue }
+            if (($key -in $t09Fields + $t11Fields + $sharedFields) -and $key -notin $Keep) { continue }
+            $context[$key] = $source[$key]
+        }
+        foreach ($key in $Extra.Keys) { $context[$key] = $Extra[$key] }
+        $context['requiredScenarios'] = $Switches
+        return $context
+    }
+    $sql = $legacy['all-switches'].sql
+    [ordered]@{
+        'select-t09' = New-Selection 'select-t09' @('T09') $t09Fields
+        'select-server-room' = New-Selection 'select-server-room' @('T11', 'ARC') ($t11Fields + $sharedFields) @{ acts = @('ARC') }
+        'select-sql' = New-Selection 'select-sql' @('SQL') $sharedFields @{ sql = $sql }
+        'select-t09-sql' = New-Selection 'select-t09-sql' @('T09', 'SQL') ($t09Fields + $sharedFields) @{ sql = $sql }
+        'select-t09-t11' = New-Selection 'select-t09-t11' @('T09', 'T11') ($t09Fields + $t11Fields + $sharedFields)
+        'select-ask' = New-Selection 'select-ask' @('ASK') @() @{ acts = @('ASK') }
+    }
+}

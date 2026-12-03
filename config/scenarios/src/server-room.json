@@ -111,7 +111,10 @@
   "runsheet": {
     "order": 70,
     "parts": [
-      {"file": "server-room.md", "switches": ["ARC"]}
+      {"file": "server-room.md", "switches": ["ARC"]},
+      {"file": "server-room-lob-investigation.md", "slot": "lobInvestigation", "switches": ["T11"]},
+      {"file": "server-room-lob-plan-row.md", "slot": "planRowT11", "switches": ["T11"]},
+      {"file": "server-room-timing-lob.md", "slot": "timingLob", "switches": ["T11"]}
     ]
   },
   "links": { "doc": "docs/arc-server-room.md", "evidenceNote": "docs/arc-server-room.md#what-is-proven-and-what-is-not" }

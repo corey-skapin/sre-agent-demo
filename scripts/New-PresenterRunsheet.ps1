@@ -8,14 +8,20 @@ The guide is assembled from the fragments in config/runsheet: the shared opening
 scenario you selected, in running order (config/runsheet/README.md). A context with a requiredScenarios list (the values of
 sre.requiredScenarios, which Select-SreScenarios.ps1 writes to your skin) gets only those scenarios. An older context without it is read
 as before: the T09 and T11 walk-through always, plus SQL, the Friday release and the acts it lists.
+
+Pass -SkinPath (your private skin) and a context without its own requiredScenarios uses the skin's sre.requiredScenarios, so the guide holds
+only what you selected. A context with its own list wins; with neither, the guide renders as it always did. T09, T11 and SQL each bring only
+their own scenes, and the context fields each needs come from the catalog (switchTraits.*.context).
 #>
 [CmdletBinding()]
 param(
-    [string]$ContextPath = (Join-Path $PSScriptRoot '..\.local\demo-context.json')
+    [string]$ContextPath = (Join-Path $PSScriptRoot '..\.local\demo-context.json'),
+    [string]$SkinPath = ''
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
+Import-Module (Join-Path $PSScriptRoot 'lib\DemoSkin.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'lib\SreScenarios.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'lib\SreRunsheet.psm1') -Force
 $catalog = Get-SreScenarioCatalog -Path (Get-SreScenarioCatalogPath -RepoRoot $root)
@@ -25,23 +31,29 @@ if (-not (Test-Path -LiteralPath $ContextPath -PathType Leaf)) {
     throw 'Missing local demo context. Save your nonsecret setup inputs to .local/demo-context.json; see docs/ai-deploy-handbook.md#your-presenter-guide.'
 }
 $context = Get-Content -LiteralPath $ContextPath -Raw | ConvertFrom-Json -AsHashtable
+# Every field the context may carry. A guide made from a selection needs only the base fields and what its selected switches ask for.
 $required = @(
     'schemaVersion', 'subscriptionId', 'tenantId', 'recordedAtUtc', 'resourceGroups',
     'agentName', 'agentUrl', 'applicationUrl', 'applicationInsightsResourceId',
     'logAnalyticsWorkspaceId', 'containerAppResourceId', 'arcMachineResourceId',
     'containerResponsePlan', 'lobResponsePlan', 'lobAlertTitleContains', 'lobEventSource'
 )
-# The walk-through (T09, T11 and SQL) is where these fields are used; a guide without it does not need them.
-$walkthroughFields = @('applicationUrl', 'containerAppResourceId', 'arcMachineResourceId', 'containerResponsePlan', 'lobResponsePlan', 'lobAlertTitleContains', 'lobEventSource')
+$baseFields = @('schemaVersion', 'subscriptionId', 'tenantId', 'recordedAtUtc', 'resourceGroups', 'agentName', 'agentUrl')
 if ($context -isnot [System.Collections.IDictionary]) { throw 'Context must be a JSON object.' }
 foreach ($key in $context.Keys) {
     if ($key -notin ($required + @('companionArcRunsheetPath', 'sql', 'release', 'acts', 'requiredScenarios'))) {
         throw "Unsupported context field '$key'. Store only the documented nonsecret presenter fields."
     }
 }
+$knownSwitches = @($catalog.scenarios | ForEach-Object { $_.switches } | ForEach-Object { $_ })
+$listSource = 'requiredScenarios'
+if (-not $context.Contains('requiredScenarios') -and $SkinPath) {
+    # A context without its own list takes the switches you selected from your skin; a skin that names none leaves the guide as it always was.
+    $skinList = @(Get-DemoSkinValue -Skin (Get-DemoSkin -Path $SkinPath -RepoRoot $root) -Path 'sre.requiredScenarios' -Default @() | Where-Object { $_ -in $knownSwitches })
+    if ($skinList.Count) { $context['requiredScenarios'] = $skinList; $listSource = "requiredScenarios (from your skin's sre.requiredScenarios)" }
+}
 $scenarioMode = $context.Contains('requiredScenarios')
 if ($scenarioMode) {
-    $knownSwitches = @($catalog.scenarios | ForEach-Object { $_.switches } | ForEach-Object { $_ })
     $listed = @($context.requiredScenarios)
     if ($context.requiredScenarios -isnot [Collections.IList] -or $listed.Count -lt 1 -or @($listed | Where-Object { $_ -isnot [string] -or $_ -cnotin $knownSwitches }).Count -or
         @($listed | Select-Object -Unique).Count -ne $listed.Count) {
@@ -49,8 +61,12 @@ if ($scenarioMode) {
     }
 }
 $selectedSwitches = @(Get-SreRunsheetSwitchList -Context $context -Catalog $catalog)
-$hasWalkthrough = @($selectedSwitches | Where-Object { $_ -in @('T09', 'T11', 'SQL') }).Count -gt 0
-if ($scenarioMode -and -not $hasWalkthrough) { $required = @($required | Where-Object { $_ -notin $walkthroughFields }) }
+$walkthroughSwitches = @(Get-SreSwitchList -Trait walkthrough -Catalog $catalog)
+$hasWalkthrough = @($selectedSwitches | Where-Object { $_ -in $walkthroughSwitches }).Count -gt 0
+if ($scenarioMode) {
+    $required = $baseFields + @(foreach ($switch in $selectedSwitches) { $trait = Get-SreSwitchTrait -Switch $switch -Catalog $catalog; if ($trait -and $trait.Contains('context')) { $trait.context } })
+    $required = @($required | Select-Object -Unique)
+}
 foreach ($key in $required) {
     if (-not $context.Contains($key) -or $null -eq $context[$key] -or "$($context[$key])".Trim() -eq '') {
         throw "Missing context field '$key'. Refresh the context from your setup inputs."
@@ -86,10 +102,9 @@ foreach ($key in @('agentName', 'containerResponsePlan', 'lobResponsePlan', 'lob
     if (-not $context.Contains($key)) { continue }
     if ($context[$key] -notmatch '^[A-Za-z][A-Za-z0-9._-]{0,127}$') { throw "Invalid $key." }
 }
-$resources = @{
-    applicationInsightsResourceId = @('sre', 'Microsoft.Insights/components')
-    logAnalyticsWorkspaceId = @('arc', 'Microsoft.OperationalInsights/workspaces')
-}
+$resources = @{}
+if ($context.Contains('applicationInsightsResourceId')) { $resources.applicationInsightsResourceId = @('sre', 'Microsoft.Insights/components') }
+if ($context.Contains('logAnalyticsWorkspaceId')) { $resources.logAnalyticsWorkspaceId = @('arc', 'Microsoft.OperationalInsights/workspaces') }
 if ($context.Contains('containerAppResourceId')) { $resources.containerAppResourceId = @('infra', 'Microsoft.App/containerApps') }
 if ($context.Contains('arcMachineResourceId')) { $resources.arcMachineResourceId = @('arc', 'Microsoft.HybridCompute/machines') }
 if ($context.Contains('sql')) {
@@ -158,12 +173,12 @@ if ($context.Contains('acts')) {
 if ($scenarioMode) {
     # The sections and the list must say the same thing, so a guide never shows a scene its own context cannot fill in.
     $listedModules = @($selectedSwitches | Where-Object { $_ -in $moduleSwitches })
-    if (('SQL' -in $selectedSwitches) -ne $context.Contains('sql')) { throw 'requiredScenarios and the sql section disagree: list SQL exactly when the context has a sql section.' }
-    if (('T12' -in $selectedSwitches) -ne $context.Contains('release')) { throw 'requiredScenarios and the release section disagree: list T12 exactly when the context has a release section.' }
-    if ($context.Contains('acts') -and (@($actModules | Sort-Object) -join ',') -cne (@($listedModules | Sort-Object) -join ',')) { throw 'requiredScenarios and acts disagree: list the same act modules in both, or leave acts out.' }
+    if (('SQL' -in $selectedSwitches) -ne $context.Contains('sql')) { throw "$listSource and the sql section disagree: list SQL exactly when the context has a sql section." }
+    if (('T12' -in $selectedSwitches) -ne $context.Contains('release')) { throw "$listSource and the release section disagree: list T12 exactly when the context has a release section." }
+    if ($context.Contains('acts') -and (@($actModules | Sort-Object) -join ',') -cne (@($listedModules | Sort-Object) -join ',')) { throw "$listSource and acts disagree: list the same act modules in both, or leave acts out." }
     $actModules = $listedModules
     $missingSwitches = @(Get-SreSwitchRequirementError -Switches $selectedSwitches -Catalog $catalog)
-    if ($missingSwitches.Count) { throw "requiredScenarios is incomplete: $($missingSwitches[0].Message)" }
+    if ($missingSwitches.Count) { throw "$listSource is incomplete: $($missingSwitches[0].Message)" }
 }
 foreach ($key in $resources.Keys) {
     $scope = "/subscriptions/$($context.subscriptionId)/resourceGroups/$($context.resourceGroups[$resources[$key][0]])/providers/$($resources[$key][1])/"
@@ -246,8 +261,10 @@ $values.proactiveStatus = & $configured ('PROACTIVE' -in $actModules)
 $values.arcStatus = & $configured ('ARC' -in $actModules)
 $values.releaseStatus = & $configured ('T12' -in $selectedSwitches)
 # Without the walk-through there is no application to return to, and the close is not step 7.
-$values.closeHeading = if ($hasWalkthrough) { '7. Close' } else { 'Close' }
-$values.closeReturn = if ($hasWalkthrough) { "Return to [the application]($($context.applicationUrl)).`n`n" } else { '' }
+# The full walk-through keeps its steps 1 to 7 (the companion Arc guide splices them); a partial one numbers the steps it has.
+$closeNumber = (Get-SreRunsheetNumbering -T09 ('T09' -in $selectedSwitches -or -not $scenarioMode) -T11 ('T11' -in $selectedSwitches -or -not $scenarioMode) -Sql ('SQL' -in $selectedSwitches -or -not $scenarioMode)).Steps['close']
+$values.closeHeading = if ($hasWalkthrough) { "$closeNumber. Close" } else { 'Close' }
+$values.closeReturn = if ($hasWalkthrough -and $context.Contains('applicationUrl') -and ('T09' -in $selectedSwitches -or -not $scenarioMode)) { "Return to [the application]($($context.applicationUrl)).`n`n" } else { '' }
 # The guide is assembled from config/runsheet: only the scenarios you selected, in running order (see New-PresenterRunsheet's help).
 $template = Get-SreRunsheetTemplate -Switches $selectedSwitches -Compatibility:(-not $scenarioMode) -Catalog $catalog -RepoRoot $root
 $template = [regex]::Replace($template, '\{\{diagram:([a-z0-9-]+)\}\}', { param($match) Get-RelativeLink (Join-Path $root "docs\scenarios\out\$($match.Groups[1].Value).html") })

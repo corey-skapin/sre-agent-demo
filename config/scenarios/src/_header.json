@@ -28,10 +28,10 @@
   ],
   "defaultSwitches": ["T09", "T11"],
   "switchTraits": {
-    "T09": { "kind": "workload", "baseHandler": true, "responsePlan": true },
+    "T09": { "kind": "workload", "baseHandler": true, "responsePlan": true, "walkthrough": true, "context": ["applicationUrl", "containerAppResourceId", "containerResponsePlan"] },
     "T10": { "kind": "legacy", "baseHandler": true, "arcMachine": true },
-    "T11": { "kind": "workload", "baseHandler": true, "responsePlan": true, "arcMachine": true },
-    "SQL": { "kind": "workload", "baseHandler": true, "responsePlan": true },
+    "T11": { "kind": "workload", "baseHandler": true, "responsePlan": true, "arcMachine": true, "walkthrough": true, "context": ["arcMachineResourceId", "lobResponsePlan", "lobAlertTitleContains", "lobEventSource", "applicationInsightsResourceId", "logAnalyticsWorkspaceId"] },
+    "SQL": { "kind": "workload", "baseHandler": true, "responsePlan": true, "walkthrough": true, "context": ["applicationInsightsResourceId", "logAnalyticsWorkspaceId"] },
     "T12": { "kind": "workload" },
     "ASK": { "kind": "module" },
     "MEMORY": { "kind": "module" },

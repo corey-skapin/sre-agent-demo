@@ -42,6 +42,85 @@ function Get-SreRunsheetSwitchList {
     return @($switches | Select-Object -Unique)
 }
 
+function Join-SreNatural {
+    # "a", "a and b", "a, b and c".
+    param([string[]]$Items)
+    $Items = @($Items)
+    if ($Items.Count -le 1) { return ($Items -join '') }
+    return ((@($Items | Select-Object -First ($Items.Count - 1)) -join ', ') + ' and ' + $Items[-1])
+}
+
+function Get-SreRunsheetNumbering {
+    <#
+    .SYNOPSIS
+    The step numbers of the walk-through for the T09, T11 and SQL flags, and the numbers of the items in its "Live faults" sequence.
+    Steps that do not apply are left out and the rest renumber, so the full walk-through keeps the steps 1 to 7 the companion Arc guide splices.
+    #>
+    param([bool]$T09, [bool]$T11, [bool]$Sql)
+    $steps = [ordered]@{}
+    $n = 0
+    foreach ($step in 'pickup', 'healthy', 'response', 'existing', 'investigate', 'optional', 'close') {
+        $on = switch ($step) { 'healthy' { $T09 } 'investigate' { $T11 -or $Sql } 'optional' { $T09 } default { $true } }
+        if ($on) { $n++; $steps[$step] = $n }
+    }
+    $sequence = [ordered]@{}
+    $n = 0
+    foreach ($item in 'prepare', 'fire', 't09', 'restore') {
+        $on = switch ($item) { 'fire' { $T11 -or $Sql } 't09' { $T09 } default { $true } }
+        if ($on) { $n++; $sequence[$item] = $n }
+    }
+    [pscustomobject]@{ Steps = $steps; Sequence = $sequence }
+}
+
+function Get-SreWalkthroughPhrase {
+    <#
+    .SYNOPSIS
+    The few connecting phrases of the walk-through that depend on which of T09 (Container App), T11 (LOB app) and SQL it covers.
+    With all three on they are word for word what the guide said before it was split, so an older saved context renders unchanged.
+    #>
+    param([bool]$T09, [bool]$T11, [bool]$Sql)
+    if (-not ($T09 -or $T11 -or $Sql)) { return @{} }
+    $num = Get-SreRunsheetNumbering -T09 $T09 -T11 $T11 -Sql $Sql
+    $s = $num.Steps; $q = $num.Sequence
+    $all = $T09 -and $T11 -and $Sql
+    $invest = $T11 -or $Sql
+    $p = @{}
+    $p.investigationNames = Join-SreNatural (@(if ($Sql) { 'SQL' }) + @(if ($T11) { 'LOB' }) + @(if ($T09) { 'Container App' }))
+    $threads = @($s['pickup'], $s['existing']) + @(if ($invest) { $s['investigate'] })
+    $p.threadSteps = if ($threads.Count -eq 3) { "steps $($threads[0]), $($threads[1])`nand $($threads[2])" } else { "steps $($threads[0]) and $($threads[1])" }
+    $p.approveClause = if ($T09) { "you approve only the current Review card in step $($s['optional'])" } else { 'nothing in these steps asks you to approve a card' }
+    $routes = @(if ($Sql) { 'SQL' }) + @(if ($T11) { 'LOB' }) + @(if ($T09) { 'the Container App, which is T09' })
+    $p.routes = if ($routes.Count -eq 3) { "SQL, LOB and`n   the Container App, which is T09" } else { Join-SreNatural $routes }
+    $p.sequenceFire = ''
+    if ($invest) {
+        $fire = "$($q['fire']). "
+        if ($Sql -and $T11) { $fire += "Fire **SQL**, wait for its alert, thread and report, and verify its cleanup. Then`n   fire **LOB** the same way. One at a time, never together.`n" }
+        elseif ($Sql) { $fire += "Fire **SQL**, wait for its alert, thread and report, and verify its cleanup.`n" }
+        else { $fire += "Fire **LOB**, wait for its alert, thread and report, and verify its cleanup.`n" }
+        $p.sequenceFire = $fire
+    }
+    $p.sequenceT09 = if ($T09) { "$($q['t09']). Fire **T09** about 10 minutes before the Review beat in step $($s['optional']).`n" } else { '' }
+    $p.totalTime = if ($all) { " Prepare, SQL, LOB and T09 one after another take`n  about 25 minutes." } else { '' }
+    $pick = @(if ($Sql) { 'the orders database' }) + @(if ($T11) { 'the application worker' }) + @(if ($T09) { 'a container app' })
+    $p.liveFaultsHas = if ($all) { "the order, the observed timings and the one 30-minute-slot`nexception to this rule" } else { 'the order and the observed timings' }
+    $p.pickupList = switch ($pick.Count) { 3 { "three times: $($pick[0]), $($pick[1]), and $($pick[2])" } 2 { "twice: $($pick[0]) and $($pick[1])" } default { "once: $($pick[0])" } }
+    $order = @(if ($Sql) { 'SQL' }) + @(if ($T11) { 'LOB' }) + @(if ($T09) { 'T09' })
+    $faults = "**$($order[0])**" + ((@($order | Select-Object -Skip 1) | ForEach-Object { ", then $_" }) -join '')
+    if ($Sql) { $faults += ", continuing Arc's orders-database" + $(if ($all) { "`n" } else { ' ' }) + 'story' }
+    $p.faultOrder = $faults
+    $uses = @(if ($T11) { "sending the investigation in step $($s['investigate'])" }) + @(if ($T09) { "triggering a fault in step $($s['optional'])" })
+    $p.usesAgent = if ($uses.Count -eq 2) { "sending the`ninvestigation in step $($s['investigate']) and triggering a fault in step $($s['optional']) are the parts that use the`nagent or change anything" }
+    elseif ($uses.Count -eq 1) { "$($uses[0]) is the part that uses the agent or changes anything" }
+    else { 'firing the SQL fault under **Live faults** is the part that uses the agent or changes anything' }
+    $p.healthyNote = if ($T11) { " The LOB sample in step $($s['investigate']) runs on an Arc-enabled`nWindows server. Keep those two workloads distinct." } else { '' }
+    $prefer = @(if ($Sql) { 'SQL' }) + @(if ($T11) { 'LOB' })
+    $p.preferNames = if ($prefer.Count) { Join-SreNatural $prefer } else { 'Container App' }
+    $p.thenContainer = if ($T09 -and $prefer.Count) { 'Then open an existing Container App incident if available. ' } else { '' }
+    $p.planAndApp = if ($T09) { "the configured plan`nand healthy app" } else { 'the configured plan' }
+    $p.investigateTitle = if ($T11 -and $Sql) { 'the LOB app, then SQL' } elseif ($T11) { 'the LOB app' } else { 'SQL' }
+    $p
+}
+
 function Get-SreRunsheetTemplate {
     <#
     .SYNOPSIS
@@ -57,7 +136,20 @@ function Get-SreRunsheetTemplate {
     )
     $modules = @(Get-SreSwitchList -Kind module -Catalog $Catalog | Where-Object { $_ -in $Switches })
     $ordered = @($Catalog.scenarios | Sort-Object { [int]$_.runsheet.order })
-    $selectedParts = { param($Part) @($Part.switches | Where-Object { $_ -in $Switches }).Count -gt 0 }
+    # An older saved guide always narrated SQL (only its scene and plan row were optional), so compatibility mode keeps SQL in the narrative.
+    $effective = @($Switches) + @(if ($Compatibility -and 'SQL' -notin $Switches) { 'SQL' })
+    # A part is on when any of its switches is selected, all of its "with" switches are and none of its "without" switches are.
+    # A part marked "actual" looks at what you selected, not at the narrative set.
+    $selectedParts = {
+        param($Part)
+        $set = if ($Part['actual']) { $Switches } else { $effective }
+        if (-not @($Part.switches | Where-Object { $_ -in $set }).Count) { return $false }
+        if ($Part['with'] -and @($Part.with | Where-Object { $_ -notin $set }).Count) { return $false }
+        if ($Part['without'] -and @($Part.without | Where-Object { $_ -in $set }).Count) { return $false }
+        return $true
+    }
+    $phrases = Get-SreWalkthroughPhrase -T09 ('T09' -in $effective) -T11 ('T11' -in $effective) -Sql ('SQL' -in $effective)
+    $numbering = Get-SreRunsheetNumbering -T09 ('T09' -in $effective) -T11 ('T11' -in $effective) -Sql ('SQL' -in $effective)
     $partsOf = { param($Scenario) @($Scenario.runsheet.parts) }
 
     # Slots: a fragment named by a part with a "slot" is spliced into {{slot:name}} (a block, followed by a blank line) or
@@ -71,14 +163,14 @@ function Get-SreRunsheetTemplate {
     $expandSlots = {
         param([string]$Text, [hashtable]$Extra)
         $extras = $Extra
-        $Text = [regex]::Replace($Text, '\{\{slot:([A-Za-z]+)\}\}', {
+        $Text = [regex]::Replace($Text, '\{\{slot:([A-Za-z0-9]+)\}\}', {
                 param($m)
                 $name = $m.Groups[1].Value
                 if ($slotText.ContainsKey($name)) { return $slotText[$name] + "`n" }
                 if ($Compatibility -and $script:SkipNotes.ContainsKey($name)) { return $script:SkipNotes[$name] + "`n`n" }
                 return ''
             })
-        [regex]::Replace($Text, '\{\{inline:([A-Za-z]+)\}\}', {
+        [regex]::Replace($Text, '\{\{inline:([A-Za-z0-9]+)\}\}', {
                 param($m)
                 $name = $m.Groups[1].Value
                 if ($extras.ContainsKey($name)) { return $extras[$name] }
@@ -123,7 +215,15 @@ function Get-SreRunsheetTemplate {
         if ($modules.Count) { & $addPackages } elseif (-not $Compatibility) { $blocks.Add($script:NoPackagesNote + "`n") }
     }
     $blocks.Add((Read-SreRunsheetFragment -File '_close.md' -RepoRoot $RepoRoot))
-    return ($blocks -join "`n")
+    $text = $blocks -join "`n"
+    $text = [regex]::Replace($text, '\{\{phrase:([A-Za-z0-9]+)\}\}', { param($m) if ($phrases.ContainsKey($m.Groups[1].Value)) { $phrases[$m.Groups[1].Value] } else { throw "Unknown runsheet phrase $($m.Value)." } })
+    [regex]::Replace($text, '\{\{n:(step|seq)-([a-z0-9]+)\}\}', {
+            param($m)
+            $table = if ($m.Groups[1].Value -eq 'step') { $numbering.Steps } else { $numbering.Sequence }
+            $key = $m.Groups[2].Value
+            if (-not $table.Contains($key)) { throw "Runsheet number $($m.Value) is not used by this selection." }
+            [string]$table[$key]
+        })
 }
 
-Export-ModuleMember -Function Read-SreRunsheetFragment, Get-SreRunsheetSwitchList, Get-SreRunsheetTemplate
+Export-ModuleMember -Function Read-SreRunsheetFragment, Get-SreRunsheetSwitchList, Get-SreRunsheetNumbering, Get-SreRunsheetTemplate
