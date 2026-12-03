@@ -72,3 +72,14 @@ approval, so the card shows as completed.
 
 **RCA report.** The agent closes with a report: timeline, cause, impact, current state and
 evidence gaps.
+
+## The Friday release, prove depth
+
+Not run live yet. It is built and tested offline (the runner against mocked `az`, `gh`, `git` and
+`node`, and against real `git`, `node` and the app repository's `bank.mjs` on local repositories
+with a stand-in for `gh`), and its catalog state stays `to-build` until it runs live once. Record
+here, with the date, what the live run measured: whether the agent's issue fit the size limit and
+held no identifier, whether Copilot's pull request carried a test that failed on the bad build and
+passed on the fix, how long `Check` took, whether CI needed approval, and whether the agent
+proposed the second card only after you gave it the evidence. What is unproven is listed on
+[the prove depth's page](friday-prove.md#what-is-proven-and-what-is-not).

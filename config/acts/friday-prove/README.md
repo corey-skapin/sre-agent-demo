@@ -1,5 +1,7 @@
-Slot folder for the Friday release prove depth (sre.fridayDepth prove). Not built yet.
+Slot folder for the Friday release prove depth (sre.fridayDepth prove).
 
-Put the depth's files here and shared code picks them up with no edit to a central list:
-`skills/*.md`, `agents/*.md`, `tasks/*.md`, `instructions.txt` and `tool-policy.json` (ask and deny rules only).
-The rules are in docs/contributing.md, "Adding a scenario".
+- `skills/friday-prove-handoff.md` is the issue body template that asks Copilot for a permanent fix with a regression test, and the rule for the second approval card (promoting the fix release). It sits beside the github-issue-followup skill and keeps its steps.
+- `instructions.txt` is appended to the Friday release handler's instructions.
+
+There is no tool-policy.json: the GitHub `ask` rules in config/t12/tool-policy.json already cover every GitHub write, and nothing here relaxes them.
+The rules are in docs/contributing.md, "Adding a scenario". The depth's page is docs/friday-prove.md.
