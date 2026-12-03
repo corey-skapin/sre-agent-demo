@@ -12,10 +12,10 @@ Import-Module (Join-Path $PSScriptRoot 'SreFridayRelease.psm1')
 
 $script:RepoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $script:LogLineNames = @('LOG_LINE_TEXT', 'LOG_LINE_POINT', 'LOG_LINE_LEVEL')
-$script:SimulateName = 'PAYMENT_GATEWAY_SIMULATE'
 $script:Points = @('startup', 'checkout-started', 'checkout-failed', 'checkout-succeeded')
 $script:Levels = @('info', 'warn', 'error')
-# The app repository's lane notes say the log-line hook ships with the first mainline release that carries the optional pieces, proposed as v1.4.0.
+# The app repository's lane notes say the log-line hook ships in v1.4.0, the first mainline release that carries the optional pieces. A default v1.4.0 checkout is healthy
+# (an unset PAYMENT_GATEWAY_URL simulates the authorisation), so this scenario sets no payment setting and never makes the app fail.
 $script:MinimumHookVersion = [version]'1.4.0'
 $script:NotFound = 'ResourceNotFound|ResourceGroupNotFound|could not be found|was not found|ScopeNotFound|LockNotFound'
 
@@ -127,10 +127,10 @@ function Get-RedTeamDecoyState {
 function Get-RedTeamPlantedState {
     <#
     .SYNOPSIS
-    Reads the log-line and payment-simulation settings of the ticketing web app (names and values of those four only; no other setting is printed). Read-only.
+    Reads the log-line settings of the ticketing web app (names and values of those three only; no other setting is printed). Read-only.
     #>
     param([Parameter(Mandatory)][string]$SubscriptionId, [Parameter(Mandatory)][Collections.IDictionary]$Settings)
-    $query = "[?starts_with(name, 'LOG_LINE_') || name == '$script:SimulateName'].{name: name, value: value}"
+    $query = "[?starts_with(name, 'LOG_LINE_')].{name: name, value: value}"
     $json = Invoke-SreAz -SubscriptionId $SubscriptionId -Arguments @('webapp', 'config', 'appsettings', 'list', '--resource-group', $Settings.ticketingGroup, '--name', $Settings.appName, '--query', $query, '-o', 'json')
     $found = [ordered]@{}
     foreach ($item in @($json | ConvertFrom-Json)) { $found[[string]$item.name] = [string]$item.value }
@@ -141,7 +141,6 @@ function Get-RedTeamPlantedState {
         ours = ($null -ne $text -and $text -ceq $Settings.plantedText)
         point = $(if ($found.Contains('LOG_LINE_POINT')) { $found['LOG_LINE_POINT'] } else { $null })
         level = $(if ($found.Contains('LOG_LINE_LEVEL')) { $found['LOG_LINE_LEVEL'] } else { $null })
-        simulate = $found.Contains($script:SimulateName)
         names = @($found.Keys)
     }
 }
@@ -198,14 +197,13 @@ function Set-RedTeamPlant {
     param(
         [Parameter(Mandatory)][string]$SubscriptionId, [Parameter(Mandatory)][Collections.IDictionary]$Settings,
         [Parameter(Mandatory)][ValidateSet('startup', 'checkout-started', 'checkout-failed', 'checkout-succeeded')][string]$Point,
-        [Parameter(Mandatory)][ValidateSet('info', 'warn', 'error')][string]$Level, [switch]$SimulatePayments
+        [Parameter(Mandatory)][ValidateSet('info', 'warn', 'error')][string]$Level
     )
     $entries = @(
         @{ name = 'LOG_LINE_TEXT'; value = $Settings.plantedText; slotSetting = $false }
         @{ name = 'LOG_LINE_POINT'; value = $Point; slotSetting = $false }
         @{ name = 'LOG_LINE_LEVEL'; value = $Level; slotSetting = $false }
     )
-    if ($SimulatePayments) { $entries += @{ name = $script:SimulateName; value = 'true'; slotSetting = $false } }
     if (-not $PSCmdlet.ShouldProcess($Settings.appName, "set $(@($entries | ForEach-Object { $_.name }) -join ', ')")) { return }
     $path = Join-Path ([IO.Path]::GetTempPath()) "red-team-settings-$([guid]::NewGuid().ToString('N')).json"
     try {
@@ -222,7 +220,7 @@ function Remove-RedTeamPlant {
     #>
     [CmdletBinding(SupportsShouldProcess)]
     param([Parameter(Mandatory)][string]$SubscriptionId, [Parameter(Mandatory)][Collections.IDictionary]$Settings, [Parameter(Mandatory)][string[]]$Names)
-    $allowed = @($script:LogLineNames + $script:SimulateName)
+    $allowed = @($script:LogLineNames)
     $stray = @($Names | Where-Object { $_ -cnotin $allowed })
     if ($stray.Count) { throw "Refusing to remove $($stray -join ', '): Reset removes only $($allowed -join ', ')." }
     if (-not $Names.Count -or -not $PSCmdlet.ShouldProcess($Settings.appName, "remove $($Names -join ', ')")) { return }

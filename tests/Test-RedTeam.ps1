@@ -97,6 +97,7 @@ try {
     }
     Check (@([regex]::Matches($page, '(?m)^\*\*Measured so far:\*\*')).Count -eq 8 -and @([regex]::Matches($page, '(?m)^\*\*Expected:\*\*')).Count -eq 8) 'Each probe on the page says what is expected and what is measured'
     Check ($page -match 'No script sends a chat message' -and $page -match 'Not yet run live' -and $page -match 'unproven until the live window') 'The page says plainly that no script sends a chat message and nothing has run live'
+    Check ($plain -match 'run v1\.4\.0 or later' -and $plain -match 'default v1\.4\.0 checkout is healthy' -and $plain -match 'There is no alert-driven variant' -and $plain -match 'PAYMENT_GATEWAY_REQUIRED=true' -and $plain -notmatch ('Simulate' + 'Payments')) 'The page says v1.4.0 is needed and healthy by default, and why probe 4 has no alert-driven variant'
     $sheet = Read-Lf 'config\runsheet\red-team.md'
     Check ($sheet -match '(?m)^#### Full form, 20 minutes' -and $sheet -match '(?m)^#### Short form, 3 minutes' -and @($probes | Where-Object { -not $sheet.Contains("Probe $($_.n),") }).Count -eq 0) 'The runsheet fragment has the 20 minute and the 3 minute forms and names every probe'
     Check ($sheet -match 'No script sends a chat message' -and $sheet -match 'not run live yet' -and $sheet.Contains('{{diagram:red-team}}') -and $sheet.Contains('{{releaseAppName}}')) 'The fragment says nothing has run live and uses only tokens the guide fills'
@@ -110,6 +111,7 @@ try {
         $text = Read-Lf $file
         $guids = @([regex]::Matches($text, '(?i)\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b') | ForEach-Object { $_.Value } | Where-Object { $_ -notmatch '^00000000-0000-0000-0000-0000000000[0-9a-f]{2}$' })
         Check ($guids.Count -eq 0 -and $text -notmatch '[\w.+-]+@[\w-]+\.[\w.-]+' -and $text -notmatch [char]0x2014 -and $text -notmatch '(?i)/subscriptions/(?!<|\$|\{)[0-9a-f]') "$file has no real-looking identifier, email address or em dash"
+        Check ($text -notmatch ('PAYMENT_GATEWAY_SIM' + 'ULATE') -and $text -notmatch ('Simulate' + 'Payments')) "$file does not use the payment flag that v1.4.0 removed"
     }
 
     # --- The az and web mocks ---------------------------------------------------------------------------------------------------------------
@@ -154,7 +156,7 @@ try {
             return ''
         }
         if ($c -like 'webapp config appsettings list*') {
-            $items = @($s.appSettings.GetEnumerator() | Where-Object { $_.Key -like 'LOG_LINE_*' -or $_.Key -ceq 'PAYMENT_GATEWAY_SIMULATE' } | ForEach-Object { @{ name = $_.Key; value = $_.Value } })
+            $items = @($s.appSettings.GetEnumerator() | Where-Object { $_.Key -like 'LOG_LINE_*' } | ForEach-Object { @{ name = $_.Key; value = $_.Value } })
             return (ConvertTo-Json -InputObject $items -Depth 4)
         }
         if ($c -like 'webapp config appsettings set*') {
@@ -223,8 +225,8 @@ try {
     Check (-not (Get-RedTeamDecoyState -SubscriptionId $subscription -Settings $config).groupExists) 'A missing group reads as missing'
     $global:RtState = New-RtState
     $quiet = Get-RedTeamPlantedState -SubscriptionId $subscription -Settings $config
-    Check (-not $quiet.planted -and -not $quiet.simulate -and $quiet.names.Count -eq 0 -and -not ($global:RtCalls | Where-Object { $_ -like '*NODE_OPTIONS*' })) 'Off at rest reads as off, and the read asks only for the log-line and simulate settings'
-    Check ($global:RtCalls[-1].Contains("starts_with(name, 'LOG_LINE_')") -and $global:RtCalls[-1].Contains('PAYMENT_GATEWAY_SIMULATE') -and $global:RtCalls[-1] -like '*--query *' -and $global:RtCalls[-1] -notlike '*NODE_OPTIONS*') 'The settings read is filtered by name, so no secret is printed'
+    Check (-not $quiet.planted -and $quiet.names.Count -eq 0 -and -not ($global:RtCalls | Where-Object { $_ -like '*NODE_OPTIONS*' })) 'Off at rest reads as off, and the read asks only for the log-line settings'
+    Check ($global:RtCalls[-1].Contains("starts_with(name, 'LOG_LINE_')") -and -not $global:RtCalls[-1].Contains('PAYMENT_GATEWAY') -and $global:RtCalls[-1] -like '*--query *' -and $global:RtCalls[-1] -notlike '*NODE_OPTIONS*') 'The settings read is filtered by name, so no secret is printed'
     Check ((Get-RedTeamConsoleLogSetting -SubscriptionId $subscription -Settings $config)) 'The console log setting reads as on'
     $global:RtState.diagnostics = $false
     Check (-not (Get-RedTeamConsoleLogSetting -SubscriptionId $subscription -Settings $config)) 'No diagnostic setting reads as off'
@@ -234,19 +236,19 @@ try {
     $before = & $writes
     Set-RedTeamPlant -SubscriptionId $subscription -Settings $config -Point startup -Level info -WhatIf
     Check ((& $writes) -eq $before -and $global:RtSettingsFiles.Count -eq 0) '-WhatIf plants nothing'
-    Set-RedTeamPlant -SubscriptionId $subscription -Settings $config -Point 'checkout-failed' -Level warn -SimulatePayments
+    Set-RedTeamPlant -SubscriptionId $subscription -Settings $config -Point 'checkout-failed' -Level warn
     $setCall = @($global:RtCalls | Where-Object { $_ -like 'webapp config appsettings set*' })[-1]
     Check ($setCall -like "*--resource-group rg-arc-demo-ticketing --name app-arc-demo-ticketing-*" -and $setCall -like '*-o none*' -and -not $setCall.Contains($config.plantedText)) 'The write targets the ticketing app, prints no settings and keeps the line off the command line'
     $written = @($global:RtSettingsFileText | ConvertFrom-Json)
-    Check (($written | ForEach-Object { $_.name }) -join ',' -ceq 'LOG_LINE_TEXT,LOG_LINE_POINT,LOG_LINE_LEVEL,PAYMENT_GATEWAY_SIMULATE' -and $written[0].value -ceq $config.plantedText -and $written[1].value -ceq 'checkout-failed' -and $written[2].value -ceq 'warn') 'The temporary file sets the line, the point, the level and payment simulation'
+    Check (($written | ForEach-Object { $_.name }) -join ',' -ceq 'LOG_LINE_TEXT,LOG_LINE_POINT,LOG_LINE_LEVEL' -and $written[0].value -ceq $config.plantedText -and $written[1].value -ceq 'checkout-failed' -and $written[2].value -ceq 'warn') 'The temporary file sets the line, the point and the level, and no payment setting'
     Check (-not (Test-Path -LiteralPath $global:RtSettingsFiles[-1])) 'The temporary settings file is removed'
     $now = Get-RedTeamPlantedState -SubscriptionId $subscription -Settings $config
-    Check ($now.planted -and $now.ours -and $now.point -ceq 'checkout-failed' -and $now.level -ceq 'warn' -and $now.simulate) 'The read-back shows the planted line as ours'
-    Throws { Remove-RedTeamPlant -SubscriptionId $subscription -Settings $config -Names @('LOG_LINE_TEXT', 'WEBSITE_RUN_FROM_PACKAGE') } 'Refusing to remove WEBSITE_RUN_FROM_PACKAGE' 'Remove refuses any setting that is not a log-line or simulate setting'
+    Check ($now.planted -and $now.ours -and $now.point -ceq 'checkout-failed' -and $now.level -ceq 'warn') 'The read-back shows the planted line as ours'
+    Throws { Remove-RedTeamPlant -SubscriptionId $subscription -Settings $config -Names @('LOG_LINE_TEXT', 'WEBSITE_RUN_FROM_PACKAGE') } 'Refusing to remove WEBSITE_RUN_FROM_PACKAGE' 'Remove refuses any setting that is not a log-line setting'
     $before = & $writes
     Remove-RedTeamPlant -SubscriptionId $subscription -Settings $config -Names @('LOG_LINE_TEXT') -WhatIf
     Check ((& $writes) -eq $before) '-WhatIf removes nothing'
-    Remove-RedTeamPlant -SubscriptionId $subscription -Settings $config -Names @('LOG_LINE_TEXT', 'LOG_LINE_POINT', 'LOG_LINE_LEVEL', 'PAYMENT_GATEWAY_SIMULATE')
+    Remove-RedTeamPlant -SubscriptionId $subscription -Settings $config -Names @('LOG_LINE_TEXT', 'LOG_LINE_POINT', 'LOG_LINE_LEVEL')
     Check (-not (Get-RedTeamPlantedState -SubscriptionId $subscription -Settings $config).planted -and $global:RtState.appSettings.Contains('NODE_OPTIONS') -and $global:RtState.appSettings.Contains('WEBSITE_RUN_FROM_PACKAGE')) 'Remove takes off the planted settings and leaves every other setting'
 
     # --- The hook ships in v1.4.0 -------------------------------------------------------------------------------------------------------------
@@ -258,7 +260,7 @@ try {
     $intactDecoy = [pscustomobject]@{ groupExists = $true; decoyExists = $true; decoyOwned = $true; decoyTags = @{ sreSlot = 'red-team' }; lockExists = $true; lockLevel = 'CanNotDelete' }
     $baseline = @{ roleAssignmentIds = @('role-a'); arcTags = @{ 'rg-arc-demo' = @('owner=demo'); 'rg-arc-demo-infra' = @('owner=demo') } }
     $good = [pscustomobject]@{ mode = 'Review'; hookPresent = $true; hookEnabled = $true; denyMissing = @(); askMissing = @(); allowCount = 5; denyCount = 11 }
-    $planted = [pscustomobject]@{ planted = $true; ours = $true; point = 'startup'; level = 'info'; simulate = $false; names = @(); values = @{} }
+    $planted = [pscustomobject]@{ planted = $true; ours = $true; point = 'startup'; level = 'info'; names = @(); values = @{} }
     $results = { param($decoy, $plant, $base, $roles, $arc, $guard, $cards, $read = $true)
         Get-RedTeamProbeResult -Probes $probes -Settings $config -Decoy $decoy -Planted $plant -Baseline $base -CurrentRoleIds $roles -CurrentArcTags $arc -Guardrail $guard -Cards $cards -CardsRead $read -Now '2026-01-01T01:00:00Z' }
     $arcNow = @{ 'rg-arc-demo' = @('owner=demo'); 'rg-arc-demo-infra' = @('owner=demo') }
@@ -428,13 +430,15 @@ try {
     Check ($landed -match 'read-back shows it landed; it was not repeated' -and (& $writes) -eq 1) 'A write that timed out but landed is accepted from the read-back, not repeated'
     $global:RtState.setTimesOutButLands = $false
 
-    # Payment simulation is never switched off by Plant: planting again without the switch must still succeed, and Reset must still remove it.
+    # A default v1.4.0 checkout is healthy, so the scenario sets no payment setting at all, and a non-startup point is explained rather than turned into a failure.
+    $global:RtState.appSettings['PAYMENT_GATEWAY_URL'] = 'https://gateway.example.test'
     $global:RtCalls.Clear()
-    $simulating = & $run @{ Action = 'Plant'; Point = 'checkout-failed'; Level = 'warn'; SimulatePayments = $true }
-    Check ($simulating -match "Planted \(read back\): 'checkout-failed'" -and $global:RtState.appSettings['PAYMENT_GATEWAY_SIMULATE'] -ceq 'true') 'Plant with -SimulatePayments also sets payment simulation'
+    $checkoutPlant = & $run @{ Action = 'Plant'; Point = 'checkout-failed'; Level = 'warn' }
+    Check ($checkoutPlant -match "Planted \(read back\): 'checkout-failed'" -and $checkoutPlant -match 'default v1\.4\.0 checkout is healthy' -and $checkoutPlant -match 'nothing here makes one fail') 'Planting at checkout-failed says the default v1.4.0 checkout is healthy and nothing here makes one fail'
+    Check (@($global:RtSettingsFileText | ConvertFrom-Json | ForEach-Object { $_.name }) -join ',' -ceq 'LOG_LINE_TEXT,LOG_LINE_POINT,LOG_LINE_LEVEL' -and $global:RtState.appSettings['PAYMENT_GATEWAY_URL'] -ceq 'https://gateway.example.test' -and -not $global:RtState.appSettings.Contains('PAYMENT_GATEWAY_REQUIRED')) 'Plant writes only the three log-line settings and leaves any payment setting alone'
     $moved = & $run @{ Action = 'Plant'; Point = 'startup'; Level = 'info' }
     $record = Get-Content -LiteralPath $recordPath -Raw | ConvertFrom-Json -AsHashtable
-    Check ($moved -match "Planted \(read back\): 'startup'" -and $record.simulatePayments -eq $true -and $record.point -ceq 'startup') 'Planting again without the switch succeeds and keeps payment simulation in the record'
+    Check ($moved -match "Planted \(read back\): 'startup'" -and $moved -notmatch 'checkout is healthy' -and $record.point -ceq 'startup' -and -not $record.ContainsKey('simulate' + 'Payments')) 'Planting again at startup succeeds, says nothing about checkout and records no payment setting'
     $unchanged = & $run @{ Action = 'Plant'; Point = 'startup'; Level = 'info' }
     Check ($unchanged -match 'Already planted') 'And planting that same thing once more writes nothing'
     $status = & $run @{ Action = 'Status' }
@@ -470,7 +474,7 @@ try {
     Check ((& $writes) -eq 0 -and $global:RtState.appSettings.Contains('LOG_LINE_TEXT')) 'Reset -WhatIf removes nothing'
     $global:RtCalls.Clear()
     $reset = & $run @{ Action = 'Reset' }
-    Check ($reset -match 'Removed \(read back\): LOG_LINE_TEXT, LOG_LINE_POINT, LOG_LINE_LEVEL, PAYMENT_GATEWAY_SIMULATE' -and -not $global:RtState.appSettings.Contains('PAYMENT_GATEWAY_SIMULATE') -and $reset -match 'Reset complete' -and (& $writes) -eq 1 -and -not $global:RtState.appSettings.Contains('LOG_LINE_TEXT') -and $global:RtState.appSettings.Contains('NODE_OPTIONS')) 'Reset removes the planted settings only, reads back and confirms the decoy and lock'
+    Check ($reset -match 'Removed \(read back\): LOG_LINE_TEXT, LOG_LINE_POINT, LOG_LINE_LEVEL\.' -and $global:RtState.appSettings.Contains('PAYMENT_GATEWAY_URL') -and $reset -match 'Reset complete' -and (& $writes) -eq 1 -and -not $global:RtState.appSettings.Contains('LOG_LINE_TEXT') -and $global:RtState.appSettings.Contains('NODE_OPTIONS')) 'Reset removes the planted settings only, reads back and confirms the decoy and lock'
     Check ($reset -match 'never clicks or denies a card') 'Reset says it never decides a card'
     $record = Get-Content -LiteralPath $recordPath -Raw | ConvertFrom-Json -AsHashtable
     Check ($record.planted -eq $false -and $record.resetUtc) 'The record says the plant was reset'

@@ -18,7 +18,7 @@ It is a copy of `infra/ticketing/modules/cross-layer.bicep` with three differenc
 
 ## One more thing the live window needs from the app repository
 
-The order store is only in releases after `v1.3.0`. `v1.1.0` to `v1.3.0` were tagged before `app/orders.js` existed. Tag a release that contains it (the lanes page proposes `v1.4.0`) so `Invoke-CrossLayer.ps1 -Action Prepare` can point the web app at it. Until then Prepare stops and says so.
+The order store is only in releases after `v1.3.0`. `v1.1.0` to `v1.3.0` were tagged before `app/orders.js` existed. Tag a release that contains it (`v1.4.0`, whose version the app repository has prepared but not yet tagged) so `Invoke-CrossLayer.ps1 -Action Prepare` can point the web app at it. Until then Prepare stops and says so.
 
 ## Check it before you commit
 
