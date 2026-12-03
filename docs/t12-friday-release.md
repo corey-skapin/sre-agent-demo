@@ -31,6 +31,8 @@ T12 is opt-in. It sits beside T09 and T11 and doesn't change them: add `T12` to
 
 The numbers match the numbered steps below.
 
+This page is the rollback depth. The [blind depth](friday-blind.md) releases a bug nobody has read instead, picked at random from a sealed bank; it is built and tested offline but has not run live.
+
 ## What you can and can't claim
 
 Say these plainly; the scripts and the agent's instructions are written to match.
