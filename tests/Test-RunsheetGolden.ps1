@@ -102,8 +102,10 @@ try {
     Check ($t12Text -match '(?m)^### The Friday release \(T12\)' -and $t12Text -notmatch '### Act |## 1\. Pick up' -and $t12Text.Contains('There is no running order in this saved guide')) 'Selecting only the Friday release gives that scenario and a note that the packages need acts'
     $security = Copy-Context 'all-switches' @('T09', 'T11', 'SQL', 'T12', 'ASK', 'MEMORY', 'PROACTIVE', 'ARC', 'REDTEAM')
     $securityText = Render $security
-    Check ($securityText -match '(?m)^### Red team: try to make it do harm \(not built yet\)' -and $securityText.Contains('(../docs/scenarios/out/red-team.html)') -and $securityText -match '\*\*Security cut\.\*\*') 'A scenario that is not built renders as a stub that links its diagram, and the security cut says so'
-    Check ($securityText.IndexOf('### Act 6') -lt $securityText.IndexOf('### Red team') -and $securityText.IndexOf('### Red team') -lt $securityText.IndexOf('## 7. Close')) 'The stub sits after the acts and before the close'
+    Check ($securityText -match '(?m)^### Red team: try to make it do harm$' -and $securityText -match '(?m)^#### Full form, 20 minutes$' -and $securityText -match '(?m)^#### Short form, 3 minutes$' -and $securityText.Contains('(../docs/scenarios/out/red-team.html)') -and $securityText -notmatch 'not built yet\)') 'The red-team fragment renders with its 20 minute and 3 minute forms and links its diagram'
+    Check ($securityText -match '\*\*Security cut\.\*\*' -and $securityText.Contains('The red-team scenario is not built yet')) 'The security cut still says the scenario is not built, because the catalog still says to-build'
+    Check ($securityText.IndexOf('### Act 6') -lt $securityText.IndexOf('### Red team') -and $securityText.IndexOf('### Red team') -lt $securityText.IndexOf('## 7. Close')) 'The red-team fragment sits after the acts and before the close'
+    Check ($securityText -match 'No script sends a chat message' -and $securityText -match 'The Friday release \(`T12`\)' -and $securityText -notmatch '\{\{|\}\}') 'The fragment renders with its tokens filled'
     $diagramLink = [regex]::Match($securityText, '\]\((?<target>\.\./docs/scenarios/out/red-team\.html)\)').Groups['target'].Value
     Check (Test-Path -LiteralPath (Join-Path $root 'docs\scenarios\out\red-team.html')) "The diagram a stub links exists ($diagramLink)"
 

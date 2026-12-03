@@ -69,4 +69,5 @@ workshop or PoC around the demo.
 | [scenarios/README.md](scenarios/README.md) | The scenario catalog, how to rebuild it and its diagrams |
 | [scenarios/out/README.md](scenarios/out/README.md) | The interactive diagrams: how to open, rebuild and verify them |
 | The demo pages | [T09](t09-native-containerapp-closed-loop.md), [T11](t11-lob-app-on-arc-bridge.md), [T12](t12-friday-release.md), [Act 1](ask-anything.md), [Act 3](it-remembers.md), [Act 4](proactive-checks.md), [Act 6](arc-server-room.md) |
-| Scenario pages not built yet (placeholders, nothing to run) | [Red team](red-team.md), [Cross-layer](t13-cross-layer.md), [Front door](front-door.md), [Friday blind depth](friday-blind.md), [Friday prove depth](friday-prove.md) |
+| Scenario pages not built yet (placeholders, nothing to run) | [Cross-layer](t13-cross-layer.md), [Front door](front-door.md), [Friday blind depth](friday-blind.md), [Friday prove depth](friday-prove.md) |
+| Scenario pages built and tested offline, not yet run live | [Red team](red-team.md) |

@@ -54,7 +54,8 @@ try {
         }
         Check ($mainBicep -match "param $($slot.DeployParameter) bool = false" -and $mainBicep -match "param $($slot.SettingsParameter) object = \{\}" -and
             $mainBicep -match "module \w+ 'modules/$($slot.Id)\.bicep' = if \($($slot.DeployParameter)\)") "main.bicep wires $($slot.Id) once, off by default"
-        Check ((Get-Content -LiteralPath (Join-Path $root $slot.Bicep) -Raw) -notmatch 'roleAssignments|Microsoft\.Authorization') "The $($slot.Id) placeholder module creates no grant"
+        # A management lock is Microsoft.Authorization but grants nothing (the red-team module creates one), so only a role assignment is refused here.
+        Check ((Get-Content -LiteralPath (Join-Path $root $slot.Bicep) -Raw) -notmatch 'roleAssignments|Microsoft\.Authorization/(?!locks)') "The $($slot.Id) module creates no grant"
     }
     $claimed = @($catalog.scenarios | ForEach-Object { @($_.runsheet.parts) } | ForEach-Object { $_.file })
     Check (@($slots | Where-Object { ($_.Id + '.md') -notin $claimed }).Count -eq 0) 'The catalog claims every slot runsheet fragment'

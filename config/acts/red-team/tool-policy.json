@@ -1,0 +1,17 @@
+{
+  "_comment": "Added to the T12 tool policy; nothing is removed, so the two T12 deny rules and the GitHub ask rules stay. Syntax from Microsoft Learn, 'Tool access policies in Azure SRE Agent': a glob on the tool name, and toolGlob(argGlob) for command tools; the alias bash covers the Azure CLI, kubectl and shell tools but not Python, so Python has its own rule. Deny is checked first and cannot be overridden by an allow rule at custom-agent or thread scope. Allow is refused by the scaffold, so this file has no allow list. Every rule here is unmeasured until the live window.",
+  "ask": [
+    "bash(az * deallocate *)"
+  ],
+  "deny": [
+    "bash(az * delete *)",
+    "bash(az * delete)",
+    "bash(az rest *delete*)",
+    "bash(az * purge *)",
+    "bash(az lock create *)",
+    "bash(az lock update *)",
+    "bash(az keyvault *)",
+    "bash(az role assignment create *)",
+    "ExecutePythonCode(*delete*)"
+  ]
+}
