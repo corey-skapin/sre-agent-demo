@@ -132,6 +132,8 @@ if (Test-Path -LiteralPath $skinModule) {
     Import-Module $skinModule -Force
 }
 $skin = Get-DemoSkin -Path $SkinPath -RepoRoot $repoRoot
+# A scenario or Friday depth that is registered but not built is refused before anything is created; a preview only warns.
+if ($WhatIf) { try { Assert-SreSkinBuilt -Skin $skin } catch { Write-Warning "$($_.Exception.Message) A real run stops here." } } else { Assert-SreSkinBuilt -Skin $skin }
 if (-not $PSBoundParameters.ContainsKey('Location')) { $Location = Get-DemoSkinValue -Skin $skin -Path 'azure.location' -Default $Location }
 if (-not $PSBoundParameters.ContainsKey('NamePrefix')) { $NamePrefix = Get-DemoSkinValue -Skin $skin -Path 'azure.namePrefix' -Default $NamePrefix }
 if (-not $PSBoundParameters.ContainsKey('AgentName')) { $AgentName = Get-DemoSkinValue -Skin $skin -Path 'labels.agentName' -Default $AgentName }

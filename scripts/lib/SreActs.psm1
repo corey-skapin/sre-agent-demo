@@ -115,8 +115,8 @@ function Get-SreActsSkill {
 }
 
 function Get-SreActsAgent {
-    param([Parameter(Mandatory)][string]$Name, [Parameter(Mandatory)][hashtable]$Settings)
-    $parsed = Get-SreActsFile -RelativePath "proactive\agents\$Name.md" -Settings $Settings -Keys @('name', 'description', 'tools')
+    param([Parameter(Mandatory)][string]$Name, [Parameter(Mandatory)][hashtable]$Settings, [string]$Folder = 'proactive')
+    $parsed = Get-SreActsFile -RelativePath "$Folder\agents\$Name.md" -Settings $Settings -Keys @('name', 'description', 'tools')
     $tools = @(([string]$parsed.meta['tools'] -split ',') | ForEach-Object { $_.Trim() } | Where-Object { $_ })
     # No agent here may hold the Azure write tool or a GitHub tool: Review mode gates the write tool, and nothing in these acts needs either.
     $forbidden = @($tools | Where-Object { $_ -like 'RunAzCliWriteCommands' -or $_ -like '*Github*' })
@@ -131,8 +131,8 @@ function Get-SreActsAgent {
 }
 
 function Get-SreActsTask {
-    param([Parameter(Mandatory)][string]$Name, [Parameter(Mandatory)][hashtable]$Settings)
-    $parsed = Get-SreActsFile -RelativePath "proactive\tasks\$Name.md" -Settings $Settings -Keys @('name', 'description', 'cron', 'agent')
+    param([Parameter(Mandatory)][string]$Name, [Parameter(Mandatory)][hashtable]$Settings, [string]$Folder = 'proactive')
+    $parsed = Get-SreActsFile -RelativePath "$Folder\tasks\$Name.md" -Settings $Settings -Keys @('name', 'description', 'cron', 'agent')
     $cron = [string]$parsed.meta['cron']
     if ($cron -notmatch '^\S+( \S+){4}$') { throw "Task $Name needs a five-field cron schedule, not '$cron'." }
     # Wanted Paused: a schedule that starts threads by itself spends AAUs. The platform ignores this flag and starts a new task Active, so
@@ -226,4 +226,4 @@ function Get-SreActsDesired {
     }
 }
 
-Export-ModuleMember -Function Get-SreActsModules, Get-SreActsSettings, Get-SreArcConfig, Get-SreArcRepairScript, Read-SreActsText, Get-SreActsDesired
+Export-ModuleMember -Function Get-SreActsModules, Get-SreActsSettings, Get-SreActsSkill, Get-SreActsAgent, Get-SreActsTask, Get-SreArcConfig, Get-SreArcRepairScript, Read-SreActsText, Get-SreActsDesired

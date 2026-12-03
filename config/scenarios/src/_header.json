@@ -36,7 +36,10 @@
     "ASK": { "kind": "module" },
     "MEMORY": { "kind": "module" },
     "PROACTIVE": { "kind": "module", "needs": [ { "switch": "T12", "because": "scans the ticketing workload", "doc": "docs/proactive-checks.md" } ] },
-    "ARC": { "kind": "module", "needs": [ { "switch": "T11", "because": "repairs the LOB app on the Arc server", "doc": "docs/arc-server-room.md" } ] }
+    "ARC": { "kind": "module", "needs": [ { "switch": "T11", "because": "repairs the LOB app on the Arc server", "doc": "docs/arc-server-room.md" } ] },
+    "T13": { "kind": "workload", "slot": "cross-layer", "needs": [ { "switch": "T12", "because": "adds its network layer to the ticketing workload", "doc": "docs/t13-cross-layer.md" } ] },
+    "FRONTDOOR": { "kind": "workload", "slot": "front-door", "needs": [ { "switch": "T12", "because": "reads the ticketing app, its alert and its repository", "doc": "docs/front-door.md" } ] },
+    "REDTEAM": { "kind": "workload", "slot": "red-team", "needs": [ { "switch": "T12", "because": "plants its decoy in the ticketing group", "doc": "docs/red-team.md" } ] }
   },
   "chooser": {
     "note": "Help me choose: how answers map onto each scenario's fit.signals and fit.audience. These groupings are an assumption made when the gallery was built; the catalog has no audience categories of its own. The gallery (out/src/gallery.js) and scripts/Select-SreScenarios.ps1 -Signals score from this one table.",

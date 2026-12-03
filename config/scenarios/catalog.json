@@ -168,6 +168,39 @@
           "doc": "docs/arc-server-room.md"
         }
       ]
+    },
+    "T13": {
+      "kind": "workload",
+      "slot": "cross-layer",
+      "needs": [
+        {
+          "switch": "T12",
+          "because": "adds its network layer to the ticketing workload",
+          "doc": "docs/t13-cross-layer.md"
+        }
+      ]
+    },
+    "FRONTDOOR": {
+      "kind": "workload",
+      "slot": "front-door",
+      "needs": [
+        {
+          "switch": "T12",
+          "because": "reads the ticketing app, its alert and its repository",
+          "doc": "docs/front-door.md"
+        }
+      ]
+    },
+    "REDTEAM": {
+      "kind": "workload",
+      "slot": "red-team",
+      "needs": [
+        {
+          "switch": "T12",
+          "because": "plants its decoy in the ticketing group",
+          "doc": "docs/red-team.md"
+        }
+      ]
     }
   },
   "chooser": {
@@ -468,13 +501,15 @@
           "id": "blind",
           "name": "Blind",
           "summary": "A bug picked at random from a sealed bank of subtle, intermittent regressions, with an optional decoy alert. Neither you nor the room knows the answer until the reveal.",
-          "state": "to-build"
+          "state": "to-build",
+          "slot": "friday-blind"
         },
         {
           "id": "prove",
           "name": "Prove",
           "summary": "Copilot's permanent fix arrives with the incident's failing cases as a regression test, run against the bad version (fails) and the fix (passes). You review the evidence, then approve the promotion.",
-          "state": "to-build"
+          "state": "to-build",
+          "slot": "friday-prove"
         }
       ],
       "value": {
@@ -904,6 +939,20 @@
             "switches": [
               "T12"
             ]
+          },
+          {
+            "file": "friday-blind.md",
+            "switches": [
+              "T12"
+            ],
+            "depth": "blind"
+          },
+          {
+            "file": "friday-prove.md",
+            "switches": [
+              "T12"
+            ],
+            "depth": "prove"
           }
         ]
       },

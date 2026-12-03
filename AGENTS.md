@@ -86,6 +86,7 @@ Run from the repo root as `.\scripts\NAME.ps1`, each with `-SubscriptionId`, `-T
 - If a configuration write times out, read the state back (`Initialize-SreConfiguration.ps1 -Inspect`) before trying again. Never resend it blindly.
 - Describe portal steps only from current Microsoft Learn or controls you have seen, and don't invent prices
   ([cost reference](docs/sre-cost-and-demo-fidelity.md)).
+- To build a new scenario rather than run one, follow [Adding a scenario](docs/contributing.md#adding-a-scenario).
 
 ## The step that stays with the user: Approve
 

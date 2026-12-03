@@ -13,7 +13,8 @@ Lists, describes, recommends and selects demo scenarios from the catalog (config
 -Select    resolves the scenarios you name (adding what each one requires), writes sre.requiredScenarios into your private
            skin file (-SkinPath) and prints what will be built, lead times, cost, Approve clicks, what is still to build and
            any preview features. It refuses a scenario that is not built yet unless you pass -AllowUnbuilt, and it never
-           writes a switch the skin cannot accept yet. It never writes to a file git tracks.
+           writes a switch that is not built (one the skin cannot accept yet, or one that is registered but whose catalog state is
+           to-build, which the build scripts refuse). It never writes to a file git tracks.
 
 .EXAMPLE
 .\scripts\Select-SreScenarios.ps1 -List
@@ -215,7 +216,7 @@ if (-not $switches.Count) {
 
 "Selected: $(($resolved.Scenarios | ForEach-Object { "$($_.Name) ($($_.Id)$(if ($_.Reason -ne 'asked for') { ', ' + $_.Reason }))" }) -join '; ')"
 "sre.requiredScenarios: $(if ($switches.Count) { $switches -join ', ' } else { '(nothing to write)' })"
-if ($skipped.Count) { "Not written, because the skin does not accept them yet: $($skipped -join ', ')." }
+if ($skipped.Count) { "Not written, because the skin does not accept them yet: $($skipped -join ', '). A switch the catalog registers but marks to-build is refused by every build script until it is built." }
 if ($updated -and $PSCmdlet.ShouldProcess($fullSkinPath, "set sre.requiredScenarios to $($switches -join ', ')")) {
     [IO.File]::WriteAllText($fullSkinPath, $updated, [Text.UTF8Encoding]::new($false))
     "Wrote $fullSkinPath"

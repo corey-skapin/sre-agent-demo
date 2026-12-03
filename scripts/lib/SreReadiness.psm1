@@ -8,6 +8,7 @@ Import-Module (Join-Path $PSScriptRoot 'SreDataPlane.psm1')
 Import-Module (Join-Path $PSScriptRoot 'SreReleaseExtras.psm1')
 Import-Module (Join-Path $PSScriptRoot 'SreActsExtras.psm1')
 Import-Module (Join-Path $PSScriptRoot 'SreActs.psm1')
+Import-Module (Join-Path $PSScriptRoot 'SreSlots.psm1')
 Import-Module (Join-Path $PSScriptRoot 'SreArcServerRoom.psm1')
 Import-Module (Join-Path $PSScriptRoot 'SreScenarios.psm1')
 
@@ -162,7 +163,10 @@ function Get-SreReadinessReport {
             $missing = @($expectedManaged | Where-Object { $_ -notin $p.knowledgeGraphConfiguration.managedResources })
             Add-Check 'managed-resources' $agentId $(if ($missing.Count) { 'fail' } else { 'pass' }) $expectedManaged $p.knowledgeGraphConfiguration.managedResources "Missing managed IDs: $($missing -join ', ')"
             $moduleSwitches = @(Get-SreSwitchList -Kind module)
+            # A scenario with a slot reports through its own readiness hook (Get-SreSlotReadinessCheck below), not through this list.
+            $slotSwitches = @(Get-SreSlot | Where-Object { -not $_.Depth } | ForEach-Object { $_.Switch })
             foreach ($scenario in $scenarios) {
+                if ($scenario -in $slotSwitches) { continue }
                 # The ASK, MEMORY and PROACTIVE modules have no Arc host or alert of their own; Get-SreActsDataChecks reports on them.
                 if ($scenario -ne 'ARC' -and $scenario -in $moduleSwitches) { continue }
                 if ($scenario -eq 'ARC') {
@@ -293,6 +297,9 @@ function Get-SreReadinessReport {
                         foreach ($check in @(Get-SreActsDataChecks -Context $dataContext -Desired $desired)) {
                             Add-Check $check.id $check.resourceId $check.status $check.expected $check.observed $check.message $check.required
                         }
+                    }
+                    foreach ($check in @(Get-SreSlotReadinessCheck -Skin $skin -SubscriptionId $SubscriptionId -DataContext $dataContext)) {
+                        Add-Check $check.id $check.resourceId $check.status $check.expected $check.observed $check.message $check.required
                     }
                 }
             } catch {

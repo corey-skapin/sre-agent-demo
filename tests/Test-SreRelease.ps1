@@ -49,7 +49,7 @@ try {
     Throws { Get-DemoSkin -Path (& $write $data) -RepoRoot $root } 'valid|schema|additional'
     $data = & $copy; $data.sre.requiredScenarios = @('T09', 'T11'); $data.release.goodVersion = 'whatever'
     Throws { Get-DemoSkin -Path (& $write $data) -RepoRoot $root } 'valid|schema|pattern'
-    $data = & $copy; $data.sre.requiredScenarios = @('T13')
+    $data = & $copy; $data.sre.requiredScenarios = @('T99')
     Throws { Get-DemoSkin -Path (& $write $data) -RepoRoot $root } 'valid|schema|enum'
     $data = & $copy; $data.sre.requiredScenarios = @('T09', 'T11')
     Check ((Get-DemoSkin -Path (& $write $data) -RepoRoot $root).release.goodVersion -eq 'v1.2.0') 'A release section is allowed, and ignored, when T12 is not required'

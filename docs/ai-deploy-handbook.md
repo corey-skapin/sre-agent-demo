@@ -67,6 +67,7 @@ current.
 | `sql` (optional) | Object with exactly `machineResourceId`, `alertResourceId`, `responsePlan`, `alertTitleContains`, `eventSource`, saved only after verified SQL setup |
 | `release` (optional) | Object with exactly `appResourceId`, `appUrl`, `repository`, `goodVersion`, `badVersion`, `responsePlan`, saved only after the T12 workload is deployed and `Test-SreReadiness.ps1` passes its `T12-` rows |
 | `acts` (optional) | List of one or more of `ASK`, `MEMORY`, `PROACTIVE` and `ARC`, each once, saved only after `Test-SreReadiness.ps1` passes the modules' `ACTS-` rows. `PROACTIVE` also needs `release` |
+| `fridayDepth` (optional) | The Friday release depth the guide adds a fragment for: `rollback` (the default, no extra fragment), `blind` or `prove`. Needs `T12` in the list. The blind and prove fragments are placeholders that say the depth is not built |
 | `requiredScenarios` (optional) | The switches you built. You rarely write it: pass `-SkinPath` and the generator reads your skin's `sre.requiredScenarios`, the list `Select-SreScenarios.ps1` wrote. A list in the context wins over the skin. With a list the guide holds only those scenarios; `SQL` must be listed exactly when you have `sql`, `T12` exactly when you have `release`, and the act modules must match `acts` (or leave `acts` out). With no list at all the guide is read as before: the `T09` and `T11` walk-through, plus whatever `sql`, `release` and `acts` hold |
 | `companionArcRunsheetPath` (optional) | Explicit absolute path to the Arc guide, preferably its generated local copy |
 

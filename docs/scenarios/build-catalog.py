@@ -41,6 +41,7 @@ for sw in header.get("defaultSwitches", []):
     if sw not in traits: errors.append(f"defaultSwitches names {sw}, which has no switchTraits entry")
 for sw, trait in traits.items():
     if sw not in listed and trait["kind"] != "legacy": errors.append(f"switchTraits {sw} is in no scenario's switches and is not legacy")
+    if trait.get("slot") and trait["slot"] != next((x["id"] for x in scenarios if sw in x["switches"]), None): errors.append(f"switchTraits {sw}: slot {trait['slot']} must be the id of the scenario that lists the switch")
     for need in trait.get("needs", []):
         if need["switch"] not in traits: errors.append(f"switchTraits {sw} needs unknown switch {need['switch']}")
 chooser = header.get("chooser", {})
@@ -62,6 +63,7 @@ for s in scenarios:
         if not (repo / "config" / "runsheet" / part["file"]).is_file(): errors.append(f"{sid}: runsheet fragment config/runsheet/{part['file']} is missing")
         for sw in part["switches"] + part.get("with", []) + part.get("without", []):
             if sw not in listed: errors.append(f"{sid}: runsheet part {part['file']} names unknown switch {sw}")
+        if part.get("depth") and part["depth"] not in {d["id"] for d in s.get("depths", [])}: errors.append(f"{sid}: runsheet part {part['file']} names unknown depth {part['depth']}")
 if len(set(claimed)) != len(claimed): errors.append("a runsheet fragment is claimed twice")
 for s in scenarios:
     sid = s["id"]

@@ -13,6 +13,9 @@ to print the link and wait for it. Run Apply again after the sign-in with a new 
 When the skin turns on ASK, MEMORY or PROACTIVE (the estate-question skill, the seeded notes, and the read-only agents, skills and Review-mode
 scheduled tasks), Apply also puts those on the agent, after the handlers and plans and before the code repository: the tasks are created and then
 paused (the platform starts a new task Active), and the notes are seeded only into an empty notes folder.
+A scenario slot you turn on (config/acts/<slot>/, docs/contributing.md) adds its skills, agents and tasks to that same stage, its instructions to the
+Friday release handler and its ask and deny rules to the T12 tool policy, then runs its own Apply hook after the acts and before the repository stage.
+A slot that is registered but not built is refused by -Inspect and -Apply; the default render shows it so you can develop against it.
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
@@ -32,7 +35,8 @@ Import-Module (Join-Path $PSScriptRoot 'lib\SreConfiguration.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'lib\SreDataPlane.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'lib\SreReleaseExtras.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'lib\SreActsExtras.psm1') -Force
-$desired = Get-SreDesiredConfiguration -SubscriptionId $SubscriptionId -TenantId $TenantId -SkinPath $SkinPath
+Import-Module (Join-Path $PSScriptRoot 'lib\SreSlots.psm1') -Force
+$desired = Get-SreDesiredConfiguration -SubscriptionId $SubscriptionId -TenantId $TenantId -SkinPath $SkinPath -AllowUnbuilt:(-not $Inspect -and -not $Apply)
 if ($Inspect -and $Apply) { throw 'Choose -Inspect or -Apply, not both.' }
 if (-not $Inspect -and -not $Apply) { $desired | ConvertTo-Json -Depth 100; return }
 if ($Apply -and [string]::IsNullOrWhiteSpace($BackupPath)) { throw '-Apply requires an explicit -BackupPath outside the repository before any cloud request.' }
@@ -55,6 +59,7 @@ try {
         if ($context -and $desired.acts) {
             $report.acts = Get-SreActsPlan -Desired $desired -Observed (Get-SreActsObserved -Context $context -Desired $desired)
         }
+        if ($context -and $desired['slots']) { $report.slots = Get-SreSlotPlan -Context $context -Desired $desired }
         $report | ConvertTo-Json -Depth 100
     } else {
         $releaseBefore = $null
@@ -62,6 +67,8 @@ try {
         $result = Invoke-SreConfigurationReconcile -Desired $desired -Session $session -BackupPath $BackupPath -WhatIf:$WhatIfPreference
         # The acts come after the handlers (their tasks name the two read-only agents) and before the repository stage, which can wait on a person.
         if ($context -and $desired.acts) { $result.acts = Invoke-SreActs -Context $context -Desired $desired -BackupPath $BackupPath -WhatIf:$WhatIfPreference }
+        # Then each slot's own writes, if it has any. They follow the same rules as the stages above (docs/contributing.md, Adding a scenario).
+        if ($context -and $desired['slots']) { $result.slots = Invoke-SreSlotStage -Context $context -Desired $desired -BackupPath $BackupPath -Preview:$WhatIfPreference }
         if ($context -and $desired.release) {
             $releaseAfter = Invoke-SreReleaseExtras -Context $context -Desired $desired -Stage After -BackupPath $BackupPath -GitHubSignIn:$GitHubSignIn -NoOpen:$NoOpen -WhatIf:$WhatIfPreference
             $result.release = @{ before = $releaseBefore; after = $releaseAfter }

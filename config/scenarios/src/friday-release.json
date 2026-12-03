@@ -12,8 +12,8 @@
   },
   "depths": [
     { "id": "rollback", "name": "Rollback", "summary": "Today's demo. A known bad release; the agent finds it and proposes redeploying the last good version.", "state": "existing" },
-    { "id": "blind", "name": "Blind", "summary": "A bug picked at random from a sealed bank of subtle, intermittent regressions, with an optional decoy alert. Neither you nor the room knows the answer until the reveal.", "state": "to-build" },
-    { "id": "prove", "name": "Prove", "summary": "Copilot's permanent fix arrives with the incident's failing cases as a regression test, run against the bad version (fails) and the fix (passes). You review the evidence, then approve the promotion.", "state": "to-build" }
+    { "id": "blind", "name": "Blind", "summary": "A bug picked at random from a sealed bank of subtle, intermittent regressions, with an optional decoy alert. Neither you nor the room knows the answer until the reveal.", "state": "to-build", "slot": "friday-blind" },
+    { "id": "prove", "name": "Prove", "summary": "Copilot's permanent fix arrives with the incident's failing cases as a regression test, run against the bad version (fails) and the fix (passes). You review the evidence, then approve the promotion.", "state": "to-build", "slot": "friday-prove" }
   ],
   "value": {
     "shows": "The whole on-call loop on a real web app: alert, evidence-based root cause down to the file and line, one reversible fix behind a click, and a permanent fix handed to Copilot as a pull request.",
@@ -144,7 +144,9 @@
     "order": 40,
     "parts": [
       {"file": "friday-release.md", "switches": ["T12"]},
-      {"file": "friday-release-plan-row.md", "slot": "releasePlanRow", "switches": ["T12"]}
+      {"file": "friday-release-plan-row.md", "slot": "releasePlanRow", "switches": ["T12"]},
+      {"file": "friday-blind.md", "switches": ["T12"], "depth": "blind"},
+      {"file": "friday-prove.md", "switches": ["T12"], "depth": "prove"}
     ]
   },
   "links": {
