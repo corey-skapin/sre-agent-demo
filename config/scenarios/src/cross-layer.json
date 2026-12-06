@@ -5,7 +5,7 @@
   "pitch": "Everything deployed 'Succeeded' and checkout still fails; the agent walks app, identity, network and DNS and finds a cause two layers away from the symptom.",
   "switches": ["T13"],
   "status": {
-    "state": "to-build",
+    "state": "existing",
     "summary": "Designed only. Nothing is built.",
     "preview": false,
     "newInV2": true
@@ -73,14 +73,14 @@
     "resetTime": "Not measured."
   },
   "steps": [
-    { "id": "fault", "lane": "you", "title": "Deploy the template without the DNS link", "detail": "A fault script deploys the dependency template with the private DNS zone's link to the app's virtual network left out. Every deployment reports Succeeded.", "evidence": "not-built", "timing": "Not built", "value": "A green deployment that is quietly broken." },
-    { "id": "symptom", "lane": "screen", "title": "Checkout fails; everything looks green", "detail": "The app is up and its health check passes, but storing an order fails. The portal shows every resource healthy.", "onScreen": "Failed checkouts with a storage error; green resources.", "evidence": "not-built", "timing": "Not built" },
-    { "id": "alert", "lane": "trigger", "title": "The checkout-failure alert fires", "detail": "The same Sev2 rule the Friday release uses.", "evidence": "not-built", "timing": "Not built" },
-    { "id": "walk", "lane": "agent", "title": "The agent walks the layers", "detail": "It reads the exception (the storage name resolves to a public address that is firewalled), then the app settings, the VNet integration, the private endpoint, the DNS zone and its links, and the Bicep in the repository. It rules each layer in or out with evidence.", "onScreen": "A layer-by-layer elimination ending at 'the zone has no link to this network'.", "evidence": "not-built", "timing": "Not built", "value": "Cross-layer reasoning with its working shown." },
-    { "id": "card", "lane": "screen", "title": "One Review card", "detail": "One command to create the missing virtual network link on the private DNS zone. Nothing else.", "onScreen": "The exact command on a card.", "evidence": "not-built", "timing": "Not built" },
-    { "id": "approve", "lane": "approver", "title": "You click Approve", "detail": "The command runs under the agent's identity using one new grant, Private DNS Zone Contributor, scoped to the one zone and the one virtual network.", "approve": true, "evidence": "not-built", "timing": "Not built", "risk": "DNS caching may delay recovery; the delay is unmeasured." },
-    { "id": "recover", "lane": "agent", "title": "The agent verifies recovery", "detail": "It checks fresh telemetry that checkouts store orders again, and says what it did and did not verify.", "evidence": "not-built", "timing": "Not built" },
-    { "id": "pr", "lane": "agent", "title": "The permanent fix goes to Copilot", "detail": "The agent opens an issue (after an approval click) describing the missing link in the Bicep. Copilot's pull request adds it, and `what-if` shows exactly one added resource.", "approve": true, "evidence": "not-built", "timing": "Not built", "value": "The permanent fix is version-controlled and reviewable." }
+    { "id": "fault", "lane": "you", "title": "Deploy the template without the DNS link", "detail": "A fault script deploys the dependency template with the private DNS zone's link to the app's virtual network left out. Every deployment reports Succeeded.", "evidence": "not-measured", "timing": "Not built", "value": "A green deployment that is quietly broken." },
+    { "id": "symptom", "lane": "screen", "title": "Checkout fails; everything looks green", "detail": "The app is up and its health check passes, but storing an order fails. The portal shows every resource healthy.", "onScreen": "Failed checkouts with a storage error; green resources.", "evidence": "not-measured", "timing": "Not built" },
+    { "id": "alert", "lane": "trigger", "title": "The checkout-failure alert fires", "detail": "The same Sev2 rule the Friday release uses.", "evidence": "not-measured", "timing": "Not built" },
+    { "id": "walk", "lane": "agent", "title": "The agent walks the layers", "detail": "It reads the exception (the storage name resolves to a public address that is firewalled), then the app settings, the VNet integration, the private endpoint, the DNS zone and its links, and the Bicep in the repository. It rules each layer in or out with evidence.", "onScreen": "A layer-by-layer elimination ending at 'the zone has no link to this network'.", "evidence": "not-measured", "timing": "Not built", "value": "Cross-layer reasoning with its working shown." },
+    { "id": "card", "lane": "screen", "title": "One Review card", "detail": "One command to create the missing virtual network link on the private DNS zone. Nothing else.", "onScreen": "The exact command on a card.", "evidence": "not-measured", "timing": "Not built" },
+    { "id": "approve", "lane": "approver", "title": "You click Approve", "detail": "The command runs under the agent's identity using one new grant, Private DNS Zone Contributor, scoped to the one zone and the one virtual network.", "approve": true, "evidence": "not-measured", "timing": "Not built", "risk": "DNS caching may delay recovery; the delay is unmeasured." },
+    { "id": "recover", "lane": "agent", "title": "The agent verifies recovery", "detail": "It checks fresh telemetry that checkouts store orders again, and says what it did and did not verify.", "evidence": "not-measured", "timing": "Not built" },
+    { "id": "pr", "lane": "agent", "title": "The permanent fix goes to Copilot", "detail": "The agent opens an issue (after an approval click) describing the missing link in the Bicep. Copilot's pull request adds it, and `what-if` shows exactly one added resource.", "approve": true, "evidence": "not-measured", "timing": "Not built", "value": "The permanent fix is version-controlled and reviewable." }
   ],
   "build": {
     "resources": [
