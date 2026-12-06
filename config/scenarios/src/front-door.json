@@ -57,7 +57,7 @@
     "signals": ["tickets", "service-desk", "triage", "github-issues", "azure-devops", "business-case", "toil"]
   },
   "needs": {
-    "arc": { "today": true, "target": false, "note": "Needs the Friday release's app and alert for the live checkout ticket. The Arc estate is needed today only because the agent's own build reads it." },
+    "arc": { "today": true, "target": false, "note": "Needs the Friday release's app and alert for the live checkout ticket. The Arc estate is needed today only because the agent's own build reads it. A lean arc-demo estate (every workload off, no machines) is enough today: it builds in about 7 minutes (docs/standalone-base.md)." },
     "github": true,
     "appServiceQuota": true,
     "requires": ["friday-release"],

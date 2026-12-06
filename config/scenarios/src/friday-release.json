@@ -64,7 +64,7 @@
     "signals": ["releases", "on-call", "mttr", "github", "web-apps", "devops", "executive-opener"]
   },
   "needs": {
-    "arc": { "today": true, "target": false, "note": "The agent's own build (Deploy-SreAgent.ps1) reads the Arc estate's resource groups, workspace and action group, so an estate (deployed or parked) must exist today. The ticketing workload builds its own workspace, action group and alert and does not read the estate. The target design lets this run on a small stand-alone base." },
+    "arc": { "today": true, "target": false, "note": "The agent's own build (Deploy-SreAgent.ps1) reads the Arc estate's resource groups, workspace and action group, so an estate (deployed or parked) must exist today. The ticketing workload builds its own workspace, action group and alert and does not read the estate. A lean arc-demo estate (every workload off, no machines) is enough today: it builds in about 7 minutes (docs/standalone-base.md)." },
     "github": true,
     "appServiceQuota": true,
     "extraResources": ["A copy of the app repository in your GitHub account, with one release per version"],

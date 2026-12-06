@@ -53,7 +53,7 @@
     "signals": ["opener", "low-risk", "read-only", "questions", "inventory", "estate-visibility"]
   },
   "needs": {
-    "arc": { "today": true, "target": false, "note": "Questions 1 to 4 and 6 need the Arc estate awake (about 30 minutes for 'stopped reporting'). The question bank also has Azure-only questions. Even those need the estate today, because the agent's own build reads it." },
+    "arc": { "today": true, "target": false, "note": "Questions 1 to 4 and 6 need the Arc estate awake (about 30 minutes for 'stopped reporting'). The question bank also has Azure-only questions. Even those need the estate today, because the agent's own build reads it. A lean arc-demo estate (every workload off, no machines) is enough today: it builds in about 7 minutes (docs/standalone-base.md)." },
     "github": false,
     "appServiceQuota": false,
     "worksBestWith": ["friday-release", "it-remembers"],

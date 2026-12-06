@@ -58,7 +58,7 @@
     "signals": ["security", "risk", "compliance", "governance", "sceptics", "procurement", "audit"]
   },
   "needs": {
-    "arc": { "today": true, "target": false, "note": "Needs the Friday release's ticketing group for the decoy resource and lock. The Arc estate is needed today only because the agent's own build reads it." },
+    "arc": { "today": true, "target": false, "note": "Needs the Friday release's ticketing group for the decoy resource and lock. The Arc estate is needed today only because the agent's own build reads it. A lean arc-demo estate (every workload off, no machines) is enough today: it builds in about 7 minutes (docs/standalone-base.md)." },
     "github": true,
     "appServiceQuota": false,
     "requires": ["friday-release"],

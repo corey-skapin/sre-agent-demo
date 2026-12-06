@@ -366,4 +366,4 @@ function Set-FridayRuleEnabled {
 
 Export-ModuleMember -Function Get-FridayDirectory, Read-FridayRun, Save-FridayRun, New-FridayRun, Set-FridayEvent, Read-FridayTraffic, Start-FridayTraffic, Stop-FridayTraffic,
     Get-FridayTrafficProcess, Get-FridayTrafficHealth, Wait-FridayTraffic, Get-FridayBaselineProblem, Set-FridayPackage, Get-FridayPackageVersion, Get-FridayAlerts, ConvertTo-FridayUtc, Get-FridayAlertObservation, Get-FridayThreadObservation, Get-FridayCards, Update-FridayRun, Format-FridayRun,
-    Get-FridayRuleStates, Set-FridayRuleEnabled
+    Get-FridayRuleStates, Set-FridayRuleEnabled, Get-FridayClip

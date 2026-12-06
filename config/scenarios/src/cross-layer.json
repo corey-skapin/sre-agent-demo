@@ -53,7 +53,7 @@
     "signals": ["private-networking", "iac", "bicep", "developers", "platform-team", "multi-layer"]
   },
   "needs": {
-    "arc": { "today": true, "target": false, "note": "Needs the Friday release, and the agent's own build reads the Arc estate today. It could run on the stand-alone base once that exists." },
+    "arc": { "today": true, "target": false, "note": "Needs the Friday release, and the agent's own build reads the Arc estate today. A lean arc-demo estate (every workload off, no machines) is enough today: it builds in about 7 minutes (docs/standalone-base.md)." },
     "github": true,
     "appServiceQuota": true,
     "requires": ["friday-release"],
