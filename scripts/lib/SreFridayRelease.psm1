@@ -262,7 +262,7 @@ function Get-FridayCards {
         $approval = Get-SreProperty $message 'approval'
         if ($approval) {
             $display = Get-SreProperty $approval 'display'
-            $parameters = @(Get-SreProperty $display 'parameters' | Where-Object { $null -ne $_ } | ForEach-Object { "$($_.name)=$(Get-FridayClip $_.value 80)" }) -join '; '
+            $parameters = @(Get-SreProperty $display 'parameters' | Where-Object { $null -ne $_ } | ForEach-Object { "$($_.name)=$(Get-FridayClip $_.value $(if ($_.name -eq 'command') { 1500 } else { 80 }))" }) -join '; '
             [pscustomobject]@{ id = [string](Get-SreProperty $approval 'id'); kind = 'permission-rule'; status = [string](Get-SreProperty $approval 'status')
                 createdUtc = (ConvertTo-FridayUtc (Get-SreProperty $approval 'createdTimestamp')); summary = [string](Get-SreProperty $display 'toolName'); command = $parameters }
         }

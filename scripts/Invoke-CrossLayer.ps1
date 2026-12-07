@@ -330,7 +330,7 @@ switch ($Action) {
         $telemetry = Get-CrossLayerTelemetry -SubscriptionId $SubscriptionId -Names $names -Minutes 30
         if ($telemetry.available) {
             Write-Line "Telemetry, last 30 min (lags a few minutes): order-store calls $(if ($telemetry.dependency) { "$($telemetry.dependency.total), failed $($telemetry.dependency.failed)" } else { 'none seen' })."
-            foreach ($failure in $telemetry.failures) { Write-Line "  failure kind=$($failure.kind) target=$($failure.target) code=$($failure.code) x$($failure.n)" }
+            foreach ($failure in $telemetry.failures) { Write-Line "  failure kind=$($failure.failureKind) target=$($failure.target) code=$($failure.code) x$($failure.n)" }
         } else { Write-Line "Telemetry is not available from here ($($telemetry.detail))." }
         if ($waiting -gt 0) {
             $pending = @(Get-CrossLayerPendingCard -Run $run)

@@ -485,8 +485,8 @@ function Merge-CrossLayerObservation {
         $record = $Run.cards[$card.id]
         $verdict = Test-CrossLayerCard -CardText $card.command -Names $Names -SubscriptionId $SubscriptionId
         $record.command = $card.command
-        $record.exact = [bool]($verdict.exact -and $card.kind -eq 'azure-write')
-        $record.reason = if ($card.kind -ne 'azure-write') { 'It is a permission-rule card, not the one allowed Azure action.' } else { $verdict.reason }
+        $record.exact = [bool]$verdict.exact
+        $record.reason = $verdict.reason
         $record.beforeRun = [bool]($card.createdUtc -and [DateTimeOffset]::Parse($card.createdUtc, [Globalization.CultureInfo]::InvariantCulture) -lt $startedAt)
         if ($card.status -eq 'Pending') {
             # The live thread is the truth: a card the thread still shows as Pending waits, even if the record had it decided.
