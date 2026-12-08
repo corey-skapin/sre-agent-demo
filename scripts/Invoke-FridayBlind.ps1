@@ -7,12 +7,14 @@
     Start     Publishes one random bank build (bank.mjs publish: a branch and a tag in the app repository, whose release workflow builds the zip),
               waits for the zip, points the agent's code repository connection at the run's branch, starts checkout traffic, proves a healthy baseline on the
               last good release, then points the web app at the bank build (WEBSITE_RUN_FROM_PACKAGE) with your own credentials. It never prints the entry.
-              -Decoy also turns the spare alert rule into a second, unrelated alert for the run.
+              -Decoy also turns the spare alert rule into a second, unrelated alert for the run. -Difficulty easy, medium or hard limits the draw to entries of
+              that difficulty (the bank tooling in your app repository clone must have the --difficulty option, or Start refuses); without it the draw is over every entry.
     Status    Reads the app, the traffic log, the alerts and the agent's threads, and records when each milestone first happened in the run record. It shows
               nothing that hints at the bug: no failure counts, no alert or thread names, no card text. With -Wait it polls until an Approve card is pending.
               It never approves anything: a person clicks Approve in the SRE portal.
     Reveal    Prints the sealed answer (needs -ShowAnswer), checks the draw against the commitment recorded at Start, and compares what the agent concluded with
-              the truth. It reads the agent's threads and changes nothing.
+              the truth, with a heuristic rubric per thread (file, line or range, mechanism words, rollback or redeploy) so a second run can be compared with
+              the first. It reads the agent's threads and changes nothing.
     Reset     Stops the traffic, puts the last good release back, points the agent's repository connection at its own branch again, turns the second rule and
               the decoy off, and clears the run record. -DeleteThreads removes this run's investigation threads, and any stale Approve card with them.
               The bank branch, tag and release stay in the app repository (a tag is never moved or deleted).
@@ -59,6 +61,8 @@ param(
     [ValidatePattern('^$|^[A-Za-z0-9._-]{1,64}$')]
     [string]$Seed = '',
 
+    [ValidateSet('easy', 'medium', 'hard')]
+    [string]$Difficulty = '',
     [switch]$ShowAnswer,
 
     [ValidateRange(0, 100000)]
@@ -198,10 +202,12 @@ switch ($Action) {
         $repoBefore = Get-FridayBlindRepoConnection -Context $context -Name $repositoryName
         if (-not $repoBefore) { throw "The agent has no code repository connection named $repositoryName. Run Initialize-SreConfiguration.ps1 -Apply -GitHubSignIn first." }
         $null = Assert-FridayBlindNode
-        $null = Initialize-FridayBlindApp -Config $config -Release $release -Preview
-        if (-not $PSCmdlet.ShouldProcess($release.appName, "Publish one sealed bank build to $($release.repository), point the agent's repository at its branch, start traffic, wait $BaselineMinutes min on $($release.goodVersion), then release it (WEBSITE_RUN_FROM_PACKAGE)$(if ($Decoy) { ', with a decoy alert' })")) { return }
+        $previewRoot = Initialize-FridayBlindApp -Config $config -Release $release -Preview
+        # A clone that is not on disk yet is cloned after the confirmation, and Publish-FridayBlindBuild checks it again then.
+        if ($Difficulty -and (Test-Path -LiteralPath (Join-Path $previewRoot 'app/scripts/bank.mjs') -PathType Leaf)) { Assert-FridayBlindDifficultySupport -AppRoot $previewRoot -Difficulty $Difficulty }
+        if (-not $PSCmdlet.ShouldProcess($release.appName, "Publish one sealed bank build$(if ($Difficulty) { " of difficulty $Difficulty" }) to $($release.repository), point the agent's repository at its branch, start traffic, wait $BaselineMinutes min on $($release.goodVersion), then release it (WEBSITE_RUN_FROM_PACKAGE)$(if ($Decoy) { ', with a decoy alert' })")) { return }
         $appRoot = Initialize-FridayBlindApp -Config $config -Release $release
-        $build = Publish-FridayBlindBuild -AppRoot $appRoot -BankStateDirectory $config.bankStateDirectory -Repository $release.repository -Exclude $Exclude -Seed $Seed
+        $build = Publish-FridayBlindBuild -AppRoot $appRoot -BankStateDirectory $config.bankStateDirectory -Repository $release.repository -Exclude $Exclude -Seed $Seed -Difficulty $Difficulty
         $run = Initialize-FridayBlindRunRecord -StateDirectory $config.stateDirectory -Release $release -HostName $hostName -Build $build
         $run.repoBefore = @{ branch = $repoBefore.branch; url = $repoBefore.url }
         Save-FridayBlindRun -StateDirectory $config.stateDirectory -Run $run
@@ -297,10 +303,11 @@ switch ($Action) {
             $conclusions = @($found.all | Sort-Object { [DateTimeOffset]::Parse($_.createdUtc, [Globalization.CultureInfo]::InvariantCulture) } | ForEach-Object {
                 $index++
                 $text = Get-FridayBlindConclusion -Messages @((Get-SreThreadMessages -Context $context -ThreadId $_.id).Messages)
-                [pscustomobject]@{ index = $index; title = $_.title; text = $text; check = (Compare-FridayBlindConclusion -Text $text -Culprit $reveal.culprit) }
+                $check = Compare-FridayBlindConclusion -Text $text -Culprit $reveal.culprit
+                [pscustomobject]@{ index = $index; title = $_.title; text = $text; check = $check; rubric = $(if ($text) { Get-FridayBlindRubric -Text $text -Reveal $reveal -Check $check } else { $null }) }
             })
         }
-        Format-FridayBlindReveal -Reveal $reveal -RecordedCommitment $(if ($run) { [string]$run.commitment } else { '' }) -Conclusions $conclusions | ForEach-Object { Write-Line $_ }
+        Format-FridayBlindReveal -Reveal $reveal -RecordedCommitment $(if ($run) { [string]$run.commitment } else { '' }) -Conclusions $conclusions -CardNote (Get-FridayBlindCardNote -Run $run -Release $release) | ForEach-Object { Write-Line $_ }
     }
     'Reset' {
         $run = Read-RunRecord -MoveAside

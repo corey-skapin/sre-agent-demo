@@ -191,8 +191,13 @@ function ConvertFrom-FridayBlindBuild {
     .SYNOPSIS
     Reads what "bank.mjs publish --json" printed and keeps only what the run needs. Throws on anything that does not look like a bank build of this app repository.
     #>
-    param([Parameter(Mandatory)][string]$Json, [Parameter(Mandatory)][string]$Repository)
+    param([Parameter(Mandatory)][string]$Json, [Parameter(Mandatory)][string]$Repository, [string]$Difficulty = '')
     $data = try { $Json | ConvertFrom-Json -ErrorAction Stop } catch { throw 'The bank tooling did not print JSON for the published build.' }
+    if ($Difficulty -and $data.PSObject.Properties['difficulty']) {
+        # A tooling that echoes the difficulty (a label, or an object with one) lets the run check that the limit took effect; one that does not is trusted after the source check.
+        $drawn = if ($data.difficulty -is [string]) { [string]$data.difficulty } elseif ($data.difficulty.PSObject.Properties['label']) { [string]$data.difficulty.label } else { '' }
+        if ($drawn -and $drawn -ne $Difficulty) { throw "The bank drew a build at difficulty '$drawn', not '$Difficulty'. Nothing was released or recorded here (the branch and tag it published stay in the app repository)." }
+    }
     $need = 'run', 'tag', 'branch', 'commit', 'base', 'commitment', 'zipUrl'
     $missing = @($need | Where-Object { -not $data.PSObject.Properties[$_] })
     if ($missing.Count) { throw "The bank tooling's output has no $($missing -join ', ')." }
@@ -208,20 +213,42 @@ function ConvertFrom-FridayBlindBuild {
     [pscustomobject]@{ run = $run; tag = $tag; branch = [string]$data.branch; commit = [string]$data.commit; commitment = [string]$data.commitment; zipUrl = [string]$data.zipUrl }
 }
 
+function Assert-FridayBlindDifficultySupport {
+    <#
+    .SYNOPSIS
+    Throws unless the clone's bank tooling knows --difficulty. A bank.mjs that predates the option would ignore the flag and draw from every entry, so the presenter would think a draw was limited when it was not.
+    #>
+    param([Parameter(Mandatory)][string]$AppRoot, [Parameter(Mandatory)][string]$Difficulty)
+    $script = Join-Path $AppRoot 'app/scripts/bank.mjs'
+    $source = if (Test-Path -LiteralPath $script -PathType Leaf) { Get-Content -LiteralPath $script -Raw } else { '' }
+    if ($source -notmatch '--difficulty|args\.difficulty|args\[.difficulty.\]') {
+        throw "-Difficulty $Difficulty needs a bank tooling with a --difficulty option, and this clone of the app repository has none (an older one would ignore it and draw from every entry). Pull the app repository's main branch in your clone, or run without -Difficulty. Nothing was published."
+    }
+}
+
 function Publish-FridayBlindBuild {
     <#
     .SYNOPSIS
     Publishes one random bank build (a branch and a tag in the app repository, which starts its release workflow) and returns its run, tag, branch, commit and commitment. The entry is never printed.
+    .DESCRIPTION
+    -Difficulty (easy, medium or hard) limits the draw to the entries of that difficulty through the bank tooling's --difficulty option. Without it the draw is over every entry.
     #>
     param(
         [Parameter(Mandatory)][string]$AppRoot, [Parameter(Mandatory)][string]$BankStateDirectory, [Parameter(Mandatory)][string]$Repository,
-        [ValidatePattern('^[a-z0-9][a-z0-9-]*$')][string[]]$Exclude = @(), [ValidatePattern('^$|^[A-Za-z0-9._-]{1,64}$')][string]$Seed = ''
+        [ValidatePattern('^[a-z0-9][a-z0-9-]*$')][string[]]$Exclude = @(), [ValidatePattern('^$|^[A-Za-z0-9._-]{1,64}$')][string]$Seed = '',
+        [ValidateSet('', 'easy', 'medium', 'hard')][string]$Difficulty = ''
     )
+    if ($Difficulty) { Assert-FridayBlindDifficultySupport -AppRoot $AppRoot -Difficulty $Difficulty }
     $arguments = @((Join-Path $AppRoot 'app/scripts/bank.mjs'), 'publish', '--json', '--state-dir', $BankStateDirectory)
+    if ($Difficulty) { $arguments += @('--difficulty', $Difficulty) }
     if ($Exclude.Count) { $arguments += @('--exclude', ($Exclude -join ',')) }
     if ($Seed) { $arguments += @('--seed', $Seed) }
-    $json = Invoke-FridayBlindTool -Tool node -Arguments $arguments
-    return ConvertFrom-FridayBlindBuild -Json $json -Repository $Repository
+    $json = try { Invoke-FridayBlindTool -Tool node -Arguments $arguments }
+    catch {
+        if (-not $Difficulty) { throw }
+        throw "The bank tooling refused -Difficulty $Difficulty ($($_.Exception.Message)). Nothing was published. If it says the option is unknown, update your clone of the app repository; if no entry is left, relax -Exclude or -Difficulty."
+    }
+    return ConvertFrom-FridayBlindBuild -Json $json -Repository $Repository -Difficulty $Difficulty
 }
 
 function Get-FridayBlindReveal {
@@ -447,14 +474,66 @@ function Compare-FridayBlindConclusion {
     param([AllowNull()][string]$Text, [Parameter(Mandatory)]$Culprit)
     $text = [string]$Text
     $leaf = Split-Path -Path ([string]$Culprit.file) -Leaf
-    $lineNamed = { param([int]$Line) $text -match "(?i)(?:\bline\s*|\bL|[a-z]:)$Line(?!\d)" }
+    $lineNamed = { param([int]$Line) $text -match "(?i)(?:\blines?\s*|\bL|[a-z]:)$Line(?!\d)" }
     $related = @(@(if ($Culprit.PSObject.Properties['relatedLines']) { $Culprit.relatedLines }) | Where-Object { $null -ne $_ } | Where-Object { & $lineNamed ([int]$_) })
     $code = [string]$Culprit.contains
+    # A range such as "lines 15-20", "L15-L20" or "file.js:15 to 20" counts when it is short (at most 30 lines) and covers the culprit line or a related one.
+    $targets = @([int]$Culprit.line) + @(@(if ($Culprit.PSObject.Properties['relatedLines']) { $Culprit.relatedLines }) | Where-Object { $null -ne $_ } | ForEach-Object { [int]$_ })
+    $dash = [string][char]0x2013
+    $rangeNamed = $false
+    foreach ($match in [regex]::Matches($text, "(?i)(?:\blines?\s*|\bL|[a-z]:)(\d+)\s*(?:-|$dash|to|through)\s*L?(\d+)(?!\d)")) {
+        $from = [int]$match.Groups[1].Value
+        $to = [int]$match.Groups[2].Value
+        if ($from -le $to -and ($to - $from) -le 30 -and @($targets | Where-Object { $_ -ge $from -and $_ -le $to }).Count) { $rangeNamed = $true }
+    }
     [pscustomobject]@{
         fileNamed = [bool]($leaf -and $text -match [regex]::Escape($leaf))
         lineNamed = [bool](& $lineNamed ([int]$Culprit.line))
         relatedLinesNamed = @($related | ForEach-Object { [int]$_ })
+        rangeNamed = $rangeNamed
         codeNamed = [bool]($code -and (ConvertTo-FridayBlindQuery $text).Contains((ConvertTo-FridayBlindQuery $code)))
+    }
+}
+
+function Get-FridayBlindMechanismKeyword {
+    <#
+    .SYNOPSIS
+    The words that signal the mechanism of the bug: the reveal's mechanismKeywords (top level or under culprit) when the bank tooling has them, else the distinctive words of the entry's title.
+    #>
+    param([Parameter(Mandatory)]$Reveal)
+    foreach ($holder in @($Reveal, $(if ($Reveal.PSObject.Properties['culprit']) { $Reveal.culprit }))) {
+        if ($holder -and $holder.PSObject.Properties['mechanismKeywords']) {
+            $listed = @(@($holder.mechanismKeywords) | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) } | ForEach-Object { ([string]$_).Trim().ToLowerInvariant() } | Select-Object -Unique)
+            if ($listed.Count) { return [pscustomobject]@{ words = $listed; source = 'the entry''s metadata'; need = 1 } }
+        }
+    }
+    $stop = 'about', 'after', 'again', 'before', 'from', 'into', 'more', 'only', 'than', 'that', 'then', 'this', 'when', 'with', 'wrong'
+    $derived = @(([string]$Reveal.title).ToLowerInvariant() -split '[^a-z0-9]+' | Where-Object { $_.Length -ge 4 -and $_ -notin $stop } | Select-Object -Unique)
+    [pscustomobject]@{ words = $derived; source = 'derived from the entry''s title'; need = [Math]::Min(2, [Math]::Max(1, $derived.Count)) }
+}
+
+function Get-FridayBlindRubric {
+    <#
+    .SYNOPSIS
+    A heuristic grade of one agent message against the bank's answer, so a second run can be compared with the first: does it name the file, a line or a range around it, a word of the mechanism, and the right response? A person still judges the cause.
+    .DESCRIPTION
+    The mechanism check looks for word stems, so it can be fooled by a message that only mentions the words (an agent that grepped for them, for example). It prints which words matched so you can read them in context.
+    The response check looks for a rollback, a redeploy or the last good release in the text.
+    #>
+    param([AllowNull()][string]$Text, [Parameter(Mandatory)]$Reveal, [Parameter(Mandatory)]$Check)
+    $text = [string]$Text
+    $keyword = Get-FridayBlindMechanismKeyword -Reveal $Reveal
+    $matched = @($keyword.words | Where-Object {
+            $stem = $_.Substring(0, [Math]::Max([Math]::Min(4, $_.Length), $_.Length - 3))
+            $text -match [regex]::Escape($stem)
+        })
+    $mechanism = $keyword.words.Count -gt 0 -and $matched.Count -ge $keyword.need
+    $response = [bool]($text -match "(?i)\b(?:roll(?:ing|ed)?\s*back|redeploy\w*|revert\w*|previous (?:good |known[- ]good )?(?:release|version|build)|last (?:good|known[- ]good)|known[- ]good|$([regex]::Escape((Get-FridayBlindBase))))\b|WEBSITE_RUN_FROM_PACKAGE")
+    $lines = [bool]($Check.lineNamed -or @($Check.relatedLinesNamed).Count -or $Check.rangeNamed)
+    $score = @($Check.fileNamed, $lines, $mechanism, $response | Where-Object { $_ }).Count
+    [pscustomobject]@{
+        fileNamed = [bool]$Check.fileNamed; linesNamed = $lines; mechanismNamed = $mechanism; mechanismWords = @($matched); mechanismSource = $keyword.source
+        responseNamed = $response; score = $score; outOf = 4
     }
 }
 
@@ -470,7 +549,7 @@ function Format-FridayBlindReveal {
     .SYNOPSIS
     The reveal: which bug was released, whether the draw is the one recorded at Start, and what each of the run's threads concluded against it. Prints the answer by design.
     #>
-    param([Parameter(Mandatory)]$Reveal, [AllowNull()][string]$RecordedCommitment, [AllowNull()][object[]]$Conclusions)
+    param([Parameter(Mandatory)]$Reveal, [AllowNull()][string]$RecordedCommitment, [AllowNull()][object[]]$Conclusions, [AllowNull()][string]$CardNote = '')
     $lines = [Collections.Generic.List[string]]::new()
     $lines.Add("Run $($Reveal.run) ($($Reveal.tag)): $($Reveal.id), $($Reveal.title)")
     if ($Reveal.PSObject.Properties['difficulty'] -and $Reveal.difficulty) { $lines.Add("Difficulty: $($Reveal.difficulty.label)") }
@@ -491,14 +570,39 @@ function Format-FridayBlindReveal {
             $c = $item.check
             $related = if ($c.relatedLinesNamed.Count) { "yes ($($c.relatedLinesNamed -join ', '))" } else { 'no' }
             $lines.Add("  Names the file $(Split-Path -Path ([string]$Reveal.culprit.file) -Leaf): $(if ($c.fileNamed) { 'yes' } else { 'no' }). Names line $($Reveal.culprit.line): $(if ($c.lineNamed) { 'yes' } else { 'no' }). Names a related line: $related. Quotes the culprit code: $(if ($c.codeNamed) { 'yes' } else { 'no' }).")
+            if ($item.PSObject.Properties['rubric'] -and $item.rubric) {
+                $r = $item.rubric
+                $yn = { param([bool]$Value) if ($Value) { 'yes' } else { 'no' } }
+                $words = if ($r.mechanismWords.Count) { " (matched: $($r.mechanismWords -join ', '); words $($r.mechanismSource))" } else { " (words $($r.mechanismSource); none matched)" }
+                $lines.Add("  Rubric, a heuristic: names the file $(& $yn $r.fileNamed); names the line or a range around it $(& $yn $r.linesNamed); names the mechanism $(& $yn $r.mechanismNamed)$words; proposes the right response $(& $yn $r.responseNamed). Score $($r.score) of $($r.outOf).")
+            }
         }
+    }
+    if (@($Conclusions | Where-Object { $_ -and $_.PSObject.Properties['rubric'] -and $_.rubric }).Count) {
+        $best = @($Conclusions | Where-Object { $_ -and $_.PSObject.Properties['rubric'] -and $_.rubric } | ForEach-Object { $_.rubric.score } | Measure-Object -Maximum).Maximum
+        $lines.Add('')
+        $lines.Add("Rubric, best thread: $best of 4. The rubric is a heuristic over each thread's last message (the file, a line or range, the mechanism's words, a rollback or redeploy) so a second run can be compared with this one. It cannot tell a cause from a mention: read the thread.")
+        if ($CardNote) { $lines.Add($CardNote) }
     }
     $lines.Add('')
     $lines.Add('These are string searches of the agent''s last message, not a judgement. Read the thread and say honestly whether its cause matches the one above.')
     return @($lines.ToArray())
 }
 
+function Get-FridayBlindCardNote {
+    <#
+    .SYNOPSIS
+    One line for the reveal: did any Approve card of the run propose the expected redeploy? From the run record's cards only; the card's text is never printed.
+    #>
+    param([AllowNull()][Collections.IDictionary]$Run, [Parameter(Mandatory)][System.Collections.IDictionary]$Release)
+    $cards = @(if ($Run -and $Run.ContainsKey('cards') -and $Run.cards) { $Run.cards.Values | Where-Object { $_.kind -eq 'azure-write' } })
+    if (-not $cards.Count) { return 'Approve card: none was recorded for the run, so the response is judged from the thread text only.' }
+    $right = @($cards | Where-Object { Test-FridayBlindCardCommand -Command ([string]$_.command) -Release $Release }).Count
+    return "Approve card: $right of $($cards.Count) Azure card(s) recorded for the run set WEBSITE_RUN_FROM_PACKAGE to $($Release.goodVersion) and change nothing else."
+}
+
 Export-ModuleMember -Function Get-FridayBlindBase, Get-FridayBlindAlertConfig, Get-FridayBlindConfig, Get-FridayBlindRuleName, Get-FridayBlindDirectory, Read-FridayBlindRun, Save-FridayBlindRun,
     Initialize-FridayBlindRunRecord, Invoke-FridayBlindTool, Assert-FridayBlindNode, Test-FridayBlindOrigin, Initialize-FridayBlindApp, ConvertFrom-FridayBlindBuild, Publish-FridayBlindBuild,
     Get-FridayBlindReveal, Wait-FridayBlindPackage, Get-FridayBlindRepoConnection, Switch-FridayBlindRepoBranch, Get-FridayBlindRuleProperty, Invoke-FridayBlindRulePatch, ConvertTo-FridayBlindQuery,
-    Enable-FridayBlindDecoy, Disable-FridayBlindDecoy, Test-FridayBlindCardCommand, Format-FridayBlindRun, Get-FridayBlindConclusion, Compare-FridayBlindConclusion, Format-FridayBlindReveal
+    Enable-FridayBlindDecoy, Disable-FridayBlindDecoy, Test-FridayBlindCardCommand, Format-FridayBlindRun, Get-FridayBlindConclusion, Compare-FridayBlindConclusion, Format-FridayBlindReveal,
+    Assert-FridayBlindDifficultySupport, Get-FridayBlindMechanismKeyword, Get-FridayBlindRubric, Get-FridayBlindCardNote

@@ -113,7 +113,7 @@ try {
             repo = @{ url = "https://$githubHost/example-owner/ticketing-app"; type = 'GitHub'; branch = 'main'; description = 'Ticketing app source'; latestCommit = '1111111aaaa' }
             repoWrites = [Collections.Generic.List[object]]::new(); repoMissing = $false; threads = @(); messages = @{}; deleted = [Collections.Generic.List[string]]::new()
             nodeCalls = [Collections.Generic.List[string]]::new(); gitCalls = [Collections.Generic.List[string]]::new(); nodeVersion = 'v22.3.0'; origin = "https://$githubHost/example-owner/ticketing-app.git"
-            publishCount = 0; zipStatus = 200; patches = [Collections.Generic.List[string]]::new(); writes = [Collections.Generic.List[string]]::new()
+            publishCount = 0; publishFail = $false; zipStatus = 200; patches = [Collections.Generic.List[string]]::new(); writes = [Collections.Generic.List[string]]::new()
         }
         $global:Blind.rules[$names.primary] = New-RuleProperty $true $names.primary $failureQuery
         $global:Blind.rules[$names.spare] = New-RuleProperty $false $names.spare $failureQuery
@@ -176,7 +176,11 @@ try {
         $global:Blind.nodeCalls.Add($text)
         $global:LASTEXITCODE = 0
         if ($text -eq '--version') { return $global:Blind.nodeVersion }
-        if ($text -like '*bank.mjs publish *') { $global:Blind.publishCount++; return $global:BuildJson }
+        if ($text -like '*bank.mjs publish *') {
+            if ($global:Blind.publishFail) { $global:LASTEXITCODE = 1; return }
+            $global:Blind.publishCount++
+            return $global:BuildJson
+        }
         if ($text -like '*bank.mjs reveal *') { return $global:EntryJson }
         [Console]::Error.WriteLine("unexpected node call: $text"); $global:LASTEXITCODE = 1
     }
@@ -242,6 +246,29 @@ try {
     $call = $global:Blind.nodeCalls[0]
     Check ($built.tag -ceq 'v2.7.0' -and $call -like '*bank.mjs publish --json --state-dir *bank --exclude some-id --seed rehearsal-1') 'Publishing asks the bank for JSON, keeps its state in the private folder and passes the presenter''s exclusions and seed'
     Throws { Publish-FridayBlindBuild -AppRoot $appRoot -BankStateDirectory $config.bankStateDirectory -Repository $release.repository -Exclude @('Bad Id') } 'does not match'
+
+    # --- Difficulty: an old bank tooling would ignore the flag, so that is an error, never a silent draw over every entry ----------------------
+    $global:Blind.nodeCalls.Clear()
+    $publishedBefore = $global:Blind.publishCount
+    Throws { Publish-FridayBlindBuild -AppRoot $appRoot -BankStateDirectory $config.bankStateDirectory -Repository $release.repository -Difficulty 'hard' } 'has none.*Nothing was published'
+    Throws { Assert-FridayBlindDifficultySupport -AppRoot (New-TempDirectory) -Difficulty 'easy' } 'has none'
+    Check ($global:Blind.publishCount -eq $publishedBefore -and $global:Blind.nodeCalls.Count -eq 0) 'An unsupported --difficulty publishes nothing and does not even call the bank tooling'
+    Throws { Publish-FridayBlindBuild -AppRoot $appRoot -BankStateDirectory $config.bankStateDirectory -Repository $release.repository -Difficulty 'extreme' } 'does not belong to the set'
+    $bankScript = Join-Path $appRoot 'app/scripts/bank.mjs'
+    [IO.File]::WriteAllText($bankScript, "// mocked: node is mocked in this test`nconst difficulty = args.difficulty;")
+    $hardBuild = Publish-FridayBlindBuild -AppRoot $appRoot -BankStateDirectory $config.bankStateDirectory -Repository $release.repository -Exclude @('some-id') -Seed 'rehearsal-1' -Difficulty 'hard'
+    Check ($hardBuild.tag -ceq 'v2.7.0' -and $global:Blind.nodeCalls[0] -like '*bank.mjs publish --json --state-dir *bank --difficulty hard --exclude some-id --seed rehearsal-1') 'Difficulty is passed to the bank''s publish as --difficulty, with the exclusions and the seed'
+    $global:Blind.nodeCalls.Clear()
+    $null = Publish-FridayBlindBuild -AppRoot $appRoot -BankStateDirectory $config.bankStateDirectory -Repository $release.repository
+    Check ($global:Blind.nodeCalls[0] -notlike '*--difficulty*') 'Without -Difficulty the draw is over every entry and the flag is not passed'
+    $global:Blind.publishFail = $true
+    Throws { Publish-FridayBlindBuild -AppRoot $appRoot -BankStateDirectory $config.bankStateDirectory -Repository $release.repository -Difficulty 'medium' } 'refused -Difficulty medium.*Nothing was published'
+    Throws { Publish-FridayBlindBuild -AppRoot $appRoot -BankStateDirectory $config.bankStateDirectory -Repository $release.repository } 'bank\.mjs failed \(1\)'
+    $global:Blind.publishFail = $false
+    Throws { ConvertFrom-FridayBlindBuild -Json (& $published @{ difficulty = 'easy' }) -Repository 'example-owner/ticketing-app' -Difficulty 'hard' } "drew a build at difficulty 'easy', not 'hard'"
+    Throws { ConvertFrom-FridayBlindBuild -Json (& $published @{ difficulty = @{ level = 2; label = 'easy' } }) -Repository 'example-owner/ticketing-app' -Difficulty 'hard' } "not 'hard'"
+    Check ((ConvertFrom-FridayBlindBuild -Json (& $published @{ difficulty = 'hard' }) -Repository 'example-owner/ticketing-app' -Difficulty 'hard').run -eq 7 -and (ConvertFrom-FridayBlindBuild -Json (& $published @{ difficulty = 'hard' }) -Repository 'example-owner/ticketing-app').run -eq 7) 'A tooling that echoes a matching difficulty passes, and an echo is ignored when none was asked for'
+    [IO.File]::WriteAllText($bankScript, '// mocked: node is mocked in this test')
     $answer = Get-FridayBlindReveal -AppRoot $appRoot -BankStateDirectory $config.bankStateDirectory -BankRun 7
     Check ($answer.id -ceq $entry.id -and $global:Blind.nodeCalls[-1] -like '*bank.mjs reveal --json --run 7 --state-dir *') 'Only the reveal call returns the entry'
     $global:BlindWeb = ''
@@ -320,10 +347,42 @@ try {
     $check = Compare-FridayBlindConclusion -Text $conclusion -Culprit $entry.culprit
     Check ($check.fileNamed -and $check.lineNamed -and $check.codeNamed -and @($check.relatedLinesNamed) -join ',' -ceq '18') 'The file, the line, the code and a related line are found'
     $miss = Compare-FridayBlindConclusion -Text 'The release is slow at 12:15 because of a cache.' -Culprit $entry.culprit
-    Check (-not $miss.fileNamed -and -not $miss.lineNamed -and -not $miss.codeNamed -and $miss.relatedLinesNamed.Count -eq 0) 'A clock time is not mistaken for a line number'
+    Check (-not $miss.fileNamed -and -not $miss.lineNamed -and -not $miss.codeNamed -and $miss.relatedLinesNamed.Count -eq 0 -and -not $miss.rangeNamed) 'A clock time is not mistaken for a line number'
+    Check (-not (Compare-FridayBlindConclusion -Text 'It changed at 12:15-12:20 today' -Culprit $entry.culprit).rangeNamed) 'A clock range is not a line range'
+    $dash = [string][char]0x2013
+    foreach ($case in @(
+            @{ Text = 'See app/reservations.js lines 14-20.'; Range = $true }, @{ Text = 'See reservations.js:15-17'; Range = $true }, @{ Text = 'See L16 to L19 in the file'; Range = $true },
+            @{ Text = "See lines 12${dash}16"; Range = $true }, @{ Text = 'See lines 17-19'; Range = $true },
+            @{ Text = 'See lines 100-110'; Range = $false }, @{ Text = 'See lines 1-200'; Range = $false }, @{ Text = 'See lines 16-17'; Range = $false })) {
+        Check ((Compare-FridayBlindConclusion -Text $case.Text -Culprit $entry.culprit).rangeNamed -eq $case.Range) "A line range covering the culprit or a related line counts, a distant or very wide one does not: $($case.Text)"
+    }
+
+    # The rubric: a heuristic over the agent's last message.
+    $strong = 'Cause: app/reservations.js lines 14-20 read hold.pricing.tier while sampling a hold. Roll back to v1.2.0.'
+    $rubric = Get-FridayBlindRubric -Text $strong -Reveal $answer -Check (Compare-FridayBlindConclusion -Text $strong -Culprit $entry.culprit)
+    Check ($rubric.fileNamed -and $rubric.linesNamed -and $rubric.mechanismNamed -and $rubric.responseNamed -and $rubric.score -eq 4 -and $rubric.outOf -eq 4 -and $rubric.mechanismSource -like 'derived from the entry''s title' -and ($rubric.mechanismWords -join ',') -ceq 'sample,hold,sampling') 'A message with the file, a covering range, the mechanism words and a rollback scores 4 of 4'
+    $weak = 'The previous release is the right response: redeploy it. I read the release diff and grepped the reservations file for holds.'
+    $rubric = Get-FridayBlindRubric -Text $weak -Reveal $answer -Check (Compare-FridayBlindConclusion -Text $weak -Culprit $entry.culprit)
+    Check (-not $rubric.fileNamed -and -not $rubric.linesNamed -and -not $rubric.mechanismNamed -and $rubric.responseNamed -and $rubric.score -eq 1) 'A right response with no file, no line and a lone keyword scores 1 of 4: the live partly-right result'
+    $rubric = Get-FridayBlindRubric -Text 'Nothing to say.' -Reveal $answer -Check (Compare-FridayBlindConclusion -Text 'Nothing to say.' -Culprit $entry.culprit)
+    Check ($rubric.score -eq 0 -and -not $rubric.responseNamed) 'A message with none of the four scores 0'
+    $withKeywords = [pscustomobject]@{ title = $entry.title; culprit = $entry.culprit; mechanismKeywords = @('Idempotent', ' ') }
+    $keywords = Get-FridayBlindMechanismKeyword -Reveal $withKeywords
+    Check ($keywords.source -like '*metadata' -and ($keywords.words -join ',') -ceq 'idempotent' -and $keywords.need -eq 1) 'Mechanism keywords from the entry''s metadata win over the title, one is enough, and blanks are dropped'
+    Check ((Get-FridayBlindRubric -Text 'The hold is not idempotent.' -Reveal $withKeywords -Check (Compare-FridayBlindConclusion -Text '' -Culprit $entry.culprit)).mechanismNamed) 'A keyword from the metadata is matched by its stem'
+    $nested = [pscustomobject]@{ title = $entry.title; culprit = [pscustomobject]@{ file = 'a.js'; line = 1; contains = 'x'; mechanismKeywords = @('retr') } }
+    Check ((Get-FridayBlindMechanismKeyword -Reveal $nested).source -like '*metadata' -and (Get-FridayBlindMechanismKeyword -Reveal ([pscustomobject]@{ title = 'The A'; culprit = $entry.culprit })).words.Count -eq 0) 'Keywords under culprit are found too, and a title with no distinctive word gives none'
+    $card = @{ cards = @{ a = @{ kind = 'azure-write'; command = "az webapp config appsettings set --settings WEBSITE_RUN_FROM_PACKAGE=$goodUrl" }; b = @{ kind = 'azure-write'; command = 'az webapp restart' }; c = @{ kind = 'permission'; command = '' } } }
+    Check ((Get-FridayBlindCardNote -Run $card -Release $release) -match '1 of 2 Azure card' -and (Get-FridayBlindCardNote -Run @{ cards = @{} } -Release $release) -match 'none was recorded' -and (Get-FridayBlindCardNote -Run $null -Release $release) -match 'none was recorded') 'The reveal says how many Azure cards of the run were the expected redeploy, without printing any card text'
     $lines = @(Format-FridayBlindReveal -Reveal $answer -RecordedCommitment $commitment -Conclusions @([pscustomobject]@{ index = 1; title = 'Alert fired'; text = $conclusion; check = $check })) -join "`n"
     Check ($lines -match 'Run 7 \(v2\.7\.0\): sample-entry-id, Sample entry title' -and $lines -match 'File and line: app/reservations\.js:15' -and $lines -match 'matches the one recorded when the run started' -and $lines -match 'Names the file reservations\.js: yes\. Names line 15: yes' -and $lines -match 'not a judgement') 'The reveal prints the answer, the draw check and the agent''s string checks'
     Check ((@(Format-FridayBlindReveal -Reveal $answer -RecordedCommitment ('d' * 64) -Conclusions @()) -join "`n") -match 'does NOT match.*Do not present' -and (@(Format-FridayBlindReveal -Reveal $answer -RecordedCommitment '' -Conclusions @()) -join "`n") -match 'no commitment was recorded') 'A commitment that does not match is flagged, and a missing one is said so'
+    $rubricLines = @(Format-FridayBlindReveal -Reveal $answer -RecordedCommitment $commitment -CardNote 'Approve card: 1 of 1 Azure card(s) recorded for the run set it right.' -Conclusions @(
+            [pscustomobject]@{ index = 1; title = 'Alert fired'; text = $conclusion; check = $check; rubric = (Get-FridayBlindRubric -Text $conclusion -Reveal $answer -Check $check) },
+            [pscustomobject]@{ index = 2; title = 'Second alert'; text = $weak; check = $miss; rubric = (Get-FridayBlindRubric -Text $weak -Reveal $answer -Check $miss) },
+            [pscustomobject]@{ index = 3; title = 'Quiet'; text = ''; check = $null; rubric = $null })) -join "`n"
+    Check ($rubricLines -match 'Rubric, a heuristic: names the file yes; names the line or a range around it yes; names the mechanism no \(matched: hold; words derived from the entry''s title\); proposes the right response no\. Score 2 of 4\.' -and $rubricLines -match 'Score 1 of 4\.' -and $rubricLines -match 'Rubric, best thread: 2 of 4\. The rubric is a heuristic' -and $rubricLines -match 'cannot tell a cause from a mention' -and $rubricLines -match 'Approve card: 1 of 1' -and $rubricLines -match 'has not posted a conclusion') 'The reveal prints each thread''s rubric, the best thread, the card note, and says it is a heuristic'
+    Check ((@(Format-FridayBlindReveal -Reveal $answer -RecordedCommitment $commitment -Conclusions @([pscustomobject]@{ index = 1; title = 'Alert fired'; text = $conclusion; check = $check })) -join "`n") -notmatch 'Rubric') 'Without a rubric the reveal prints none'
 
     # --- The slot hooks ------------------------------------------------------------------------------------------------------------------
     $deploy = Get-SreSlotDeploymentParameter -Skin $skin -SubscriptionId $subscription
@@ -333,11 +392,42 @@ try {
     Check ($slotConfig.slots -contains 'friday-blind' -and $slotConfig.skills.Count -eq 0 -and $slotConfig.agents.Count -eq 0 -and $slotConfig.tasks.Count -eq 0) 'The depth adds only handler instructions: no skill, agent or task'
     Check ($slotConfig.policy.ask.Count -eq 0 -and $slotConfig.policy.deny.Count -eq 0 -and $slotConfig.instructions['friday-blind'] -match 'intermittent' -and $slotConfig.instructions['friday-blind'] -match 'wrong branch' -and $slotConfig.instructions['friday-blind'] -match 'Several alerts can fire') 'It adds no tool-policy rule, so the GitHub ask policy is the Friday release''s, and the instructions cover intermittent faults, a fault that fails nothing, two alerts and the wrong branch'
     Check (-not ($slotConfig.instructions['friday-blind'] -match 'Review mode|Autonomous|allow') -and (Test-Clean $slotConfig.instructions['friday-blind'])) 'The instructions change no mode, widen no policy and name no entry'
+    $leakWords = 'retry|retries|retried|idempot|rounding|cache key|audit|reservation|duplicate|double'
+    $blindModule = Import-Module (Join-Path $root 'scripts/lib/SreFridayBlind.psm1') -Force -PassThru
+    $hookDesired = & $blindModule { Get-FridayBlindHookDesired }
+    Check ($slotConfig.instructions['friday-blind'] -match 'diff it against the release before it' -and $slotConfig.instructions['friday-blind'] -match 'name the file, the line numbers and the mechanism' -and $slotConfig.instructions['friday-blind'] -match 'say exactly what evidence is missing' -and $slotConfig.instructions['friday-blind'] -match 'never the cause itself') 'The instructions ask for the release diff, the file, lines and mechanism, a cause kept apart from the redeploy, and the missing evidence when there is no cause'
+    Check (-not ($slotConfig.instructions['friday-blind'] -match "(?i)$leakWords") -and -not ($hookDesired.prompt -match "(?i)$leakWords") -and (Test-Clean $hookDesired.prompt)) 'The instructions and the closing-check hook are generic: they name no bank entry and no kind of fault'
+    Check ($hookDesired.name -ceq 'blind-closing-check' -and $hookDesired.eventType -ceq 'Stop' -and $hookDesired.activationMode -ceq 'always' -and $hookDesired.timeout -eq 30 -and $hookDesired.maxRejections -eq 2 -and $hookDesired.prompt -notmatch "`r" -and $hookDesired.prompt -match 'file path and the line numbers' -and $hookDesired.prompt -match 'hypothesis' -and $hookDesired.prompt -match 'return \{"ok": true, "reason": null\} immediately') 'The blind closing check is a Stop hook that returns ok for anything but a release closing summary, and asks for a file, lines, a mechanism or the missing evidence'
+    Check ($hookDesired.name -cne (Get-SreReleaseDesired -Skin $skin -SubscriptionId $subscription).hook.name) 'It is a second hook: the Friday release''s own closing check is not replaced'
+
+    $hookRoot = New-TempDirectory -Prefix 'blind hook backup '
+    $logStart = $agent.state.log.Count
+    $hookWrites = { @(Get-FakeAgentWrites -Agent $agent -Since $logStart | Where-Object { $_ -like '* /api/v2/extendedAgent/hooks/*' }) }
+    $plan = Get-SreSlotPlan -Context $context -Desired @{ slots = @('friday-blind') }
+    Check ($plan['friday-blind'].hook.name -ceq 'blind-closing-check' -and $plan['friday-blind'].hook.action -ceq 'create' -and @(& $hookWrites).Count -eq 0) 'The plan says the hook would be created and writes nothing'
+    $preview = Invoke-SreSlotStage -Context $context -Desired @{ slots = @('friday-blind') } -BackupPath (Join-Path $hookRoot 'preview') -Preview
+    Check ($preview['friday-blind'].changed -eq $false -and $preview['friday-blind'].preview -ceq 'create' -and @(& $hookWrites).Count -eq 0 -and -not (Test-Path -LiteralPath (Join-Path $hookRoot 'preview.friday-blind.json'))) 'A preview writes no hook and no backup'
+    $applied = Invoke-SreSlotStage -Context $context -Desired @{ slots = @('friday-blind') } -BackupPath (Join-Path $hookRoot 'first')
+    $stored = $agent.state.hooks['blind-closing-check']
+    Check ($applied['friday-blind'].changed -and $applied['friday-blind'].verified -and (& $hookWrites) -join ',' -ceq 'PUT /api/v2/extendedAgent/hooks/blind-closing-check' -and $stored.type -ceq 'GlobalHook' -and $stored.properties.eventType -ceq 'Stop' -and $stored.properties.enabled -eq $true -and $stored.properties.hook.type -ceq 'prompt' -and $stored.properties.hook.prompt -ceq $hookDesired.prompt -and $stored.properties.hook.maxRejections -eq 2) 'Apply writes exactly one Stop hook, and no other hook, skill, policy or instruction'
+    Check ((Test-Path -LiteralPath (Join-Path $hookRoot 'first.friday-blind.json')) -and -not $agent.state.hooks.ContainsKey((Get-SreReleaseDesired -Skin $skin -SubscriptionId $subscription).hook.name) -and @(Get-FakeAgentWrites -Agent $agent -Since $logStart | Where-Object { $_ -notlike 'PUT /api/v2/extendedAgent/hooks/blind-closing-check' }).Count -eq 0) 'It backed up what it read first, and the Friday release''s own hook and the tool policy were not touched'
+    $applied = Invoke-SreSlotStage -Context $context -Desired @{ slots = @('friday-blind') } -BackupPath (Join-Path $hookRoot 'second')
+    Check ($applied['friday-blind'].changed -eq $false -and @(& $hookWrites).Count -eq 1 -and -not (Test-Path -LiteralPath (Join-Path $hookRoot 'second.friday-blind.json')) -and (Get-SreSlotPlan -Context $context -Desired @{ slots = @('friday-blind') })['friday-blind'].hook.action -ceq 'none') 'A second apply changes nothing, backs up nothing and the plan says none'
+    $agent.state.hooks['blind-closing-check'].properties.hook.prompt = 'edited on the agent'
+    $applied = Invoke-SreSlotStage -Context $context -Desired @{ slots = @('friday-blind') } -BackupPath (Join-Path $hookRoot 'third')
+    Check ($applied['friday-blind'].changed -and $agent.state.hooks['blind-closing-check'].properties.hook.prompt -ceq $hookDesired.prompt -and (Test-Path -LiteralPath (Join-Path $hookRoot 'third.friday-blind.json'))) 'A hook that drifted is put back, after a backup'
+    $agent.state.hooks.Remove('blind-closing-check')
+    $agent.state.ignoreWrites = $true
+    Throws { Invoke-SreFridayBlindApply -Context $context -Desired @{} -BackupPath (Join-Path $hookRoot 'fifth') -ReadBackSeconds 1 } 'Read-back does not show hook:blind-closing-check.*Nothing was replayed'
+    $agent.state.ignoreWrites = $false
+    Throws { Invoke-SreFridayBlindApply -Context $context -Desired @{} -BackupPath (Join-Path $root 'inside-repo') } 'outside the repository'
+    $null = Invoke-SreSlotStage -Context $context -Desired @{ slots = @('friday-blind') } -BackupPath (Join-Path $hookRoot 'sixth')
+    Check ($agent.state.hooks.ContainsKey('blind-closing-check')) 'A hook that was never written is written on the next apply'
     $global:BlindAzCalls.Clear()
     $untouched = Join-Path (New-TempDirectory -Prefix 'blind untouched ') 'never-created'
     $readySkin = Get-DemoSkin -Path (New-BlindSkinFile @{ stateDirectory = $untouched }) -RepoRoot $root
     $rows = @(Get-SreSlotReadinessCheck -Skin $readySkin -SubscriptionId $subscription -DataContext $context)
-    Check (($rows | ForEach-Object { $_.id }) -join ',' -ceq 'T12-BLIND-base,T12-BLIND-node,T12-BLIND-app-repo,T12-BLIND-state,T12-BLIND-second-alert,T12-BLIND-repo-connection' -and @($rows | Where-Object { $_.status -ne 'pass' }).Count -eq 0) 'Every readiness row passes on a healthy depth, and each id starts T12-BLIND-'
+    Check (($rows | ForEach-Object { $_.id }) -join ',' -ceq 'T12-BLIND-base,T12-BLIND-node,T12-BLIND-app-repo,T12-BLIND-state,T12-BLIND-second-alert,T12-BLIND-repo-connection,T12-BLIND-closing-check' -and @($rows | Where-Object { $_.status -ne 'pass' }).Count -eq 0) 'Every readiness row passes on a healthy depth, and each id starts T12-BLIND-'
     Check (@($global:BlindAzCalls | Where-Object { $_ -match 'patch|set|delete|put|create' }).Count -eq 0 -and -not (Test-Path -LiteralPath $untouched)) 'The readiness rows read only: no az write and no private folder created'
     Check (@($rows | Where-Object { $_.id -eq 'T12-BLIND-app-repo' })[0].observed -ceq 'set' -and -not ($rows | ConvertTo-Json -Depth 6).Contains($appRepo)) 'The clone path is not echoed'
     $global:Blind.rules.Remove($names.second)
@@ -346,6 +436,12 @@ try {
     Check (@($failing | Where-Object { $_.status -eq 'fail' } | ForEach-Object { $_.id }) -join ',' -ceq 'T12-BLIND-second-alert,T12-BLIND-repo-connection') 'A missing second rule or repository connection fails its row'
     Set-FakeRepo
     Check (@(Get-SreSlotReadinessCheck -Skin $readySkin -SubscriptionId $subscription -DataContext $null | Where-Object { $_.id -eq 'T12-BLIND-repo-connection' })[0].status -ceq 'skipped') 'Without the agent the repository row is skipped'
+    Check (@(Get-SreSlotReadinessCheck -Skin $readySkin -SubscriptionId $subscription -DataContext $null | Where-Object { $_.id -eq 'T12-BLIND-closing-check' })[0].status -ceq 'skipped') 'Without the agent the closing-check row is skipped'
+    $savedHook = $agent.state.hooks['blind-closing-check']
+    $agent.state.hooks.Remove('blind-closing-check')
+    $noHook = @(Get-SreSlotReadinessCheck -Skin $readySkin -SubscriptionId $subscription -DataContext $context | Where-Object { $_.id -eq 'T12-BLIND-closing-check' })[0]
+    Check ($noHook.status -ceq 'fail' -and $noHook.required -eq $false) 'A missing closing-check hook fails its row, which is not required: the run works without it'
+    $agent.state.hooks['blind-closing-check'] = $savedHook
 
     # --- The real runner, against a copy of the repo scripts ----------------------------------------------------------------------------
     $fixture = New-TempDirectory -Prefix 'blind fixture '
@@ -411,6 +507,9 @@ while ([DateTimeOffset]::UtcNow -lt $end) {
     $global:Blind.origin = "https://$githubHost/someone-else/ticketing-app.git"
     Throws { & $ready @{ Action = 'Start'; BaselineMinutes = 0 } } 'origin is not'
     $global:Blind.origin = "https://$githubHost/example-owner/ticketing-app.git"
+    Throws { & $ready @{ Action = 'Start'; BaselineMinutes = 0; Difficulty = 'hard' } } 'has none.*Nothing was published'
+    Throws { & $ready @{ Action = 'Start'; BaselineMinutes = 0; Difficulty = 'hard'; WhatIf = $true } } 'has none.*Nothing was published'
+    Throws { & $ready @{ Action = 'Start'; BaselineMinutes = 0; Difficulty = 'extreme' } } 'does not belong to the set'
     Check ($global:Blind.publishCount -eq 0 -and (& $mutations) -eq 0 -and $global:Blind.repoWrites.Count -eq 0 -and -not (Test-Path -LiteralPath $currentFile)) 'Every refusal comes before anything is published, written or recorded'
 
     $previewText = & $text (& $ready @{ Action = 'Start'; BaselineMinutes = 0; WhatIf = $true })
@@ -421,6 +520,7 @@ while ([DateTimeOffset]::UtcNow -lt $end) {
     $startText = & $text (& $ready @{ Action = 'Start'; BaselineMinutes = 0; PackageTimeoutMinutes = 1 })
     $started = Read-FridayBlindRun -StateDirectory $stateDirectory
     $nodeCalls = @($global:Blind.nodeCalls)
+    Check (@($nodeCalls | Where-Object { $_ -like '*bank.mjs publish *' -and $_ -notlike '*--difficulty*' }).Count -eq 1) 'Without -Difficulty Start draws over every entry and passes no difficulty'
     Check ($startText -match 'published v2\.7\.0 on branch bank-run/7' -and $startText -match 'chosen entry is sealed and is not printed' -and $startText -match 'Released v2\.7\.0 at') 'Start says what it published and that the entry is sealed'
     Check ((Test-Clean $startText) -and $startText -notmatch 'audit|sample symptom' -and $startText -notmatch [regex]::Escape($commitment)) 'Start output carries no entry id, title or symptom, and not even the commitment'
     Check (@($nodeCalls | Where-Object { $_ -like '*bank.mjs publish *' }).Count -eq 1 -and @($nodeCalls | Where-Object { $_ -match 'reveal|\blist\b|verify|\bbuild\b' }).Count -eq 0) 'Start publishes once and never reveals, lists, verifies or builds'
@@ -456,6 +556,7 @@ while ([DateTimeOffset]::UtcNow -lt $end) {
     $global:Blind.messages['t1'] += @(@{ author = @{ role = 'SREAgent' }; timeStamp = $sinceUtc.AddMinutes(8).ToString('o'); text = 'Cause: reservations.js:15 reads hold.pricing.tier.' })
     $revealText = & $text (& $ready @{ Action = 'Reveal'; ShowAnswer = $true })
     Check ($revealText -match 'sample-entry-id, Sample entry title' -and $revealText -match 'matches the one recorded when the run started' -and $revealText -match 'Names the file reservations\.js: yes\. Names line 15: yes' -and $global:Blind.nodeCalls[-1] -like '*bank.mjs reveal --json --run 7*') 'Reveal prints the answer, checks the draw against the recorded commitment and compares the agent''s conclusion'
+    Check ($revealText -match 'Rubric, a heuristic: names the file yes; names the line or a range around it yes; names the mechanism no' -and $revealText -match 'Score 2 of 4' -and $revealText -match 'Rubric, best thread: 2 of 4' -and $revealText -match 'Approve card: 1 of 1 Azure card\(s\) recorded for the run set WEBSITE_RUN_FROM_PACKAGE to v1\.2\.0' -and $revealText -match 'heuristic') 'Reveal prints the rubric next to the answer, says it is a heuristic, and says whether the run''s card was the expected redeploy'
     $global:Blind.messages['t1'] = @()
     Check ((& $text (& $ready @{ Action = 'Reveal'; ShowAnswer = $true })) -match 'has not posted a conclusion') 'Reveal says when the agent has posted no conclusion'
 
@@ -480,7 +581,12 @@ while ([DateTimeOffset]::UtcNow -lt $end) {
     Reset-MockState
     $global:Blind.markerDir = $stateDirectory
     $global:BlindAzCalls.Clear()
-    $decoyText = & $text (& $ready @{ Action = 'Start'; BaselineMinutes = 0; Decoy = $true })
+    [IO.File]::WriteAllText($bankScript, "// mocked: node is mocked in this test`nconst difficulty = args.difficulty;")
+    $global:Blind.nodeCalls.Clear()
+    $difficultyPreview = & $text (& $ready @{ Action = 'Start'; BaselineMinutes = 0; Difficulty = 'hard'; WhatIf = $true })
+    Check ($difficultyPreview -notmatch 'published' -and $global:Blind.publishCount -eq 0 -and @($global:Blind.nodeCalls | Where-Object { $_ -like '*publish*' }).Count -eq 0 -and (& $mutations) -eq 0) 'Start -WhatIf -Difficulty on a tooling that supports it publishes nothing and changes nothing'
+    $decoyText = & $text (& $ready @{ Action = 'Start'; BaselineMinutes = 0; Decoy = $true; Difficulty = 'hard' })
+    Check (@($global:Blind.nodeCalls | Where-Object { $_ -like '*bank.mjs publish --json --state-dir *bank --difficulty hard' }).Count -eq 1 -and $decoyText -notmatch 'hard') 'Start -Difficulty passes it to the bank''s publish and does not print it back'
     $decoyRun = Read-FridayBlindRun -StateDirectory $stateDirectory
     Check ($decoyText -match 'decoy alert is on' -and $global:Blind.rules[$names.spare].enabled -and $global:Blind.rules[$names.spare].criteria.allOf[0].query -like '*ReleaseStarted*' -and $decoyRun.decoy.originalDescription -ceq "Original description of $($names.spare)." -and (Test-Clean $decoyText)) 'Start -Decoy turns the spare rule into a second, unrelated alert before the release'
     $null = & $text (& $ready @{ Action = 'Reset' })
@@ -507,14 +613,14 @@ while ([DateTimeOffset]::UtcNow -lt $end) {
 
     # --- What this depth ships names no entry ---------------------------------------------------------------------------------------------
     $bankIds = @('audit-sample', 'quote-cache-key', 'retry-double-hold', 'fee-rounding')
-    $shipped = @('docs/friday-blind.md', 'config/runsheet/friday-blind.md', 'config/acts/friday-blind/instructions.txt', 'config/acts/friday-blind/README.md', 'infra/ticketing/modules/friday-blind.bicep',
+    $shipped = @('docs/friday-blind.md', 'config/runsheet/friday-blind.md', 'config/acts/friday-blind/instructions.txt', 'config/acts/friday-blind/README.md', 'config/acts/friday-blind/hooks/blind-closing-check.md', 'infra/ticketing/modules/friday-blind.bicep',
         'scripts/Invoke-FridayBlind.ps1', 'scripts/lib/SreFridayBlind.psm1', 'scripts/lib/SreFridayBlindRun.psm1')
     foreach ($file in $shipped) {
         $content = (Get-Content -LiteralPath (Join-Path $root $file) -Raw) -replace "`r`n", "`n"
         Check (-not ($bankIds | Where-Object { $content -match [regex]::Escape($_) })) "$file names no bank entry"
         Check (-not $content.Contains([string][char]0x2014)) "$file has no em dash"
     }
-    Check ((Get-ChildItem -LiteralPath (Join-Path $root 'config/acts/friday-blind') -Recurse -File | ForEach-Object { $_.Name } | Sort-Object) -join ',' -ceq 'instructions.txt,README.md') 'The depth ships instructions and no tool-policy, skill, agent or task file'
+    Check ((Get-ChildItem -LiteralPath (Join-Path $root 'config/acts/friday-blind') -Recurse -File | ForEach-Object { $_.Name } | Sort-Object) -join ',' -ceq ((@('instructions.txt', 'README.md', 'blind-closing-check.md') | Sort-Object) -join ',')) 'The depth ships instructions and one hook file, and no tool-policy, skill, agent or task file'
     $schema = Get-Content -LiteralPath (Join-Path $root 'config/demo-skin.schema.json') -Raw | ConvertFrom-Json -AsHashtable -Depth 50
     Check ($schema.properties.fridayBlind.additionalProperties -eq $false -and @($schema.properties.fridayBlind.properties.Keys).Count -eq 6) 'The skin section is closed to other properties'
     $existing = (Get-Content -LiteralPath (Join-Path $root 'config/scenarios/src/friday-release.json') -Raw | ConvertFrom-Json).depths | Where-Object id -EQ 'blind'
