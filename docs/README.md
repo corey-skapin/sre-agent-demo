@@ -61,7 +61,7 @@ workshop or PoC around the demo.
 | [ai-deploy-handbook.md](ai-deploy-handbook.md) | Presenter context and guide, LOB and SQL setup, and the steps your AI tool follows |
 | [sre-response-plan-automation.md](sre-response-plan-automation.md) | Configuration and lifecycle reference: handler, response plans, protocol pin, readiness |
 | [choosing-a-demo.md](choosing-a-demo.md) | Every scenario with its fit, needs and the questions to ask a customer (generated from the catalog) |
-| [standalone-base.md](standalone-base.md) | Design only: a small base so demos that don't need Arc can run without the Arc estate |
+| [standalone-base.md](standalone-base.md) | The lean arc-demo base: run the demos that don't need Arc servers without any VMs |
 | [sre-cost-and-demo-fidelity.md](sre-cost-and-demo-fidelity.md) | What the SRE layer costs and how parking changes it |
 | [sre-sales-rollout-guidance.md](sre-sales-rollout-guidance.md) | Workshop and PoC planning |
 | [reskin-guide.md](reskin-guide.md) | Names, labels and region in your private skin |

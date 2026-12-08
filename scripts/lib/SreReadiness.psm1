@@ -347,7 +347,7 @@ function Get-SreReadinessReport {
             # Every scenario in the catalog needs the Arc estate today (needs.arc.today). This repo never deploys it, so say so plainly when it is not there.
             $arcScenarios = @(Get-SreArcDependentScenario -Switches @(Get-SreSkinSwitchList -Skin $skin))
             if ($arcScenarios.Count) {
-                Add-Check 'estate-required-by-scenarios' "$base/$($groups[1])" $(if ($arcGroupFound) { 'pass' } else { 'fail' }) "The Arc estate group $($groups[1]) from arc-demo" $(if ($arcGroupFound) { 'present' } else { 'absent' }) $(if ($arcGroupFound) { "Needed by: $(($arcScenarios | ForEach-Object { $_.id }) -join ', ')." } else { "The selected scenarios ($(($arcScenarios | ForEach-Object { $_.id }) -join ', ')) need the Arc estate, and group $($groups[1]) was not found. Deploy and wake arc-demo first; this repo never deploys the estate." })
+                Add-Check 'estate-required-by-scenarios' "$base/$($groups[1])" $(if ($arcGroupFound) { 'pass' } else { 'fail' }) "The Arc estate group $($groups[1]) from arc-demo" $(if ($arcGroupFound) { 'present' } else { 'absent' }) $(if ($arcGroupFound) { "Needed by: $(($arcScenarios | ForEach-Object { $_.id }) -join ', ')." } else { "The selected scenarios ($(($arcScenarios | ForEach-Object { $_.id }) -join ', ')) need the Arc estate, and group $($groups[1]) was not found. Deploy it with the arc-demo repo (see its AGENTS.md; its full estate or its lean preset), wake it if it is parked, and use the same namePrefix in your skin. This repo never deploys the estate." })
             }
         }
     } catch {

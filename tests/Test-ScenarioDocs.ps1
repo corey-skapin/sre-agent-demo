@@ -34,15 +34,16 @@ try {
     }
     Check (((Get-Content -LiteralPath (Join-Path $root 'docs\status-and-evidence.md') -Raw) -split "`n").Count -gt 20 -and (Get-Content -LiteralPath (Join-Path $root 'docs\status-and-evidence.md') -Raw) -notmatch 'scenarios:') 'The status page stays hand-written: no generated block'
 
-    # The stand-alone base proposal is written by hand, so check it still names the scenarios the catalog says could use it.
+    # The lean-base page is written by hand, so check it still names the scenarios the catalog says could use a base without Arc servers.
     $standalone = Get-Content -LiteralPath (Join-Path $root 'docs\standalone-base.md') -Raw
-    $couldRun = [regex]::Match($standalone, '(?s)### Could run on the base(.*?)### Still need the Arc estate').Groups[1].Value
-    $stillNeed = [regex]::Match($standalone, '(?s)### Still need the Arc estate(.*?)## What the base would create').Groups[1].Value
+    $couldRun = [regex]::Match($standalone, '(?s)### Could run on the base(.*?)### Still need the full estate').Groups[1].Value
+    $stillNeed = [regex]::Match($standalone, '(?s)### Still need the full estate(.*?)\r?\n## ').Groups[1].Value
     foreach ($s in $catalog.scenarios) {
-        if ($s.needs.arc.target) { Check ($stillNeed.Contains('`' + $s.id + '`') -and -not $couldRun.Contains('`' + $s.id + '`')) "$($s.id) needs the Arc estate in the target design, and the base proposal says so" }
-        else { Check ($couldRun.Contains('`' + $s.id + '`') -and -not $stillNeed.Contains('`' + $s.id + '`')) "$($s.id) does not need the Arc estate in the target design, and the base proposal lists it" }
+        if ($s.needs.arc.target) { Check ($stillNeed.Contains('`' + $s.id + '`') -and -not $couldRun.Contains('`' + $s.id + '`')) "$($s.id) needs the Arc estate in the target design, and the lean-base page says so" }
+        else { Check ($couldRun.Contains('`' + $s.id + '`') -and -not $stillNeed.Contains('`' + $s.id + '`')) "$($s.id) does not need the Arc estate in the target design, and the lean-base page lists it" }
     }
-    Check ($standalone -match 'What is unverified' -and $standalone -match 'design only') 'The base proposal says plainly that it is unverified design'
+    Check ($standalone -match 'What is unverified' -and $standalone -match 'not pursued' -and $standalone -match 'arc-demo' -and $standalone -match 'Remove-ArcDemo') 'The lean-base page keeps its unverified list, records the stand-alone design as not pursued and leaves base removal to arc-demo'
+    Check ($standalone -notmatch '[\u2013\u2014]') 'The lean-base page has no dashes'
 
     # A copy of the repo's generated files, to make stale and CRLF cases in.
     foreach ($directory in @('docs', 'config')) { New-Item -ItemType Directory -Path (Join-Path $fixture $directory) -Force | Out-Null }

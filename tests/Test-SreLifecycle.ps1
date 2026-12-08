@@ -317,6 +317,107 @@ try {
         & $remove -SubscriptionId $subscription -TenantId $tenant -SkinPath $t12Skin -PreviousIdentityPrincipalId $principal -Confirm:$false
         Check (-not $global:LifecycleState.groupExists -and @($global:LifecycleState.assignments).Count -eq 0) 'T12: Remove-SreAgent removes the known web app grant together with the identity'
     } finally { Remove-Item -LiteralPath $t12Skin -Force -ErrorAction SilentlyContinue }
+    # A lost network: the az stand-in fails matching calls with the real NoNetwork text. Landed means the request reached Azure but the reply was lost.
+    $lifecycleResponder = $global:AzResponder
+    $global:NetFault = @{ pattern = ''; from = 1; count = 0; seen = 0; landed = $false; message = 'ERROR: HTTPSConnectionPool: The server or proxy was not found. Status_NoNetwork' }
+    $global:AzResponder = {
+        $command = $args -join ' '
+        $fault = $global:NetFault
+        if ($fault.pattern -and $command -like $fault.pattern) {
+            $fault.seen++
+            if ($fault.seen -ge $fault.from -and $fault.seen -lt ($fault.from + $fault.count)) {
+                if ($fault.landed) { & $global:NetFaultInner @args | Out-Null }
+                Write-Error $fault.message -ErrorAction Continue
+                $global:LASTEXITCODE = 1
+                return
+            }
+        }
+        & $global:NetFaultInner @args
+    }
+    $global:NetFaultInner = $lifecycleResponder
+    function Set-NetFault([string]$Pattern, [int]$From = 1, [int]$Count = 1, [bool]$Landed = $false, [string]$Message = 'ERROR: HTTPSConnectionPool: The server or proxy was not found. Status_NoNetwork') {
+        $global:NetFault = @{ pattern = $Pattern; from = $From; count = $Count; seen = 0; landed = $Landed; message = $Message }
+    }
+    function Get-DeleteCount([string]$Pattern) { @($global:AzCalls | Where-Object { $_ -like $Pattern }).Count }
+    try {
+        Check ((Test-SreTransientAzError 'ERROR: The server or proxy was not found / Status_NoNetwork') -and (Test-SreTransientAzError 'Max retries exceeded with url') -and
+            -not (Test-SreTransientAzError 'AuthorizationFailed: the client does not have authorization') -and -not (Test-SreTransientAzError 'ResourceNotFound') -and -not (Test-SreTransientAzError '')) 'Only network errors count as transient; a permission, not-found or empty error never does'
+
+        # Retry succeeds: one NoNetwork on the first assignment delete, the request never reached Azure, so it is read back and repeated once.
+        Reset-Fixture
+        Set-NetFault -Pattern 'role assignment delete*'
+        $log = (& $remove -SubscriptionId $subscription -TenantId $tenant -RetryDelaySeconds 0 -Confirm:$false *>&1 | Out-String)
+        Check (-not $global:LifecycleState.groupExists -and $global:LifecycleState.assignments.Count -eq 0) 'NoNetwork on a role assignment delete is retried and the removal still completes'
+        Check ((Get-DeleteCount 'role assignment delete*') -eq 8 -and $log -match "Network error during 'az role assignment delete'") 'The failed delete is repeated exactly once, with a warning that names it'
+
+        # The request landed but the reply was lost: the read-back sees it gone, so it is not sent again.
+        Reset-Fixture
+        Set-NetFault -Pattern 'role assignment delete*' -Landed $true
+        $log = (& $remove -SubscriptionId $subscription -TenantId $tenant -RetryDelaySeconds 0 -Confirm:$false *>&1 | Out-String)
+        Check (-not $global:LifecycleState.groupExists -and (Get-DeleteCount 'role assignment delete*') -eq 7 -and $log -match 'already took effect') 'A delete whose reply was lost is read back and never replayed when it already landed'
+
+        # Resource delete, group delete and a read each lose the network once.
+        Reset-Fixture
+        Set-NetFault -Pattern 'resource delete*' -From 2
+        & $remove -SubscriptionId $subscription -TenantId $tenant -RetryDelaySeconds 0 -Confirm:$false *>$null
+        Check (-not $global:LifecycleState.groupExists -and (Get-DeleteCount 'resource delete*') -eq 5) 'NoNetwork on the second resource delete is retried once'
+        Reset-Fixture
+        Set-NetFault -Pattern 'group delete*'
+        & $remove -SubscriptionId $subscription -TenantId $tenant -RetryDelaySeconds 0 -Confirm:$false *>$null
+        Check (-not $global:LifecycleState.groupExists -and (Get-DeleteCount 'group delete*') -eq 2) 'NoNetwork on the group delete is retried and the group is removed'
+        Reset-Fixture
+        Set-NetFault -Pattern 'resource list*' -From 3 -Count 2
+        & $hibernate -SubscriptionId $subscription -TenantId $tenant -RetryDelaySeconds 0 -Confirm:$false *>$null
+        Check ($agent -notin $global:LifecycleState.resources.id -and $global:LifecycleState.resources.Count -eq 3) 'Parking survives two lost reads in a row and still deletes only the paid parent'
+        Reset-Fixture
+        Set-NetFault -Pattern 'resource delete*' -Landed $true
+        & $hibernate -SubscriptionId $subscription -TenantId $tenant -RetryDelaySeconds 0 -Confirm:$false *>$null
+        Check ((Get-DeleteCount 'resource delete*') -eq 1 -and $global:LifecycleState.resources.Count -eq 3) 'Parking does not repeat a parent delete that already landed'
+
+        # A network that stays down stops with a clear message; the same command finishes the job when it is back.
+        Reset-Fixture
+        Set-NetFault -Pattern 'role assignment delete*' -From 3 -Count 99
+        $stopped = $null
+        try { & $remove -SubscriptionId $subscription -TenantId $tenant -PreviousIdentityPrincipalId $principal -MaxRetryAttempts 2 -RetryDelaySeconds 0 -Confirm:$false *>$null } catch { $stopped = $_.Exception.Message }
+        Check ($stopped -match 'failed after 2 attempts on network errors' -and $stopped -match 're-run the same command') 'A permanent outage stops with a message that says what happened and what to do'
+        Check ($global:LifecycleState.groupExists -and $global:LifecycleState.assignments.Count -eq 5 -and $global:LifecycleState.resources.Count -eq 4) 'The half-done removal left only what was deleted before the outage'
+        Set-NetFault -Pattern ''
+        $log = (& $remove -SubscriptionId $subscription -TenantId $tenant -PreviousIdentityPrincipalId $principal -RetryDelaySeconds 0 -Confirm:$false *>&1 | Out-String)
+        Check (-not $global:LifecycleState.groupExists -and $global:LifecycleState.assignments.Count -eq 0) 'Re-running after the outage finishes the removal'
+        Reset-Fixture
+        Set-NetFault -Pattern 'group delete*' -Count 99
+        try { & $remove -SubscriptionId $subscription -TenantId $tenant -PreviousIdentityPrincipalId $principal -MaxRetryAttempts 2 -RetryDelaySeconds 0 -Confirm:$false *>$null } catch { $stopped = $_.Exception.Message }
+        Check ($global:LifecycleState.groupExists -and $global:LifecycleState.resources.Count -eq 0 -and $global:LifecycleState.assignments.Count -eq 0) 'An outage at the last step leaves an empty group'
+        Set-NetFault -Pattern ''
+        $log = (& $remove -SubscriptionId $subscription -TenantId $tenant -PreviousIdentityPrincipalId $principal -RetryDelaySeconds 0 -Confirm:$false *>&1 | Out-String)
+        Check (-not $global:LifecycleState.groupExists -and $log -match 'Already gone \(4 of 4 owned resources\)' -and $log -match 'gone: .*sre-arc-demo-uami') 'A re-run says which owned resources are already gone and removes the empty group'
+        $global:AzCalls.Clear()
+        $log = (& $remove -SubscriptionId $subscription -TenantId $tenant -PreviousIdentityPrincipalId $principal -Confirm:$false *>&1 | Out-String)
+        Check ($log -match 'Already gone: the dedicated group' -and $log -match 'already Removed' -and (Get-DeleteCount '*delete*') -eq 0) 'A second re-run reports the group already gone and changes nothing'
+
+        # A permanent error is not retried.
+        Reset-Fixture
+        Set-NetFault -Pattern 'role assignment delete*' -Count 99 -Message 'ERROR: (AuthorizationFailed) The client does not have authorization to perform action.'
+        $stopped = $null
+        $log = ''
+        try { $log = (& $remove -SubscriptionId $subscription -TenantId $tenant -RetryDelaySeconds 0 -Confirm:$false *>&1 | Out-String) } catch { $stopped = $_.Exception.Message }
+        Check ($stopped -match 'AuthorizationFailed' -and (Get-DeleteCount 'role assignment delete*') -eq 1) 'A permission error stops at once with Azure''s own message and is never retried'
+        Check ($global:LifecycleState.groupExists -and $global:LifecycleState.resources.Count -eq 4) 'A permanent error deletes nothing further'
+
+        # -WhatIf lists exactly what would go, and what stays.
+        Reset-Fixture
+        $global:AzCalls.Clear()
+        $removePreview = (& $remove -SubscriptionId $subscription -TenantId $tenant -WhatIf 6>&1 | Out-String)
+        $wouldDelete = @([regex]::Matches($removePreview, '(?m)Would delete ([^|\r\n]+?)\s*(?:\||$)') | ForEach-Object { $_.Groups[1].Value })
+        $expectedTargets = @($global:LifecycleState.assignments | ForEach-Object { $_.id }) + @($global:LifecycleState.resources | ForEach-Object { $_.id }) + $group
+        Check ($wouldDelete.Count -eq $expectedTargets.Count -and @($expectedTargets | Where-Object { $_ -notin $wouldDelete }).Count -eq 0 -and (Get-DeleteCount '*delete*') -eq 0) 'Remove -WhatIf lists every assignment, resource and the group, and deletes nothing'
+        $parkPreview = (& $hibernate -SubscriptionId $subscription -TenantId $tenant -WhatIf 6>&1 | Out-String)
+        $parkTargets = @([regex]::Matches($parkPreview, '(?m)Would delete ([^|\r\n]+?)\s*(?:\||$)') | ForEach-Object { $_.Groups[1].Value })
+        Check ($parkTargets.Count -eq 1 -and $parkTargets[0] -eq $agent -and $parkPreview -match 'Kept: the identity' -and (Get-DeleteCount '*delete*') -eq 0) 'Hibernate -WhatIf lists only the paid parent and says what is kept'
+    } finally {
+        $global:AzResponder = $lifecycleResponder
+        Remove-Variable -Scope Global -Name NetFault, NetFaultInner -ErrorAction SilentlyContinue
+    }
     Write-Host "$count lifecycle assertions passed. All cloud calls mocked."
 } finally {
     Remove-Variable -Scope Global -Name LifecycleState -ErrorAction SilentlyContinue

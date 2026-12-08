@@ -6,7 +6,11 @@ Parks the optional SRE layer while retaining its dedicated user-assigned identit
 Deletes only the paid parent. Retains the group/UAMI, workload grants and diagnostics.
 Explicit Removed also deletes verified owned grants/resources and the empty SRE group.
 Export configuration/evidence first: parent deletion loses live history and memory.
-WhatIf performs read-only discovery only. Prefer Remove-SreAgent.ps1 for full removal.
+WhatIf performs read-only discovery only and lists exactly what would be deleted and what would be kept.
+A lost network connection is retried with a growing delay (-MaxRetryAttempts, -RetryDelaySeconds). A delete whose
+outcome is unknown is read back before it is repeated. A run that stops part way is finished by running the same
+command again: it reads the live state, says what is already gone and deletes only what is left.
+Prefer Remove-SreAgent.ps1 for full removal.
 #>
 [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'High')]
 param(
@@ -22,7 +26,9 @@ param(
     [ValidatePattern('^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$')]
     [string]$PreviousIdentityPrincipalId,
     [string[]]$AdditionalOwnedRoleAssignmentIds = @(),
-    [ValidateRange(1, 1800)][int]$TimeoutSeconds = 300
+    [ValidateRange(1, 1800)][int]$TimeoutSeconds = 300,
+    [ValidateRange(1, 8)][int]$MaxRetryAttempts = 4,
+    [ValidateRange(0, 30)][int]$RetryDelaySeconds = 2
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -39,7 +45,8 @@ if (-not $InfraResourceGroupName) { $InfraResourceGroupName = "rg-$NamePrefix-in
 foreach ($name in @($SreResourceGroupName, $ArcResourceGroupName, $InfraResourceGroupName)) { Assert-SreName -Value $name -Description 'resource group' }
 Assert-SreName -Value $AgentName -Description 'agent name' -Pattern '^[A-Za-z][-A-Za-z0-9]{0,30}[A-Za-z0-9]$'
 if ($SreResourceGroupName -in @($ArcResourceGroupName, $InfraResourceGroupName)) { throw 'SRE and Arc groups must be separate.' }
-Assert-SreContext -SubscriptionId $SubscriptionId -TenantId $TenantId | Out-Null
+Initialize-SreRetryPolicy -MaxAttempts $MaxRetryAttempts -BaseDelaySeconds $RetryDelaySeconds
+Invoke-SreTransientRetry -What 'Azure context check' -Action { Assert-SreContext -SubscriptionId $SubscriptionId -TenantId $TenantId | Out-Null }.GetNewClosure()
 $inventoryParameters = @{
     SubscriptionId = $SubscriptionId; SreResourceGroupName = $SreResourceGroupName; AgentName = $AgentName
     ArcResourceGroupName = $ArcResourceGroupName; InfraResourceGroupName = $InfraResourceGroupName
@@ -55,7 +62,16 @@ if ($removing -and -not $PSBoundParameters.ContainsKey('TimeoutSeconds')) { $Tim
 foreach ($message in $before.drift) { Write-Warning "$message Retained unchanged during Hibernate; inspect before Active." }
 $resourceIds = @(if ($removing) { @($before.removableResources) + @($before.resources | Where-Object id -EQ $before.identityId | ForEach-Object { $_.id }) } else { @($before.removableResources | Where-Object { $_ -eq $before.agentId }) })
 $assignmentIds = @(if ($removing) { @($before.externalAssignments) + @($before.parentAssignments) | ForEach-Object { $_.id } | Sort-Object -Unique })
-if ($removing -and -not $before.principalId) { throw 'Removed requires a live or saved identity principal to verify external grants, even when the group is absent.' }
+if ($removing -and -not $before.principalId) { throw 'Removed requires a live or saved identity principal to verify external grants, even when the group is absent. If an earlier run already deleted the identity, pass the principal ID you saved as -PreviousIdentityPrincipalId.' }
+if ($removing) {
+    $present = @($before.resources | ForEach-Object { $_.id })
+    $alreadyGone = @($before.expectedResources | Where-Object { $_ -notin $present })
+    if (-not $before.groupExists) { Write-Information -InformationAction Continue "Already gone: the dedicated group $($before.groupId) (and everything in it)." }
+    elseif ($alreadyGone.Count) {
+        Write-Information -InformationAction Continue "Already gone ($($alreadyGone.Count) of $($before.expectedResources.Count) owned resources), probably from an earlier run that stopped part way. Finishing the rest:"
+        foreach ($id in $alreadyGone) { Write-Information -InformationAction Continue "  gone: $id" }
+    }
+}
 if (-not $resourceIds.Count -and -not $assignmentIds.Count -and -not ($removing -and $before.groupExists)) {
     if ($removing) { Write-Host 'SRE is already Removed: owned group/resources and saved-principal grants absent. No mutation performed.' }
     elseif ($before.identity) { Write-Host 'SRE is already parked: parent absent; existing identity, diagnostics and grants retained. No mutation performed.' }
@@ -64,18 +80,24 @@ if (-not $resourceIds.Count -and -not $assignmentIds.Count -and -not ($removing 
 }
 $inventoryParameters.PreviousIdentityPrincipalId = $before.principalId
 $target = "delete resources [$($resourceIds -join ', ')]; revoke assignments [$($assignmentIds -join ', ')]; " + $(if ($removing) { "delete empty group $($before.groupId)" } else { 'RETAIN UAMI/group, diagnostics and workload grants' })
+$verb = if ($WhatIfPreference) { 'Would delete' } else { 'Will delete' }
 if ($removing) {
     Write-Host "UAMI assignments ($($before.externalAssignments.Count)) for $($before.principalId):"
     foreach ($assignment in $before.externalAssignments) {
-        Write-Host "  $($assignment.id) | role=$($assignment.roleDefinitionId) | scope=$($assignment.scope)"
+        Write-Information -InformationAction Continue "  $verb $($assignment.id) | role=$($assignment.roleDefinitionId) | scope=$($assignment.scope)"
     }
     Write-Host "Parent administrator assignments ($($before.parentAssignments.Count)):"
     foreach ($assignment in $before.parentAssignments) {
-        Write-Host "  $($assignment.id) | principal=$($assignment.principalId) | role=$($assignment.roleDefinitionId)"
+        Write-Information -InformationAction Continue "  $verb $($assignment.id) | principal=$($assignment.principalId) | role=$($assignment.roleDefinitionId)"
     }
     Write-Host "Owned resources ($($resourceIds.Count)):"
-    foreach ($id in $resourceIds) { Write-Host "  $id" }
-    Write-Host "Dedicated group: $($before.groupId). Shared Arc resources and private exports are excluded."
+    foreach ($id in $resourceIds) { Write-Information -InformationAction Continue "  $verb $id" }
+    Write-Information -InformationAction Continue "Dedicated group: $verb $($before.groupId) | only once it is empty. Shared Arc resources and private exports are excluded."
+} else {
+    Write-Information -InformationAction Continue "Paid parent ($($resourceIds.Count)):"
+    foreach ($id in $resourceIds) { Write-Information -InformationAction Continue "  $verb $id | this stops the per-hour agent charge" }
+    $keptIdentity = if ($before.identity) { "the identity $($before.identityId)" } else { 'the identity (none found)' }
+    Write-Information -InformationAction Continue "Kept: $keptIdentity, the SRE group, diagnostics and workload grants. Nothing else is touched."
 }
 Write-Verbose $target
 Write-Information "Time limit: $TimeoutSeconds seconds." -InformationAction Continue
@@ -102,7 +124,10 @@ foreach ($id in @($assignmentIds)) {
         $assignmentIds = @($assignmentIds | Where-Object { $_ -ne $id })
         continue
     }
-    Invoke-SreAz -SubscriptionId $SubscriptionId -Arguments @('role', 'assignment', 'delete', '--ids', $id) | Out-Null
+    Invoke-SreAzRetry -SubscriptionId $SubscriptionId -Arguments @('role', 'assignment', 'delete', '--ids', $id) -ReadBack {
+        $observed = Get-SreLifecycleInventory @inventoryParameters
+        $id -notin @(@($observed.externalAssignments) + @($observed.parentAssignments) | ForEach-Object { $_.id })
+    }.GetNewClosure() | Out-Null
     do {
         $observed = Get-SreLifecycleInventory @inventoryParameters
         if ($id -notin @(@($observed.externalAssignments) + @($observed.parentAssignments) | ForEach-Object { $_.id })) { break }
@@ -113,11 +138,14 @@ foreach ($id in @($assignmentIds)) {
 }
 foreach ($id in @($resourceIds)) {
     Assert-RemainingScope
-    $present = @(Invoke-SreAz -SubscriptionId $SubscriptionId -Arguments @('resource', 'list', '-g', $SreResourceGroupName, '-o', 'json') | ConvertFrom-Json)
-    if ($id -notin @($present | ForEach-Object { $_.id })) { $resourceIds = @($resourceIds | Where-Object { $_ -ne $id }); continue }
-    Invoke-SreAz -SubscriptionId $SubscriptionId -Arguments @('resource', 'delete', '--ids', $id) | Out-Null
+    $present = @(Invoke-SreAzRetry -SubscriptionId $SubscriptionId -Arguments @('resource', 'list', '-g', $SreResourceGroupName, '-o', 'json') | ConvertFrom-Json)
+    if ($id -notin @($present | ForEach-Object { $_.id })) { Write-Information -InformationAction Continue "Already gone: $id"; $resourceIds = @($resourceIds | Where-Object { $_ -ne $id }); continue }
+    Invoke-SreAzRetry -SubscriptionId $SubscriptionId -Arguments @('resource', 'delete', '--ids', $id) -ReadBack {
+        $left = @(Invoke-SreAzRetry -SubscriptionId $SubscriptionId -Arguments @('resource', 'list', '-g', $SreResourceGroupName, '-o', 'json') | ConvertFrom-Json)
+        $id -notin @($left | ForEach-Object { $_.id })
+    }.GetNewClosure() | Out-Null
     do {
-        $remaining = @(Invoke-SreAz -SubscriptionId $SubscriptionId -Arguments @('resource', 'list', '-g', $SreResourceGroupName, '-o', 'json') | ConvertFrom-Json)
+        $remaining = @(Invoke-SreAzRetry -SubscriptionId $SubscriptionId -Arguments @('resource', 'list', '-g', $SreResourceGroupName, '-o', 'json') | ConvertFrom-Json)
         if ($id -notin @($remaining | ForEach-Object { $_.id })) { break }
         if ($clock.Elapsed.TotalSeconds -ge $TimeoutSeconds) { throw "Deletion remains pending for $id. Inspect readiness, do not resubmit blindly." }
         Start-Sleep -Seconds 5
@@ -129,8 +157,10 @@ if ($removing) {
     $final = Get-SreLifecycleInventory @inventoryParameters
     if ($final.resources.Count -or $final.externalAssignments.Count -or $final.parentAssignments.Count) { throw 'Removal is incomplete; group deletion refused.' }
     if ($final.groupExists) {
-        Invoke-SreAz -SubscriptionId $SubscriptionId -Arguments @('group', 'delete', '-n', $SreResourceGroupName, '--yes', '--no-wait') | Out-Null
-        while ((Invoke-SreAz -SubscriptionId $SubscriptionId -Arguments @('group', 'exists', '-n', $SreResourceGroupName, '-o', 'json') | ConvertFrom-Json)) {
+        Invoke-SreAzRetry -SubscriptionId $SubscriptionId -Arguments @('group', 'delete', '-n', $SreResourceGroupName, '--yes', '--no-wait') -ReadBack {
+            -not (Invoke-SreAzRetry -SubscriptionId $SubscriptionId -Arguments @('group', 'exists', '-n', $SreResourceGroupName, '-o', 'json') | ConvertFrom-Json)
+        }.GetNewClosure() | Out-Null
+        while ((Invoke-SreAzRetry -SubscriptionId $SubscriptionId -Arguments @('group', 'exists', '-n', $SreResourceGroupName, '-o', 'json') | ConvertFrom-Json)) {
             if ($clock.Elapsed.TotalSeconds -ge $TimeoutSeconds) { throw 'Group deletion remains pending. Inspect Removed readiness; do not resubmit blindly.' }
             Start-Sleep -Seconds 5
         }
