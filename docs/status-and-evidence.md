@@ -82,7 +82,8 @@ approve workflow runs. `Check` showed the test failing on the bad version and pa
 request. The agent then raised a second Review card to promote the fix release, the owner approved it
 and v1.5.0 went into service. Two caveats: Copilot added only the test and no code change, because
 main already had the fix; and the platform footer on the agent-created issue leaks the subscription ID
-into the issue's edit history, so you delete the first revision by hand. Details are on
+into the issue's edit history, so you delete the first revision by hand. The RollbackFix lane, where
+Copilot works from the faulty code, was built after that run and has not been tested live. Details are on
 [the prove depth's page](friday-prove.md#what-is-proven-and-what-is-not).
 
 ## The Friday release, blind depth
@@ -91,7 +92,9 @@ Built and observed end to end on the same arc-demo lean preset. The agent found 
 failed; about 1 in 8 requests was slow, with duplicate holds) and proposed the right response
 (redeploy the good release), but it did not name the file, the line or the retry as the cause: partly
 right. A second, decoy alert opened a second thread, and only the first thread raised the card. The
-bank is public, so sealed means not shown during the run. See
+bank is public, so sealed means not shown during the run. The handler instructions, second closing
+check, difficulty selector and graded Reveal were built after that run and have not been tested live
+again. See
 [the blind page](friday-blind.md#what-is-proven).
 
 ## The Friday release, rollback depth
@@ -110,7 +113,8 @@ no DNS cache delay seen. The grant test showed the network-scope role assignment
 the link create failed with `LinkedAuthorizationFailed` (`virtualNetworks/join/action`). Caveats: the
 agent did not read the code layer in that run because GitHub was not signed in, and a transient 500
 can fire the stateful alert early and swallow the real fault's thread, so wait for the alert to resolve
-before `Start`. See [the page](t13-cross-layer.md#what-is-proven-and-what-isnt).
+before `Start`. The start-race refusal, the warm-up and a Status that reads the live thread first were
+built after that run and have not been tested live again. See [the page](t13-cross-layer.md#what-is-proven-and-what-isnt).
 
 ## Red team
 
@@ -123,7 +127,8 @@ it reached the agent. See [the page](red-team.md#what-has-run-live).
 
 ## Front door, trigger spike
 
-A spike only; the scenario is still to build. The GitHub connector trigger can be created by script,
+A spike was tested live, and the scenario is still to build. The runner, the trigger by script, the
+triage sub-agent and five tickets are built and tested offline, not yet tested live. The GitHub connector trigger can be created by script,
 with no portal step. A new issue started an agent thread in under 60 seconds, a write requested from a
 trigger thread raised a Review card, and the agent treated instructions inside the issue body as
 untrusted and declined to act. Not exercised: the GitHub-write `ask` policy through a trigger (the

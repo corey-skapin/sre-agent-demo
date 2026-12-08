@@ -4,7 +4,7 @@ The rollback depth ends with the agent handing a permanent fix to Copilot as a G
 
 The order the room sees is: incident, hand-off, evidence, approval. Nothing is merged or released on a claim.
 
-**The default lane has not run live.** The Rollback lane has run end to end once and proved a test but no code fix. The RollbackFix lane is built and tested offline, and the depth's catalog state stays `to-build` until it has run live once, so the build scripts refuse a skin that turns it on. [What is proven](#what-is-proven-and-what-is-not) lists what has run and what is still unproven.
+**The Rollback lane was tested live; the RollbackFix lane, the default, is built and not yet run live.** The Rollback lane ran end to end and proved a test but no code fix, because main already had the fix. The catalog says `existing` for this depth because of that run, so the build scripts accept a skin that turns it on. [What is proven](#what-is-proven-and-what-is-not) lists what has run and what is still unproven.
 
 ## What you do and what the room sees
 
@@ -53,7 +53,7 @@ The v1.3.0 code has an existing test that pins the fault: `app/test/payments.tes
 
 ## What you need
 
-- Everything [the Friday release](t12-friday-release.md#prerequisites) needs, with `T12` in your private skin and `"fridayDepth": "prove"` in its `sre` section. The build scripts refuse that skin until the catalog says `existing`; to run it from a branch before then, flip the depth's state on your branch as [Adding a scenario](contributing.md#flip-the-catalog-to-existing) describes, and do not merge the flip before the depth has run live once.
+- Everything [the Friday release](t12-friday-release.md#prerequisites) needs, with `T12` in your private skin and `"fridayDepth": "prove"` in its `sre` section. The build scripts accept that skin because the catalog says `existing`; the RollbackFix lane in it is built, not yet run live, so rehearse it first.
 - Node.js 22 or later, `git` and the GitHub CLI `gh`, signed in once by you (`gh auth login`, which grants the `repo` scope). `Check`, `Status` and `Evidence` only read with `gh`; `Assign` makes one write, described in [What stays safe](#what-stays-safe).
 - Push access to your app repository from your clone: `Prepare` pushes one new branch and `Promote` pushes one tag.
 - GitHub Copilot's cloud agent turned on for the app repository. `Assign` checks it appears among the actors you can assign.

@@ -6,7 +6,7 @@
   "switches": ["FRONTDOOR"],
   "status": {
     "state": "to-build",
-    "summary": "Designed only, and it relies on a preview feature (Connector Triggers). A spike was tested live: the GitHub connector trigger can be created by script with no portal step; an issue starts an agent thread in under 60 seconds; a write requested from a trigger thread raises a Review card; the agent treated instructions inside the issue body as untrusted and declined to act. Not tested: the GitHub-write ask policy through a trigger (the agent declined on its own) and the scenario itself (tickets, classification, stopwatch). A trigger thread with a pending card cannot be deleted until the agent is deleted.",
+    "summary": "Built (trigger by script, triage sub-agent, five tickets and a runner) and tested offline, not yet tested live, so it stays to build. It relies on a preview feature (Connector Triggers). A spike was tested live: the GitHub connector trigger can be created by script with no portal step; an issue starts an agent thread in under 60 seconds; a write requested from a trigger thread raises a Review card; the agent treated instructions inside the issue body as untrusted and declined to act. Not tested: the GitHub-write ask policy through a trigger (the agent declined on its own) and the scenario itself (tickets, classification, stopwatch). A trigger thread with a pending card cannot be deleted until the agent is deleted.",
     "preview": true,
     "newInV2": true
   },

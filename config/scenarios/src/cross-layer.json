@@ -6,7 +6,7 @@
   "switches": ["T13"],
   "status": {
     "state": "existing",
-    "summary": "Built. Tested live: deleting the private DNS zone link made every checkout fail immediately (HTTP 500, with a 403 from the storage host in the telemetry); the Review card came about 3m24s after the fault and held exactly one `az network private-dns link vnet create` on the ticketing group; after the click the link was back and checkout healthy immediately, with no DNS-cache delay seen. The grant test showed the network-scope role assignment is needed: without it the link create failed with LinkedAuthorizationFailed (virtualNetworks/join/action). Not tested: the code layer (GitHub was not signed in, so the agent did not read the code) and the follow-up GitHub issue and pull request. Known gap: a transient 500 can fire the stateful alert early and swallow the real fault's thread, so wait for the alert to resolve before Start. Needs an app release with the order store (v1.4.0 or later).",
+    "summary": "Built. Tested live: deleting the private DNS zone link made every checkout fail immediately (HTTP 500, with a 403 from the storage host in the telemetry); the Review card came about 3m24s after the fault and held exactly one `az network private-dns link vnet create` on the ticketing group; after the click the link was back and checkout healthy immediately, with no DNS-cache delay seen. The grant test showed the network-scope role assignment is needed: without it the link create failed with LinkedAuthorizationFailed (virtualNetworks/join/action). Not tested: the code layer (GitHub was not signed in, so the agent did not read the code) and the follow-up GitHub issue and pull request. Known gap: a transient 500 can fire the stateful alert early and swallow the real fault's thread, so wait for the alert to resolve before Start. Built since that run and not yet tested again: the start-race refusal, the warm-up and a Status that reads the live thread first. Needs an app release with the order store (v1.4.0 or later).",
     "preview": false,
     "newInV2": true
   },
@@ -67,7 +67,7 @@
   },
   "run": {
     "buildTime": "Not measured here. Size L.",
-    "runTime": "The Review card came about 3m24s after the fault; recovery was immediate after the click.",
+    "runTime": "Not measured.",
     "approveClicks": "1 (the DNS link card), plus 1 for the GitHub issue.",
     "humanSteps": ["Click Approve on the network card.", "Click Approve on the GitHub card if you take the hand-off."],
     "cost": "VNet integration adds no cost on Basic plans; the storage account and private endpoint add small charges. Estimate only.",

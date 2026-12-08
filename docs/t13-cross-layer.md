@@ -2,7 +2,7 @@
 
 Show a fault whose symptom and cause are in different layers. The ticketing web app stores each order in a storage account that only a private endpoint can reach. A private DNS link is missing, so the app's network resolves the storage name to the account's public address, which the account refuses. Every resource is green, every deployment said Succeeded, and checkout fails. The agent walks the layers one at a time, reads the app's code and the dependency's Bicep beside the live state, and proposes one Review card: create the missing link. You click **Approve**.
 
-**The scenario has run live once, and that run found two faults in the runner.** The catalog still says `to-build` on purpose: the fixes for those faults ([the start race](#the-start-race) and [a Status that trusted its record](#status-reads-the-live-thread-first)) are tested offline only, and you should run it live again before you call it built. [What is proven and what isn't](#what-is-proven-and-what-isnt) says so item by item. The timings are from one run, not a benchmark.
+**The scenario has been tested live, and that run found two faults in the runner.** The catalog says `existing` because the fault, the Review card and the recovery ran live. The fixes for those faults ([the start race](#the-start-race) and [a Status that trusted its record](#status-reads-the-live-thread-first)) are built, not yet re-run live, so run it live again before you rely on them. [What is proven and what isn't](#what-is-proven-and-what-isnt) says so item by item. The timings are from one run, not a benchmark.
 
 T13 is opt-in and needs [T12](t12-friday-release.md): it adds a network layer to the ticketing workload and reuses its web app, alert, response plan and GitHub guard. Present from the generated `.local/presenter-runsheet.md`; this page is the runbook for the setup and the incident. Ask your AI tool to run it, or follow it yourself. Either way you do the human steps in [the list below](#what-only-you-do).
 
@@ -100,7 +100,7 @@ The retained subscription Monitoring Contributor grant already gives the agent `
 Everything [T12](t12-friday-release.md#prerequisites) needs, plus:
 
 - The T12 workload deployed and its alert working, with App Service quota in the region your skin names.
-- A release of the app that has the order store. It is in the app repository's `main` branch but not in `v1.1.0` to `v1.3.0`. It ships in `v1.4.0`, which the app repository has prepared but not yet tagged, so create that tag first. From `v1.4.0` the default checkout is healthy without a payment gateway, so the link is the only fault. `Prepare` stops and says so if the release cannot be downloaded.
+- A release of the app that has the order store. It is in the app repository's `main` branch but not in `v1.1.0` to `v1.3.0`. It ships in `v1.4.0` and later, so use that release or a newer one. From `v1.4.0` the default checkout is healthy without a payment gateway, so the link is the only fault. `Prepare` stops and says so if the release cannot be downloaded.
 - The dependency's Bicep in the app repository, so the agent can read it. [The files to copy](t13-app-repo-additions/README.md) are in this repository.
 - A decision from the owner on [the new grant](#new-grant-owner-decision).
 - The agent signed in to GitHub (step 3), or it cannot read the app repository or the dependency's Bicep. See [the code layer](#the-code-layer-needs-the-github-sign-in).
@@ -109,7 +109,7 @@ Everything [T12](t12-friday-release.md#prerequisites) needs, plus:
 
 Add `T13` to `sre.requiredScenarios` in your private skin next to `T12`. `Select-SreScenarios.ps1 -Select T12,T13 -SkinPath <your skin>` does it with a preview. T13 needs no skin section of its own and takes the app version as a runner parameter (`-AppVersion`, default `v1.4.0`).
 
-The catalog says `to-build`, so `Deploy-TicketingWorkload.ps1`, `Deploy-SreAgent.ps1`, `Initialize-SreConfiguration.ps1` and `Test-SreReadiness.ps1` refuse a skin that names T13. Their `-WhatIf` previews only warn. To run it live from your branch, set `status.state` to `existing` in `config/scenarios/src/cross-layer.json` and regenerate (see [Adding a scenario](contributing.md#flip-the-catalog-to-existing)), and do not merge that change before the scenario has run live once.
+The catalog says `existing`, so the deploy, configuration and readiness scripts accept a skin that names T13.
 
 ## 2. Deploy the dependency
 

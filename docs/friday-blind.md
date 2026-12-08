@@ -2,9 +2,9 @@
 
 A release goes out that nobody in the room has read, and the agent has to find what is wrong with it. You do not know the answer either: the bug is drawn at random from a sealed bank of subtle regressions in the app repository, and it stays sealed until you ask for the reveal. This is the Friday release ([the rollback depth](t12-friday-release.md)) with the script taken out of it.
 
-**Status: built and tested offline, run live once.** The one live run found the symptom and proposed the right response, but its last messages did not name the file, the lines or the cause, so the result was a partly right diagnosis (details under [What is proven](#what-is-proven)). This page now also covers the changes made after that run: handler instructions that ask for the cause, a second closing check, `-Difficulty`, and a heuristic grade in the reveal. None of those has run live yet.
+**Status: `existing` in the catalog. The first version was tested live; the changes made since are built, not yet re-run live.** The live run found the symptom exactly and proposed the right response, but its last messages did not name the file, the lines or the cause, so the result was a partly right diagnosis (details under [What is proven](#what-is-proven)). This page also covers the changes made after that run: handler instructions that ask for the cause, a second closing check, `-Difficulty`, and a heuristic grade in the reveal. None of those has been re-run live.
 
-The catalog still says `to-build` for this depth, so `Deploy-TicketingWorkload.ps1`, `Initialize-SreConfiguration.ps1` and `Test-SreReadiness.ps1` refuse a skin that selects it. To run it from your branch, flip the blind depth's `state` to `existing` in `config/scenarios/src/friday-release.json` on that branch (and rebuild the generated files, see [Adding a scenario](contributing.md#adding-a-scenario)), and do not merge the flip before a second run has gone as [What a second run should check](#what-a-second-run-should-check) asks.
+The catalog says `existing` for this depth, so the deploy, configuration and readiness scripts accept a skin that selects it. Run it a second time as [What a second run should check](#what-a-second-run-should-check) asks before you trust the new instructions.
 
 ## What it shows
 
