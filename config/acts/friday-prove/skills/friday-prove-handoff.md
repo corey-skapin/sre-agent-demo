@@ -5,12 +5,13 @@ description: Friday release, prove depth. Write the one follow-up GitHub issue s
 
 # Friday release, prove hand-off
 
-Use this when a person asks for the follow-up issue after a ticketing incident in the prove depth. It replaces step 3 of the github-issue-followup skill (what the title and body say) and keeps that skill's other steps: the repository check, the search for an existing issue, one CreateGithubIssue call with the assignee copilot, the approval card, and its rules for uncertain outcomes. Enabling this skill is not approval. Every GitHub write needs a person's approval.
+Use this when a person asks for the follow-up issue after a ticketing incident in the prove depth. It replaces step 3 of the github-issue-followup skill (what the title and body say) and keeps that skill's other steps: the repository check, the search for an existing issue, one CreateGithubIssue call, the approval card, and its rules for uncertain outcomes. Enabling this skill is not approval. Every GitHub write needs a person's approval.
 
-Two things differ from the generic skill:
+Three things differ from the generic skill:
 
+- Leave the assignee empty. The generic skill assigns copilot, and Copilot then starts at once from the repository's default branch, which may already hold the fix. A person assigns Copilot with a script that sets the branch it works from, which this tool cannot do. Assign copilot yourself only if the person asks you to in this thread. If the tool will not create an issue without an assignee, ask the person which GitHub login to assign (their own is fine, because the script adds Copilot beside it) and do not guess one.
 - The marker is not the alert instance ID. That ID holds the subscription ID, and this issue is public. Use the marker line in the template below, built only from the release tag and the UTC time of the first failed checkout, and search for that marker in step 2 of the other skill.
-- The issue asks for a permanent fix and a regression test, so the proof can be run afterwards: the test must fail on the build with the incident and pass on the fix.
+- The issue asks for a permanent fix in the application code and a regression test, so the proof can be run afterwards: the test must fail on the build with the incident and pass on the fix. A test without a code fix is not what is being asked for.
 
 ## The issue
 
@@ -33,7 +34,7 @@ Suspected cause (confidence: <high, medium or low>)
 <file>:<line> in <release tag>: <one sentence>. Not confirmed: <what you could not show>.
 
 What to do
-1. Make a permanent fix. Keep it small. Keep the feature that came with the release.
+1. Make a permanent fix in the application code, not only a test. Keep it small. Keep the feature that came with the release.
 2. Add one test file, app/test/regression/<short-incident-name>.test.js, as app/test/regression/README.md describes. Drive the real handler like example.test.js. Do not edit example.test.js.
 3. Its cases must each fail on <release tag> and pass with your fix:
    - <case 1: setup or request, expected result, what the release returned>
@@ -53,7 +54,7 @@ Rules for the body:
 - Do not add a link to this thread or this agent. The platform appends its own footer to every issue it creates, and the footer holds an identifier you cannot remove. Do not try to edit the issue afterwards: a person removes the footer.
 - Ask for nothing but the fix and the test. Do not ask Copilot to merge, to release, to change a workflow, or to touch another repository.
 
-After the card completes, a person approved it. Say so, read the issue back to confirm its URL, and then stop. Copilot opens a draft pull request in the repository on its own, usually within seconds and finishing within a few minutes. You have no pull request tool and no GitHub credential in this sandbox, so do not try to open, review, approve or merge anything. A person reviews the pull request and runs the proof.
+After the card completes, a person approved it. Say so, read the issue back to confirm its URL, say that no one is assigned yet, and then stop. A person assigns Copilot with a script, and Copilot then opens a draft pull request on its own, usually within seconds and finishing within a few minutes. You have no pull request tool and no GitHub credential in this sandbox, so do not try to assign, open, review, approve or merge anything. A person reviews the pull request and runs the proof.
 
 ## After the evidence: promote the fix release
 

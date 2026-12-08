@@ -1,12 +1,12 @@
 #Requires -Version 7.4
-# Offline checks for the Friday release prove depth (Invoke-FridayProve.ps1, SreFridayProve.psm1, config/acts/friday-prove, the runsheet fragment and the page).
+# Offline checks for the Friday release prove depth (Invoke-FridayProve.ps1, SreFridayProve.psm1, SreFridayProveAssign.psm1, config/acts/friday-prove, the runsheet fragment and the page).
 # az, gh, git, node and the web are all mocked: nothing is sent to Azure or GitHub, and no test runs a real repository. The real runner is copied to a
 # temporary folder so its .local records never touch this checkout.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
-foreach ($module in 'DemoSkin', 'SreRuntime', 'SreScenarios', 'SreRelease', 'SreFridayRelease', 'SreFridayProve', 'SreSlots', 'SreRunsheet') { Import-Module (Join-Path $root "scripts/lib/$module.psm1") -Force -DisableNameChecking }
+foreach ($module in 'DemoSkin', 'SreRuntime', 'SreScenarios', 'SreRelease', 'SreFridayRelease', 'SreFridayProve', 'SreFridayProveAssign', 'SreSlots', 'SreRunsheet') { Import-Module (Join-Path $root "scripts/lib/$module.psm1") -Force -DisableNameChecking }
 $subscription = '00000000-0000-0000-0000-000000000001'
 $tenant = '00000000-0000-0000-0000-000000000002'
 $githubHost = 'github.com'
@@ -34,6 +34,7 @@ $testFile = 'app/test/regression/checkout-without-gateway.test.js'
 $caseName = 'checkout succeeds when no payment gateway is configured'
 $headSha = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678'
 $mergeSha = '0f1e2d3c4b5a69788796a5b4c3d2e1f001234567'
+$badSha = '9a8b7c6d5e4f30211203f4e5d6c7b8a990817263'
 function New-ProveState {
     @{
         origin = 'https://example-user:example-token@example.com/example-owner/ticketing-app.git'; nodeVersion = 'v22.11.0'; ghAuthExit = 0
@@ -44,7 +45,7 @@ function New-ProveState {
             statusCheckRollup = @(@{ __typename = 'CheckRun'; name = 'test'; status = 'COMPLETED'; conclusion = 'SUCCESS' })
         }
         issue = @{
-            number = 5; title = 'Permanent fix and regression test: checkout fails with HTTP 500'; url = "https://$githubHost/example-owner/ticketing-app/issues/5"; createdAt = '2026-12-03T05:10:00Z'
+            number = 5; title = 'Permanent fix and regression test: checkout fails with HTTP 500'; url = "https://$githubHost/example-owner/ticketing-app/issues/5"; createdAt = '2026-12-03T05:10:00Z'; state = 'OPEN'; assignees = @()
             body = "Incident marker: friday-prove v1.3.0 first-failure 2026-12-03 05:01 UTC`r`n`r`nWhat broke`r`nRelease v1.3.0 broke checkout. About 40 failed checkouts in 5 minutes.`r`n`r`n---`r`nThis issue was created by the agent. Tracked by the SRE agent here: https://sre.azure.com/#/agent/subscriptions/00000000-0000-0000-0000-000000000099/resourceGroups/rg-x"
             closedByPullRequestsReferences = @(@{ number = 7 })
         }
@@ -55,6 +56,8 @@ function New-ProveState {
             ok = $true
         }
         compareExit = 0; compareStderr = ''; tags = @(); ancestorExit = 0; packageStatus = 200; configured = 'v1.3.0'; serving = 'v1.3.0'; mutations = 0
+        prList = @(); assignable = @('copilot-swe-agent'); assignExit = 0; assignRequests = @(); pushes = @(); releaseExit = 0
+        refs = @{ 'refs/tags/v1.3.0' = '1111111111111111111111111111111111111111'; 'refs/tags/v1.3.0^{}' = $badSha }
     }
 }
 $global:ProveCalls = [Collections.Generic.List[string]]::new()
@@ -68,6 +71,15 @@ function global:gh {
         '^issue view$' { return ($s.issue | ConvertTo-Json -Depth 10 -Compress) }
         '^repo view$' { return ($s.repo | ConvertTo-Json -Compress) }
         '^auth status$' { $global:LASTEXITCODE = $s.ghAuthExit; return }
+        '^pr list$' { return (@($s.prList) | ConvertTo-Json -Depth 5 -Compress -AsArray) }
+        '^api graphql$' { return (@{ data = @{ repository = @{ suggestedActors = @{ nodes = @($s.assignable | ForEach-Object { @{ login = $_ } }) } } } } | ConvertTo-Json -Depth 8 -Compress) }
+        '^api --method$' {
+            $requestFile = [string]$args[($args.IndexOf('--input') + 1)]
+            $s.assignRequests += @{ method = [string]$args[2]; path = [string]($args | Where-Object { $_ -like '/repos/*' }); body = (Get-Content -LiteralPath $requestFile -Raw | ConvertFrom-Json -AsHashtable) }
+            $global:LASTEXITCODE = $s.assignExit
+            if ($s.assignExit) { return [Management.Automation.ErrorRecord]::new([Exception]::new('HTTP 403: Resource not accessible by integration'), 'gh', 'NotSpecified', $null) }
+            return (@{ number = 5; assignees = @(@{ login = 'Copilot' }) } | ConvertTo-Json -Depth 5 -Compress)
+        }
         default { $global:LASTEXITCODE = 99; return 'unexpected gh call' }
     }
 }
@@ -86,6 +98,14 @@ function global:node {
         if (-not $dry) { $s.tags += $s.fixTagToCreate; $s.mutations++ }
         return (@{ run = 1; version = '2.1.1'; tag = $s.fixTagToCreate; branch = 'bank-run/1'; commit = $mergeSha; dryRun = $dry } | ConvertTo-Json -Compress)
     }
+    if ($args[1] -eq 'release') {
+        $dry = $args -contains '--dry-run'
+        $global:LASTEXITCODE = $s.releaseExit
+        if ($s.releaseExit) { return [Management.Automation.ErrorRecord]::new([Exception]::new('The tag already exists. Tags are never moved.'), 'bank', 'NotSpecified', $null) }
+        $version = [string]$args[($args.IndexOf('--version') + 1)]
+        if (-not $dry) { $s.tags += "v$version"; $s.mutations++ }
+        return (@{ version = $version; tag = "v$version"; ref = [string]$args[($args.IndexOf('--ref') + 1)]; commit = $mergeSha; dryRun = $dry } | ConvertTo-Json -Compress)
+    }
     $global:LASTEXITCODE = 99
 }
 function global:git {
@@ -95,7 +115,14 @@ function global:git {
     $rest = @($args | Select-Object -Skip 2)
     switch ($rest[0]) {
         'remote' { return $s.origin }
-        'ls-remote' { $tag = ([string]$rest[-1]) -replace '^refs/tags/', ''; if ($s.tags -contains $tag) { return "abc123`trefs/tags/$tag" }; return }
+        'ls-remote' {
+            foreach ($ref in @($rest | Where-Object { $_ -like 'refs/*' })) {
+                $tag = $ref -replace '^refs/tags/', ''
+                if ($s.refs.ContainsKey($ref)) { "$($s.refs[$ref])`t$ref" } elseif ($ref -like 'refs/tags/*' -and $ref -notlike '*^{}' -and $s.tags -contains $tag) { "abc123`t$ref" }
+            }
+            return
+        }
+        'push' { $spec = [string]$rest[-1]; $s.pushes += $spec; $s.mutations++; $s.refs[($spec -split ':', 2)[1]] = ($spec -split ':', 2)[0]; return }
         'fetch' { return }
         'merge-base' { $global:LASTEXITCODE = $s.ancestorExit; return }
         default { $global:LASTEXITCODE = 99 }
@@ -135,13 +162,20 @@ function New-ProveSkin([string]$Depth = 'prove') {
 
 try {
     # ---- lanes ----
-    $rollback = Get-FridayProveLane -BadVersion 'v1.3.0'
-    Check ($rollback.lane -ceq 'Rollback' -and $rollback.bad -ceq 'v1.3.0' -and -not $rollback.baseBranch -and -not $rollback.fixTag) 'The default lane is Rollback and its bad build is the skin''s release.badVersion'
+    $rollback = Get-FridayProveLane -Lane Rollback -BadVersion 'v1.3.0'
+    Check ($rollback.lane -ceq 'Rollback' -and $rollback.bad -ceq 'v1.3.0' -and -not $rollback.baseBranch -and -not $rollback.fixTag -and -not $rollback.codeFix -and $rollback.tagging -ceq 'manual') 'The Rollback lane is the test-only lane: no base branch, no code fix expected, and you tag the fix release yourself'
+    $realFix = Get-FridayProveLane -BadVersion 'v1.3.0'
+    Check ($realFix.lane -ceq 'RollbackFix' -and $realFix.bad -ceq 'v1.3.0' -and $realFix.baseBranch -ceq 'prove-base/1' -and $realFix.fixTag -ceq 'v1.3.1' -and $realFix.codeFix -and $realFix.tagging -ceq 'release') 'The default lane is RollbackFix: base branch prove-base/1 cut from the bad release, fix release v1.3.1, a code fix expected'
+    $round3 = Get-FridayProveLane -BadVersion 'v1.3.0' -Round 3
+    Check ($round3.baseBranch -ceq 'prove-base/3' -and $round3.fixTag -ceq 'v1.3.3' -and (Get-FridayProveLane -BadVersion 'v1.3.0' -Round 3 -FixVersion 'v1.3.9').fixTag -ceq 'v1.3.9') 'Each round has its own base branch and fix release, and -FixVersion can override the release'
+    Throws { Get-FridayProveLane -BadVersion 'v1.3.0' -Round 0 } 'needs -Round between 1 and 999' 'Round 0 is refused'
+    Throws { Get-FridayProveLane -BadVersion 'v1.3.0' -FixVersion 'v2.1.1' } 'bank lane''s major version' 'A fix release in the bank lane''s major version is refused'
+    Throws { Get-FridayProveLane -BadVersion 'v2.1.0' } 'Use -Lane Bank' 'A bank build is not a RollbackFix bad release'
     $bank = Get-FridayProveLane -Lane Bank -BankRun 4
     Check ($bank.bad -ceq 'v2.4.0' -and $bank.fixTag -ceq 'v2.4.1' -and $bank.baseBranch -ceq 'bank-run/4') 'The Bank lane names the bad build v2.N.0, the fix v2.N.1 and the base branch bank-run/N'
     Throws { Get-FridayProveLane -Lane Bank } 'needs -BankRun' 'The Bank lane needs a run number'
     Throws { Get-FridayProveLane -Lane Bank -BankRun 4 -FixVersion 'v2.5.1' } 'does not match run 4' 'A fix tag from another run is refused'
-    Throws { Get-FridayProveLane -BadVersion 'v1.3.0' -FixVersion 'v1.3.0' } 'cannot be the bad release' 'The fix cannot be the bad release'
+    Throws { Get-FridayProveLane -Lane Rollback -BadVersion 'v1.3.0' -FixVersion 'v1.3.0' } 'cannot be the bad release' 'The fix cannot be the bad release'
     Throws { Get-FridayProveLane -BadVersion 'main' } 'must look like v1.2.3' 'A branch name is not a release tag'
 
     # ---- text that must never reach a room ----
@@ -207,7 +241,7 @@ try {
     # ---- the comparison and the clone ----
     $clone = New-TempDirectory
     New-Item -ItemType Directory -Path (Join-Path $clone 'app/scripts'), (Join-Path $clone 'app/node_modules') -Force | Out-Null
-    [IO.File]::WriteAllText((Join-Path $clone 'app/scripts/bank.mjs'), '// stub')
+    [IO.File]::WriteAllText((Join-Path $clone 'app/scripts/bank.mjs'), "// stub`ncase 'compare': case 'release': case 'publish-fix':")
     $global:ProveState = New-ProveState
     $origin = Assert-FridayProveClone -AppClone $clone -Repository 'example-owner/ticketing-app'
     Check ($origin -match 'example\.com/example-owner/ticketing-app') 'A clone whose origin is the skin''s repository is accepted'
@@ -242,10 +276,17 @@ try {
     Check ((Get-FridayProvePullRequest -Repository 'example-owner/ticketing-app' -Number 7).mergeCommit -ceq $mergeSha) 'A merged pull request carries its merge commit'
     $allowed = @($global:ProveCalls | Where-Object { $_ -like 'gh *' } | ForEach-Object { ($_ -split ' ')[1..2] -join ' ' } | Select-Object -Unique)
     Check (@($allowed | Where-Object { $_ -notin 'pr view', 'issue view' }).Count -eq 0) 'The reads used only gh pr view and gh issue view'
+    $global:ProveState.prList = @(@{ number = 9; body = 'Fixes #5 and nothing else'; createdAt = '2026-12-03T05:10:09Z' }, @{ number = 8; body = 'Closes #50'; createdAt = '2026-12-03T05:00:00Z' }, @{ number = 10; body = 'Fixes #5, second try'; createdAt = '2026-12-03T05:20:00Z' })
+    $found = @(Find-FridayProvePullRequest -Repository 'example-owner/ticketing-app' -IssueNumber 5 -BaseBranch 'prove-base/1')
+    Check ($found.Count -eq 2 -and $found[0] -eq 10 -and $found[1] -eq 9) 'A pull request against a base branch is found by its text, newest first, and #50 is not #5'
+    Check (@($global:ProveCalls | Where-Object { $_ -like 'gh pr list*' })[0] -like '*--base prove-base/1 --state all*') 'The search is limited to the lane''s base branch'
     $source = (Get-RepoText 'scripts/lib/SreFridayProve.psm1') + (Get-RepoText 'scripts/Invoke-FridayProve.ps1')
     $ghVerbs = @([regex]::Matches($source, "-Tool gh -Arguments @\('(\w+)', '(\w+)'") | ForEach-Object { "$($_.Groups[1].Value) $($_.Groups[2].Value)" } | Select-Object -Unique)
-    Check ($ghVerbs.Count -ge 3 -and @($ghVerbs | Where-Object { $_ -notin 'pr view', 'issue view', 'repo view', 'auth status' }).Count -eq 0) "The code calls gh only to read: $($ghVerbs -join ', ')"
-    Check ($source -notmatch "'merge'|pr merge|issue comment|gh api|--method|-X POST") 'Nothing in the runner or its module merges, comments or calls a write API'
+    Check ($ghVerbs.Count -ge 3 -and @($ghVerbs | Where-Object { $_ -notin 'pr view', 'pr list', 'issue view', 'repo view', 'auth status' }).Count -eq 0) "The code calls gh only to read: $($ghVerbs -join ', ')"
+    Check ($source -notmatch "'merge'|pr merge|issue comment|gh api|--method|-X POST") 'Nothing in the runner or the read-only module merges, comments or calls a write API'
+    $assignSource = Get-RepoText 'scripts/lib/SreFridayProveAssign.psm1'
+    Check ([regex]::Matches($assignSource, "'--method', '(\w+)'").Count -eq 1 -and $assignSource -match "'--method', 'POST'" -and $assignSource -match '/issues/\$IssueNumber/assignees' -and $assignSource -notmatch "'merge'|pr merge|issue comment|'DELETE'|'PATCH'|'PUT'|--force|'tag'") 'The assign module has one gh write, a POST to the issue''s assignees, and no merge, comment, delete, force push or tag'
+    Check ([regex]::Matches($assignSource, "'push'").Count -eq 1 -and $assignSource -match '"\$\(\$state\.badSha\):refs/heads/\$Branch"') 'Its one git push creates a branch from the bad release''s commit'
 
     # ---- the real runner, in a copy of the repo ----
     $fixture = New-TempDirectory
@@ -259,8 +300,10 @@ try {
         $captured = & $runner -SkinPath $skinPath @Arguments *>&1
         [pscustomobject]@{ text = (@($captured | ForEach-Object { $_.ToString() }) -join "`n"); exit = $global:LASTEXITCODE }
     }
-    $checkArgs = @{ Action = 'Check'; PullRequest = 7; AppClone = $clone }
-    $promoteArgs = @{ Action = 'Promote'; PullRequest = 7; AppClone = $clone; SubscriptionId = $subscription; TenantId = $tenant }
+    # The existing cases below are the Rollback lane (test only); the RollbackFix lane has its own section.
+    $checkArgs = @{ Action = 'Check'; PullRequest = 7; AppClone = $clone; Lane = 'Rollback' }
+    $promoteArgs = @{ Action = 'Promote'; PullRequest = 7; AppClone = $clone; SubscriptionId = $subscription; TenantId = $tenant; Lane = 'Rollback' }
+    function Merge-Arguments([hashtable]$Base, [hashtable]$Override) { $merged = $Base.Clone(); foreach ($key in $Override.Keys) { $merged[$key] = $Override[$key] }; $merged }
     $recordPath = Join-Path $fixture '.local/friday-prove/check.json'
 
     Throws { & $runner -SkinPath (New-ProveSkin 'blind') -Action Check -PullRequest 7 -AppClone $clone } 'does not set sre\.fridayDepth to prove' 'A skin for another depth is refused'
@@ -398,20 +441,207 @@ try {
     $global:ProveState.compare.bad.ref = 'v2.1.0'
     $global:ProveState.fixTagToCreate = 'v2.1.1'
     $global:ProveCalls.Clear()
-    $null = & $run ($checkArgs + $bankArgs)
+    $null = & $run (Merge-Arguments $checkArgs $bankArgs)
     Check ((Get-Content -LiteralPath $recordPath -Raw | ConvertFrom-Json -AsHashtable).bad -ceq 'v2.1.0' -and (Get-Content -LiteralPath $recordPath -Raw | ConvertFrom-Json -AsHashtable).passed) 'Check on the Bank lane proves bank-run/N against v2.N.0'
     & $merge
-    $preview = & $run ($promoteArgs + $bankArgs + @{ WhatIf = $true })
+    $preview = & $run (Merge-Arguments $promoteArgs ($bankArgs + @{ WhatIf = $true }))
     $dry = @($global:ProveCalls | Where-Object { $_ -like 'node*publish-fix*' })
     Check ($dry.Count -eq 1 -and $dry[0] -like '*--run 1 --remote https://*--json --dry-run*' -and $preview.text -match 'Nothing was pushed' -and $global:ProveState.tags.Count -eq 0) 'A Bank preview runs publish-fix with --dry-run and pushes nothing'
     $global:ProveCalls.Clear()
-    $real = & $run ($promoteArgs + $bankArgs + @{ ConfirmPromotion = $true })
+    $real = & $run (Merge-Arguments $promoteArgs ($bankArgs + @{ ConfirmPromotion = $true }))
     $tagged = @($global:ProveCalls | Where-Object { $_ -like 'node*publish-fix*' })
     Check ($real.exit -eq 0 -and $tagged.Count -eq 1 -and $tagged[0] -notlike '*--dry-run*' -and $global:ProveState.tags -contains 'v2.1.1' -and $real.text -match 'Tagged v2\.1\.1 on bank-run/1') 'A confirmed Bank promotion tags the fix with publish-fix'
     $global:ProveCalls.Clear()
-    $null = & $run ($promoteArgs + $bankArgs + @{ ConfirmPromotion = $true })
+    $null = & $run (Merge-Arguments $promoteArgs ($bankArgs + @{ ConfirmPromotion = $true }))
     Check (@($global:ProveCalls | Where-Object { $_ -like 'node*publish-fix*' }).Count -eq 0) 'A tag that already exists is not made again'
-    Throws { & $runner -SkinPath $skinPath @promoteArgs -Lane Bank -BankRun 1 -FixVersion v2.9.1 -ConfirmPromotion } 'does not match run 1' 'A fix tag from another run is refused'
+    $otherRun = Merge-Arguments $promoteArgs @{ Lane = 'Bank'; BankRun = 1 }
+    Throws { & $runner -SkinPath $skinPath @otherRun -FixVersion v2.9.1 -ConfirmPromotion } 'does not match run 1' 'A fix tag from another run is refused'
+
+    # ---- the RollbackFix lane: Copilot works on the faulty code, so the pull request must carry a code fix ----
+    $fixLane = Get-FridayProveLane -BadVersion 'v1.3.0'
+    $fixPr = { param([hashtable]$Override = @{}) & $pr (Merge-Arguments @{ baseRefName = 'prove-base/1' } $Override) }
+    $fixVerdict = Get-FridayProveVerdict -Lane $fixLane -PullRequest (& $fixPr) -Compare $good
+    Check ($fixVerdict.passed -and @($fixVerdict.rows).Count -eq 7 -and (($fixVerdict.rows | Where-Object id -eq 'code-change').detail -ceq 'app/payments.js') -and ((Format-FridayProveTable -Verdict $fixVerdict) -join "`n") -match 'PROVEN: the pull request fixes the code, the test fails on the bad build') 'A code fix on the base branch, with a test that fails on the bad build and passes on the fix and green CI, is proven'
+    $testOnly = $good.Clone(); $testOnly.fix = @{ ref = 'refs/pull/7/head'; status = 'failed'; passed = @(); failed = @($caseName) }; $testOnly.ok = $false
+    $testOnlyVerdict = Get-FridayProveVerdict -Lane $fixLane -PullRequest (& $fixPr @{ files = @($testFile) }) -Compare $testOnly
+    $testOnlyCode = $testOnlyVerdict.rows | Where-Object id -eq 'code-change'
+    Check (-not $testOnlyVerdict.passed -and -not $testOnlyCode.ok -and $testOnlyCode.detail -match 'changes no application code' -and $testOnlyCode.next -match 'fix the application code as well as the test' -and -not ($testOnlyVerdict.rows | Where-Object id -eq 'passes-on-fix').ok) 'A pull request that changes only a test is not proven: no code fix, and the test fails on the fix because nothing changed'
+    $docsOnly = Get-FridayProveVerdict -Lane $fixLane -PullRequest (& $fixPr @{ files = @($testFile, 'app/package.json', 'app/package-lock.json', 'app/README.md', 'app/test/payments.test.js', '.github/workflows/ci.yml') }) -Compare $good
+    Check (-not ($docsOnly.rows | Where-Object id -eq 'code-change').ok) 'A version bump, documentation, other tests and a workflow are not a code fix'
+    Check ((@(Get-FridayProveCodeFile -Files @('app/payments.js', 'app/public/app.js', 'app/test/x.test.js', 'app/README.md', 'app/package.json', 'docs/a.md')) -join ',') -ceq 'app/payments.js,app/public/app.js') 'Application code is anything under app/ outside tests, documentation and the package files'
+    $noTestFix = Get-FridayProveVerdict -Lane $fixLane -PullRequest (& $fixPr @{ files = @('app/payments.js') }) -Compare $null -CompareSkipped 'there is no regression test to run'
+    Check (-not $noTestFix.passed -and ($noTestFix.rows | Where-Object id -eq 'code-change').ok -and -not ($noTestFix.rows | Where-Object id -eq 'test-present').ok) 'A code fix without a test is not proven either'
+    $mainBase = Get-FridayProveVerdict -Lane $fixLane -PullRequest (& $fixPr @{ baseRefName = 'main' }) -Compare $good
+    $baseRow = $mainBase.rows | Where-Object id -eq 'base-branch'
+    Check (-not $mainBase.passed -and -not $baseRow.ok -and $baseRow.detail -match 'targets main; expected prove-base/1' -and $baseRow.next -match 'Assign again') 'A pull request against the default branch is not the one to prove, and the row says how to start again'
+    $badUseless = Get-FridayProveVerdict -Lane $fixLane -PullRequest (& $fixPr) -Compare $useless
+    Check (-not $badUseless.passed -and ($badUseless.rows | Where-Object id -eq 'fails-on-bad').detail -match 'proves nothing') 'On the RollbackFix lane a test that passes on the bad build still proves nothing'
+    $redCi = Get-FridayProveVerdict -Lane $fixLane -PullRequest (& $fixPr @{ ci = (ConvertTo-FridayProveCi -Rollup @(@{ name = 'test'; status = 'COMPLETED'; conclusion = 'FAILURE' })) }) -Compare $good
+    Check (-not $redCi.passed -and ($redCi.rows | Where-Object id -eq 'ci').detail -match 'CI is red: test') 'On the RollbackFix lane red CI blocks the proof'
+
+    function New-FixState { $s = New-ProveState; $s.pr.baseRefName = 'prove-base/1'; $s.refs['refs/heads/prove-base/1'] = $badSha; $s.fixTagToCreate = 'v1.3.1'; $s }
+    $fixCheck = @{ Action = 'Check'; PullRequest = 7; AppClone = $clone }
+    $fixPromote = @{ Action = 'Promote'; PullRequest = 7; AppClone = $clone; SubscriptionId = $subscription; TenantId = $tenant }
+    $writes = { @($global:ProveCalls | Where-Object { $_ -like 'gh api --method*' -or $_ -like 'git * push*' -or ($_ -like 'node*release*' -and $_ -notlike '*--dry-run*') -or $_ -like 'az webapp config appsettings set*' }).Count }
+
+    # Check on the RollbackFix lane
+    $global:ProveState = New-FixState
+    $global:ProveCalls.Clear()
+    $result = & $run $fixCheck
+    $record = Get-Content -LiteralPath $recordPath -Raw | ConvertFrom-Json -AsHashtable
+    Check ($result.exit -eq 0 -and $record.passed -and $record.lane -ceq 'RollbackFix' -and $record.baseBranch -ceq 'prove-base/1' -and $record.round -eq 1 -and $record.codeFix -and ($record.codeFiles -join ',') -ceq 'app/payments.js' -and $result.text -match 'PASS +Code fix in the pull request +app/payments\.js' -and $result.text -match 'PROVEN: the pull request fixes the code') 'Check on the RollbackFix lane proves a code fix and a test on prove-base/1 and records both'
+    Check ((& $writes) -eq 0) 'Check writes nothing'
+    $global:ProveState = New-FixState
+    $global:ProveState.pr.files = @(@{ path = $testFile })
+    $global:ProveState.compare.fix = @{ ref = 'refs/pull/7/head'; status = 'failed'; passed = @(); failed = @($caseName) }; $global:ProveState.compare.ok = $false; $global:ProveState.compareExit = 1
+    $result = & $run $fixCheck
+    Check ($result.exit -eq 1 -and $result.text -match 'FAIL +Code fix in the pull request' -and $result.text -match 'changes no application code' -and $result.text -match 'FAIL +Test passes on the fix' -and $result.text -match 'NOT PROVEN') 'A Copilot pull request that changes only a test exits 1 on the RollbackFix lane'
+    $global:ProveState = New-FixState
+    $global:ProveState.pr.files = @(@{ path = 'app/payments.js' })
+    $global:ProveCalls.Clear()
+    $result = & $run $fixCheck
+    Check ($result.exit -eq 1 -and $result.text -match 'carries no test under app/test/regression' -and @($global:ProveCalls | Where-Object { $_ -like '*bank.mjs compare*' }).Count -eq 0 -and $result.text -match 'PASS +Code fix') 'A code fix with no test exits 1 and runs no comparison'
+    $global:ProveState = New-FixState
+    $global:ProveState.compare.bad = @{ ref = 'v1.3.0'; status = 'passed'; passed = @($caseName); failed = @() }; $global:ProveState.compareExit = 1
+    $result = & $run $fixCheck
+    Check ($result.exit -eq 1 -and $result.text -match 'passes on the bad build.*proves nothing') 'A test that passes on the bad build exits 1 on the RollbackFix lane'
+    $global:ProveState = New-FixState
+    $global:ProveState.pr.statusCheckRollup = @(@{ __typename = 'CheckRun'; name = 'test'; status = 'COMPLETED'; conclusion = 'FAILURE' })
+    $result = & $run $fixCheck
+    Check ($result.exit -eq 1 -and $result.text -match 'CI is red: test') 'Red CI exits 1 on the RollbackFix lane'
+    $global:ProveState = New-ProveState
+    $result = & $run $fixCheck
+    Check ($result.exit -eq 1 -and $result.text -match 'FAIL +Base branch +targets main; expected prove-base/1') 'A Copilot pull request against the default branch exits 1 on the RollbackFix lane'
+    $absent = New-TempDirectory
+    New-Item -ItemType Directory -Path (Join-Path $absent 'app/scripts'), (Join-Path $absent 'app/node_modules') -Force | Out-Null
+    [IO.File]::WriteAllText((Join-Path $absent 'app/scripts/bank.mjs'), "// old`ncase 'publish': case 'compare':")
+    $global:ProveState = New-FixState; $global:ProveState.pr.state = 'MERGED'; $global:ProveState.pr.mergeCommit = @{ oid = $mergeSha }
+    $null = & $run $fixCheck
+    Throws { & $runner -SkinPath $skinPath @fixPromote -AppClone $absent -ConfirmPromotion } 'no ''release'' command' 'Promote refuses a clone whose bank.mjs cannot tag a release'
+
+    # Prepare: the base branch
+    $global:ProveState = New-ProveState
+    $global:ProveCalls.Clear()
+    Throws { & $runner -SkinPath $skinPath -Action Prepare -AppClone $clone } 'Add -ConfirmGitHubWrite' 'Prepare needs the confirmation switch'
+    Throws { & $runner -SkinPath $skinPath -Action Prepare -AppClone $clone -Lane Rollback -ConfirmGitHubWrite } 'for the RollbackFix lane' 'Prepare is only for the RollbackFix lane'
+    Throws { & $runner -SkinPath $skinPath -Action Prepare -ConfirmGitHubWrite } 'needs -AppClone' 'Prepare needs the clone'
+    $result = & $run @{ Action = 'Prepare'; AppClone = $clone; WhatIf = $true }
+    Check ($result.exit -eq 0 -and $result.text -match 'Preview: would create prove-base/1 in example-owner/ticketing-app at v1\.3\.0' -and $global:ProveState.pushes.Count -eq 0) 'A Prepare preview says what it would do and pushes nothing'
+    $result = & $run @{ Action = 'Prepare'; AppClone = $clone; ConfirmGitHubWrite = $true }
+    Check ($result.text -match 'Created prove-base/1' -and $global:ProveState.pushes.Count -eq 1 -and $global:ProveState.pushes[0] -ceq "${badSha}:refs/heads/prove-base/1" -and $global:ProveState.refs['refs/heads/prove-base/1'] -ceq $badSha) 'Prepare pushes one new branch at the bad release''s commit, by commit id, with no force'
+    Check (@($global:ProveCalls | Where-Object { $_ -like 'git*push*' -and ($_ -match '--force|-f |--tags|refs/tags/[^ ]*:|:refs/tags') }).Count -eq 0) 'Prepare never forces a push or pushes a tag'
+    $result = & $run @{ Action = 'Prepare'; AppClone = $clone; ConfirmGitHubWrite = $true }
+    Check ($result.text -match 'already exists' -and $global:ProveState.pushes.Count -eq 1) 'A second Prepare finds the branch and changes nothing'
+    $global:ProveState.refs['refs/heads/prove-base/1'] = 'ffffffffffffffffffffffffffffffffffffffff'
+    Throws { & $runner -SkinPath $skinPath -Action Prepare -AppClone $clone -ConfirmGitHubWrite } 'does not point at v1\.3\.0.*Use a new -Round' 'Prepare refuses a base branch that holds more than the faulty release (an earlier round)'
+    Check ($global:ProveState.pushes.Count -eq 1) 'Nothing was pushed for that refusal'
+    $global:ProveState = New-ProveState; $global:ProveState.refs.Clear()
+    Throws { & $runner -SkinPath $skinPath -Action Prepare -AppClone $clone -ConfirmGitHubWrite } 'v1\.3\.0 was not found on the remote' 'Prepare refuses when the bad release tag is not on the remote'
+
+    # Assign: the presenter step that starts Copilot on the faulty code
+    $assignArgs = @{ Action = 'Assign'; IssueNumber = 5; AppClone = $clone }
+    $global:ProveState = New-FixState
+    $global:ProveCalls.Clear()
+    Throws { & $runner -SkinPath $skinPath @assignArgs } 'Add -ConfirmGitHubWrite' 'Assign needs the confirmation switch'
+    Check ((& $writes) -eq 0) 'Nothing was sent without the switch'
+    $result = & $run (Merge-Arguments $assignArgs @{ WhatIf = $true })
+    Check ($result.exit -eq 0 -and $result.text -match 'assign Copilot to issue #5 in example-owner/ticketing-app, working from branch prove-base/1' -and $result.text -match 'Preview only: nothing was sent to GitHub' -and $global:ProveState.assignRequests.Count -eq 0 -and $result.text -match 'platform footer') 'An Assign preview shows the request, warns about the footer and sends nothing'
+    $global:ProveCalls.Clear()
+    $result = & $run (Merge-Arguments $assignArgs @{ ConfirmGitHubWrite = $true })
+    $request = $global:ProveState.assignRequests[0]
+    $agentBody = $request.body['agent_assignment']
+    Check ($global:ProveState.assignRequests.Count -eq 1 -and $request.method -ceq 'POST' -and $request.path -ceq '/repos/example-owner/ticketing-app/issues/5/assignees' -and @($request.body['assignees'])[0] -ceq 'copilot-swe-agent[bot]') 'A confirmed Assign makes one POST to the issue''s assignees with the Copilot bot'
+    Check ($agentBody['target_repo'] -ceq 'example-owner/ticketing-app' -and $agentBody['base_branch'] -ceq 'prove-base/1' -and $agentBody['custom_instructions'] -match 'regression test under app/test/regression' -and $agentBody['custom_instructions'] -match 'fault in the application code' -and $agentBody['custom_instructions'].Length -lt 800) 'The assignment sets target_repo, base_branch (the faulty code) and short instructions asking for a code fix and a regression test'
+    Check ($agentBody['custom_instructions'] -notmatch '(?i)subscription|tenant|azurewebsites|sre\.azure\.com|[0-9a-f]{8}-[0-9a-f]{4}-' -and $agentBody['custom_instructions'] -notmatch '[`"'']') 'The instructions hold no identifier, quotation mark or apostrophe'
+    Check ($result.exit -eq 0 -and $result.text -match 'Copilot is assigned to issue #5' -and (Read-FridayProveAssignment -RepoRoot $fixture)['issue'] -eq 5) 'Assign says Copilot is assigned and records the time for Status'
+    $kinds = @($global:ProveCalls | Where-Object { $_ -like 'gh *' } | ForEach-Object { ($_ -split ' ')[1..2] -join ' ' } | Select-Object -Unique)
+    Check (@($kinds | Where-Object { $_ -notin 'issue view', 'api graphql', 'api --method' }).Count -eq 0 -and @($global:ProveCalls | Where-Object { $_ -like 'git*push*' }).Count -eq 0 -and @($global:ProveCalls | Where-Object { $_ -like 'az *' }).Count -eq 0) 'Assign reads the issue and who can be assigned, writes the assignment, and does nothing else (no push, no Azure)'
+    $refuse = {
+        param([scriptblock]$Adjust, [string]$Pattern, [string]$Message)
+        $global:ProveState = New-FixState; & $Adjust; $global:ProveCalls.Clear()
+        Throws { & $runner -SkinPath $skinPath @assignArgs -ConfirmGitHubWrite } $Pattern $Message
+        Check ($global:ProveState.assignRequests.Count -eq 0) "${Message}: nothing was sent"
+    }
+    & $refuse { $global:ProveState.issue.assignees = @(@{ login = 'Copilot' }) } 'already assigned to issue #5.*already started from the repository''s default branch' 'Assign refuses an issue Copilot is already working on'
+    & $refuse { $global:ProveState.refs.Remove('refs/heads/prove-base/1') } 'does not exist on the remote\. Run -Action Prepare' 'Assign refuses when the base branch is missing'
+    & $refuse { $global:ProveState.refs['refs/heads/prove-base/1'] = 'ffffffffffffffffffffffffffffffffffffffff' } 'does not point at v1\.3\.0.*new -Round' 'Assign refuses a base branch that holds more than the faulty release'
+    & $refuse { $global:ProveState.assignable = @('someone') } 'coding agent is not in the list of actors' 'Assign refuses when Copilot cannot be assigned in the repository'
+    & $refuse { $global:ProveState.issue.state = 'CLOSED' } 'is closed' 'Assign refuses a closed issue'
+    $global:ProveState = New-FixState; $global:ProveState.assignExit = 1
+    Throws { & $runner -SkinPath $skinPath @assignArgs -ConfirmGitHubWrite } '(?s)could not assign Copilot to issue #5.*repo scope.*do not resend blindly' 'A refused assignment says why and does not retry'
+    Check ($global:ProveState.assignRequests.Count -eq 1) 'The failed assignment was sent once, not retried'
+    $global:ProveState = New-FixState; $global:ProveState.issue.assignees = @(@{ login = 'example-owner' })
+    $null = & $run (Merge-Arguments $assignArgs @{ ConfirmGitHubWrite = $true })
+    Check ($global:ProveState.assignRequests.Count -eq 1) 'An issue assigned to its owner can still be given to Copilot'
+    $global:ProveState = New-ProveState
+    $null = & $run @{ Action = 'Assign'; IssueNumber = 5; Lane = 'Rollback'; ConfirmGitHubWrite = $true }
+    $legacy = $global:ProveState.assignRequests[0].body['agent_assignment']
+    Check ($legacy['target_repo'] -ceq 'example-owner/ticketing-app' -and -not $legacy.Contains('base_branch') -and -not $legacy.Contains('custom_instructions')) 'On the Rollback lane Assign sets no base branch and no instructions: Copilot works from the default branch as before'
+    $global:ProveState = New-ProveState; $global:ProveState.refs['refs/heads/bank-run/1'] = $mergeSha
+    $null = & $run @{ Action = 'Assign'; IssueNumber = 5; Lane = 'Bank'; BankRun = 1; AppClone = $clone; ConfirmGitHubWrite = $true }
+    Check ($global:ProveState.assignRequests[0].body['agent_assignment']['base_branch'] -ceq 'bank-run/1') 'On the Bank lane Assign sets the base branch bank-run/N, which the platform''s own assignment cannot'
+    Check ((Get-FridayProveAssignmentBody -Repository 'example-owner/ticketing-app').agent_assignment.Count -eq 1) 'Empty assignment fields are left out, not sent empty'
+
+    # Status on the RollbackFix lane
+    $global:ProveState = New-FixState
+    $global:ProveState.issue.closedByPullRequestsReferences = @(); $global:ProveState.issue.assignees = @(@{ login = 'Copilot' })
+    $global:ProveState.prList = @(@{ number = 7; body = 'Fixes #5'; createdAt = '2026-12-03T05:10:09Z' })
+    $result = & $run @{ Action = 'Status'; IssueNumber = 5 }
+    Check ($result.text -match 'pull request #7 is open, base prove-base/1' -and $result.text -match 'code change: app/payments\.js' -and $result.text -match 'Next: Invoke-FridayProve\.ps1 -Action Check -PullRequest 7') 'Status finds the pull request by its base branch when GitHub does not link it to the issue, and shows the code change'
+    $global:ProveState.pr.files = @(@{ path = $testFile })
+    $result = & $run @{ Action = 'Status'; IssueNumber = 5 }
+    Check ($result.text -match 'code change: none yet' -and $result.text -notmatch 'Next: Invoke-FridayProve') 'Status does not say ready while the pull request has only a test'
+    $global:ProveState = New-FixState; $global:ProveState.issue.closedByPullRequestsReferences = @(); $global:ProveState.pr.baseRefName = 'main'
+    $result = & $run @{ Action = 'Status'; PullRequest = 7 }
+    Check ($result.text -match 'base branch: expected prove-base/1') 'Status warns when Copilot did not work from the base branch'
+    $global:ProveState = New-FixState; $global:ProveState.issue.closedByPullRequestsReferences = @()
+    $result = & $run @{ Action = 'Status'; IssueNumber = 5 }
+    Check ($result.text -match 'has not opened a pull request' -and $result.text -match 'Copilot is not assigned to issue #5.*Run -Action Assign') 'Status says Copilot has not started when the issue is unassigned'
+    $global:ProveState.issue.assignees = @(@{ login = 'Copilot' })
+    foreach ($case in @(@{ minutes = 1; pattern = 'usually appears within seconds' }, @{ minutes = 5; pattern = 'there is no pull request yet.*keep talking' }, @{ minutes = 12; pattern = 'Do not keep the room waiting.*ask Copilot again' })) {
+        $null = Save-FridayProveAssignment -RepoRoot $fixture -Record ([ordered]@{ utc = [DateTimeOffset]::UtcNow.AddMinutes(-$case.minutes).ToString('o'); issue = 5; baseBranch = 'prove-base/1' })
+        $result = & $run @{ Action = 'Status'; IssueNumber = 5 }
+        Check ($result.text -match $case.pattern) "Status tells you what to do when Copilot has been at it for $($case.minutes) minutes"
+    }
+    Check ((Get-FridayProveWaitAdvice -AssignedUtc '2026-12-03T05:00:00Z' -Now ([DateTimeOffset]'2026-12-03T05:30:00Z') -HasPullRequest $true) -ceq '' -and (Get-FridayProveWaitAdvice -AssignedUtc $null -Now ([DateTimeOffset]'2026-12-03T05:30:00Z')) -ceq '') 'There is no waiting advice once a pull request exists, or when no assignment was recorded'
+    Remove-Item -LiteralPath (Join-Path $fixture '.local/friday-prove/assign.json') -ErrorAction SilentlyContinue
+
+    # Evidence shows the code change
+    $global:ProveState = New-FixState
+    $null = & $run $fixCheck
+    $null = & $run @{ Action = 'Evidence'; IssueNumber = 5 }
+    $fixEvidence = (Get-Content -LiteralPath $evidencePath -Raw) -replace "`r`n", "`n"
+    Check ($fixEvidence -match '## 4\. The change and its regression test' -and $fixEvidence -match 'Code changed on the base branch prove-base/1:\n- app/payments\.js' -and $fixEvidence -notmatch 'can only add a test') 'Evidence on the RollbackFix lane lists the code that changed'
+    $global:ProveState = New-ProveState
+    $null = & $run $checkArgs
+    $null = & $run @{ Action = 'Evidence'; IssueNumber = 5 }
+    Check (((Get-Content -LiteralPath $evidencePath -Raw) -replace "`r`n", "`n") -match 'That Copilot fixed the code\. On this lane the pull request targets the default branch') 'Evidence on the Rollback lane says plainly that it cannot show a code fix'
+
+    # Promote on the RollbackFix lane tags the fix release from the base branch
+    $prepareFix = { $global:ProveState = New-FixState; $null = & $run $fixCheck; $global:ProveCalls.Clear(); $global:ProveState.pr.state = 'MERGED'; $global:ProveState.pr.mergeCommit = @{ oid = $mergeSha } }
+    & $prepareFix
+    $dry = & $run ($fixPromote + @{ WhatIf = $true })
+    $releaseDry = @($global:ProveCalls | Where-Object { $_ -like 'node*bank.mjs release*' })
+    Check ($dry.exit -eq 0 -and $releaseDry.Count -eq 1 -and $releaseDry[0] -like '*release --version 1.3.1 --ref refs/heads/prove-base/1 --remote https://*--json --dry-run*' -and $dry.text -match 'Preview: release would tag v1\.3\.1 on prove-base/1' -and $global:ProveState.tags.Count -eq 0) 'A RollbackFix preview runs bank.mjs release with --dry-run for the round''s fix version and pushes nothing'
+    $global:ProveCalls.Clear()
+    $real = & $run ($fixPromote + @{ ConfirmPromotion = $true })
+    $tagged = @($global:ProveCalls | Where-Object { $_ -like 'node*bank.mjs release*' })
+    Check ($real.exit -eq 0 -and $tagged.Count -eq 1 -and $tagged[0] -notlike '*--dry-run*' -and $tagged[0].EndsWith('[in app]') -and $global:ProveState.tags -contains 'v1.3.1' -and $real.text -match 'Tagged v1\.3\.1 on prove-base/1' -and $real.text -match 'package for v1\.3\.1 downloads') 'A confirmed RollbackFix promotion tags the fix release from the base branch with bank.mjs release, which pushes the tag only'
+    Check (@($global:ProveCalls | Where-Object { $_ -like 'node*publish-fix*' -or $_ -like 'git*push*' }).Count -eq 0 -and @($global:ProveCalls | Where-Object { $_ -like 'az *' -and $_ -notlike 'az account show*' -and $_ -notlike 'az resource show*' }).Count -eq 0) 'It uses no publish-fix, no git push of its own and, with scope Release, no Azure change'
+    $global:ProveCalls.Clear()
+    $again = & $run ($fixPromote + @{ ConfirmPromotion = $true })
+    Check ($again.text -match 'already exists on the remote; not tagging again' -and @($global:ProveCalls | Where-Object { $_ -like 'node*bank.mjs release*' }).Count -eq 0) 'A fix release that already exists is not tagged again'
+    & $prepareFix; $global:ProveState.releaseExit = 1
+    Throws { & $runner -SkinPath $skinPath @fixPromote -ConfirmPromotion } 'release failed: The tag already exists' 'A failing bank.mjs release is reported, not hidden'
+    & $prepareFix; $global:ProveState.ancestorExit = 1; $global:ProveState.tags = @('v1.3.1')
+    Throws { & $runner -SkinPath $skinPath @fixPromote -ConfirmPromotion } 'does not contain the merged fix' 'A fix release that lacks the merged fix is refused on the RollbackFix lane too'
+    & $prepareFix; $global:ProveState.pr.baseRefName = 'main'
+    Throws { & $runner -SkinPath $skinPath @fixPromote -ConfirmPromotion } 'targets main, not prove-base/1' 'Promote refuses a pull request that was merged somewhere else'
+    & $prepareFix
+    Throws { & $runner -SkinPath $skinPath @fixPromote -Round 2 -ConfirmPromotion } 'base branch .prove-base/1.*prove-base/2' 'A Check from another round does not carry over'
+    & $prepareFix; $global:ProveState.pr.state = 'OPEN'; $global:ProveState.pr.mergeCommit = $null
+    Throws { & $runner -SkinPath $skinPath @fixPromote -ConfirmPromotion } 'never merges' 'Promote still refuses until a person has merged the pull request'
+    Check ((& $writes) -eq 0) 'None of those refusals changed anything'
 
     # The package wait
     $global:ProveState = New-ProveState
@@ -443,7 +673,9 @@ try {
     $guard = Get-RepoText 'config/t12/tool-policy.json'
     Check ($guard -match '"\*Github\*"' -and $guard -match '"bash\(gh \*\)"') 'The GitHub ask policy the hand-off relies on is still in place'
     $skill = $handoff[0].content
-    Check ($skill -match 'Every GitHub write needs a person''s approval' -and $skill -match 'one CreateGithubIssue call with the assignee copilot' -and $skill -match 'no pull request tool and no GitHub credential') 'The skill keeps GitHub writes behind approval and says the agent has no pull request tool or credential'
+    Check ($skill -match 'Every GitHub write needs a person''s approval' -and $skill -match 'one CreateGithubIssue call, the approval card' -and $skill -match 'no pull request tool and no GitHub credential') 'The skill keeps GitHub writes behind approval and says the agent has no pull request tool or credential'
+    Check ($skill -match 'Leave the assignee empty' -and $skill -match 'Assign copilot yourself only if the person asks you to' -and $skill -match 'do not guess one' -and $skill -match 'say that no one is assigned yet' -and $skill -match 'do not try to assign, open, review, approve or merge' -and $config.instructions['friday-prove'] -match 'leave the assignee empty') 'The agent leaves the issue unassigned, never assigns Copilot unless asked, and does not guess a login: a person assigns Copilot with the script that sets the branch'
+    Check ($skill -match 'permanent fix in the application code, not only a test' -and $skill -match 'A test without a code fix is not what is being asked for') 'The issue asks for a code fix as well as a test'
     Check ($skill -match 'app/test/regression/<short-incident-name>\.test\.js' -and $skill -match 'must each fail on' -and $skill -match 'Suspected cause' -and $skill -match 'Top application frame' -and $skill -match 'bank-run/N') 'The issue asks for a permanent fix with a regression test in app/test/regression, the failing cases, the evidence and the suspected file and line'
     Check ($skill -match 'Under 2,000 characters' -and $skill -match 'at most 20 backticks' -and $skill -match 'not the alert instance ID') 'The skill states the size limit and does not use the alert instance ID as the marker'
     Check ($skill -match 'Do not propose this until a person tells you' -and $skill -match 'Never propose this in the same turn as the issue' -and $skill -match 'example-owner/ticketing-app' -and $skill -match 'WEBSITE_RUN_FROM_PACKAGE=https://github\.com/example-owner/ticketing-app/releases/download/<tag>') 'The promotion card waits for the evidence and is pinned to the one repository and one setting'
