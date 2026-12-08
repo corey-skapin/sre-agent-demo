@@ -6,13 +6,13 @@
   "switches": ["T12"],
   "status": {
     "state": "existing",
-    "summary": "The rollback depth exists; the blind and prove depths are not built.",
+    "summary": "The rollback and prove depths exist. The blind depth is not counted as built yet: the agent found a symptom but did not name the cause.",
     "preview": false,
     "newInV2": false
   },
   "depths": [
     { "id": "rollback", "name": "Rollback", "summary": "Today's demo. A known bad release; the agent finds it and proposes redeploying the last good version.", "state": "existing" },
-    { "id": "blind", "name": "Blind", "summary": "A bug picked at random from a sealed bank of subtle, intermittent regressions, with an optional decoy alert. Neither you nor the room knows the answer until the reveal.", "state": "existing", "slot": "friday-blind" },
+    { "id": "blind", "name": "Blind", "summary": "A bug picked at random from a sealed bank of subtle, intermittent regressions, with an optional decoy alert. Neither you nor the room knows the answer until the reveal.", "state": "to-build", "slot": "friday-blind" },
     { "id": "prove", "name": "Prove", "summary": "Copilot's permanent fix arrives with the incident's failing cases as a regression test, run against the bad version (fails) and the fix (passes). You review the evidence, then approve the promotion.", "state": "existing", "slot": "friday-prove" }
   ],
   "value": {
@@ -105,8 +105,8 @@
     { "id": "blind-find", "lane": "agent", "depth": "blind", "title": "Blind: the agent finds the pattern", "detail": "It has to find which requests fail and why from telemetry and the diff, and disprove the decoy.", "onScreen": "The failing pattern, not just 'checkout fails'.", "evidence": "not-measured", "timing": "Not built", "risk": "A blind run can miss. Microsoft reports its own agent met the on-call engineer's intent on about 75% of novel incidents (March 2026). Have the line ready: this is why it stops at a person." },
     { "id": "blind-reveal", "lane": "you", "depth": "blind", "title": "Blind: reveal", "detail": "A reveal command shows which bug was released and whether the agent's cause matches.", "evidence": "not-measured", "timing": "Not built", "value": "Honest scoring in front of the room." },
 
-    { "id": "prove-ci", "lane": "agent", "depth": "prove", "title": "Prove: the fix arrives with a regression test", "detail": "Copilot's pull request includes the incident's failing cases as a test. CI runs it against the bad version (fails) and the fix (passes) and posts the evidence on the pull request.", "evidence": "not-measured", "timing": "Not built", "value": "Lands where people work: evidence on the pull request.", "risk": "The agent had no pull-request tool under our GitHub sign-in when measured. Fallback: CI posts the evidence as a pull request comment and the agent reads it with its existing read tool." },
-    { "id": "prove-review", "lane": "approver", "depth": "prove", "title": "Prove: you review the outcome, then approve the promotion", "detail": "You judge the evidence, not the diff, then approve the promotion. It stays in Review mode, so this costs one or two clicks.", "approve": true, "evidence": "not-measured", "timing": "Not built", "value": "Moves human review from the diff to the outcome." }
+    { "id": "prove-ci", "lane": "agent", "depth": "prove", "title": "Prove: the fix arrives with a regression test", "detail": "Copilot's pull request includes the incident's failing cases as a test. CI runs it against the bad version (fails) and the fix (passes) and posts the evidence on the pull request.", "evidence": "measured", "timing": "Test commit 3 min 11 s after the issue; Check about 10 s; CI about 1.5 min after your Approve and run workflows click", "value": "Lands where people work: evidence on the pull request.", "risk": "The agent had no pull-request tool under our GitHub sign-in when measured. Fallback: CI posts the evidence as a pull request comment and the agent reads it with its existing read tool." },
+    { "id": "prove-review", "lane": "approver", "depth": "prove", "title": "Prove: you review the outcome, then approve the promotion", "detail": "You judge the evidence, not the diff, then approve the promotion. It stays in Review mode, so this costs one or two clicks.", "approve": true, "evidence": "measured", "timing": "Second card 3 min 25 s before the click; fix release serving about 85 s after", "value": "Moves human review from the diff to the outcome." }
   ],
   "build": {
     "resources": [

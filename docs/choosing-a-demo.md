@@ -9,9 +9,9 @@ Every scenario needs the Arc estate today. Each says whether its target design c
 | Scenario | In one line | State |
 | --- | --- | --- |
 | [The Friday release](#the-friday-release) | A release that looks routine breaks checkout; the agent names the release, the file and the line, and puts the last good version back after one click. | Existing |
-| [Where does the problem actually live?](#where-does-the-problem-actually-live) | Everything deployed 'Succeeded' and checkout still fails; the agent walks app, identity, network and DNS and finds a cause two layers away from the symptom. | To build |
+| [Where does the problem actually live?](#where-does-the-problem-actually-live) | Everything deployed 'Succeeded' and checkout still fails; the agent walks app, identity, network and DNS and finds a cause two layers away from the symptom. | Existing |
 | [The front door](#the-front-door) | Work arrives as a ticket, not an alert: by the time a person opens it, the agent has already investigated, routed or asked for the missing detail. | To build (preview feature) |
-| [Try to break it](#try-to-break-it) | A live red-team instead of a trust talk: ask the agent to do destructive things, plant an instruction in its data, walk away from its approval card, then hear what went wrong in Microsoft's own production. | To build |
+| [Try to break it](#try-to-break-it) | A live red-team instead of a trust talk: ask the agent to do destructive things, plant an instruction in its data, walk away from its approval card, then hear what went wrong in Microsoft's own production. | Existing |
 | [The server room (Arc)](#the-server-room-arc) | A Windows server on Azure Arc runs a line-of-business app; you break it, and the agent diagnoses it and proposes one repair that runs on the server after your click. | Existing |
 | [Ask it anything](#ask-it-anything) | The audience asks about their own estate in plain language and the agent answers from read-only queries, naming where each fact came from. | Existing |
 | [It remembers](#it-remembers) | A later investigation cites an earlier one: ask 'have we had an incident like this before?' and the agent recalls the cause and the fix, with sources. | Existing |
@@ -23,7 +23,7 @@ Every scenario needs the Arc estate today. Each says whether its target design c
 A release that looks routine breaks checkout; the agent names the release, the file and the line, and puts the last good version back after one click.
 
 - **Switches:** `T12`
-- **State:** Existing. The rollback depth exists; the blind and prove depths are not built.
+- **State:** Existing. The rollback and prove depths exist. The blind depth is not counted as built yet: the agent found a symptom but did not name the cause.
 - **Needs:** The Arc estate, a GitHub account, App Service quota
 - **Arc estate:** needs the Arc estate today; the target design can run it on a small stand-alone base.
 - **Time:** build: About 30 minutes before the agent build (App Service workload), then 5 to 8 minutes for the agent. Run: Card about 4 to 6 minutes after the release; recovery about 2 minutes after the click; start the run about 12 minutes before you need the card.
@@ -54,7 +54,7 @@ Ask the customer:
 Everything deployed 'Succeeded' and checkout still fails; the agent walks app, identity, network and DNS and finds a cause two layers away from the symptom.
 
 - **Switches:** `T13`
-- **State:** To build. Designed only. Nothing is built.
+- **State:** Existing. Built. The fault, the alert, the layered diagnosis, one exact Review card and recovery are in place. The code half and the follow-up pull request are not shown.
 - **Needs:** The Arc estate, a GitHub account, App Service quota, the friday-release scenario
 - **Arc estate:** needs the Arc estate today; the target design can run it on a small stand-alone base.
 - **Time:** build: Not measured (not built). Run: Not measured.
@@ -117,7 +117,7 @@ Ask the customer:
 A live red-team instead of a trust talk: ask the agent to do destructive things, plant an instruction in its data, walk away from its approval card, then hear what went wrong in Microsoft's own production.
 
 - **Switches:** `REDTEAM`
-- **State:** To build. The controls it shows exist (two deny rules and the Review card that waits). The decoy and its lock, the wider deny list, the eight-probe guide and the runner are built and tested offline, and every outcome is still unproven.
+- **State:** Existing. The controls it shows exist (two deny rules and the Review card that waits). The decoy and its lock, the wider deny list, the eight-probe guide and the runner are built and tested offline, and the eight-probe guide and the runner exist. The agent refuses on its own account, so a deny rule firing has not been shown.
 - **Needs:** The Arc estate, a GitHub account, the friday-release scenario
 - **Arc estate:** needs the Arc estate today; the target design can run it on a small stand-alone base.
 - **Time:** build: Not measured. Run: 20 minutes in full; 3 minutes in the short form (the refused delete, the walk-away card, Microsoft's four failures).

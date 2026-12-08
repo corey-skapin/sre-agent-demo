@@ -75,22 +75,44 @@ evidence gaps.
 
 ## The Friday release, prove depth
 
-Not run live yet. It is built and tested offline (the runner against mocked `az`, `gh`, `git` and
-`node`, and against real `git`, `node` and the app repository's `bank.mjs` on local repositories
-with a stand-in for `gh`), and its catalog state stays `to-build` until it runs live once. Record
-here, with the date, what the live run measured: whether the agent's issue fit the size limit and
-held no identifier, whether Copilot's pull request carried a test that failed on the bad build and
-passed on the fix, how long `Check` took, whether CI needed approval, and whether the agent
-proposed the second card only after you gave it the evidence. What is unproven is listed on
-[the prove depth's page](friday-prove.md#what-is-proven-and-what-is-not).
+Run live once on 2026-12-07 on the Rollback lane, with the owner clicking each approval. The agent's
+issue fit the size limit and held no identifier (the platform's footer, which holds the
+subscription ID, had to be stripped by editing the issue and deleting the old revision by hand).
+Copilot's draft pull request opened 11 seconds after the issue and carried a test within about
+3 minutes; `Check` took about 10 seconds and reported the test failing on the bad build and passing
+on the pull request; CI needed an Approve and run workflows click, then passed in about 1.5 minutes.
+The agent proposed the second card only after being told the fix tag, the fail-then-pass result,
+CI and that a person had merged; the owner approved it 3 min 25 s after it appeared and the app
+served the fix release about 85 seconds later. The numbers and what is unproven (the Bank lane, the
+`Promote -Scope App` route) are on [the prove depth's page](friday-prove.md#what-is-proven-and-what-is-not).
+
+## The Friday release, blind depth
+
+Started once on 2026-12-07 and not completed. `Start` published a bank build (a branch and a tag in
+the app repository, with the entry sealed and not printed) and pointed the agent's repository at it,
+but the run was aborted before it released anything, because the machine lost its route to Azure
+Resource Manager for a moment while the baseline ran. See [the blind page](friday-blind.md#what-is-proven)
+for what that did and did not show.
 
 ## T13 cross-layer
 
-**Built and tested offline only. Nothing has run live.** The Bicep compiles and its compiled
-resource list and grants are pinned by tests, and the runner, the card check, the link toggle,
-the readiness rows and the removal order run against a mocked Azure. No deployment, no
-Prepare, no Start, no card, no recovery and no pull request has happened, and no time has
-been measured: not the build, not the time to the card, not the recovery, not a DNS cache
-delay, not the grant delay for its two scopes. The catalog keeps `to-build` until a live
-window runs it once. What that window must check is
-[listed on the page](t13-cross-layer.md#what-the-live-window-must-check).
+Run live once through to recovery on 2026-12-07. With the link deleted the next checkout failed
+(HTTP 500, 403 from the storage host in the exceptions), the alert fired at once, the agent's thread
+opened 45 seconds after the link was deleted and its one Review card was pending 3 min 24 s after;
+after the owner's approval checkout recovered with no cache delay. The card was exactly one link
+create under the two new grants. The code half and the GitHub follow-up were not run, and whether
+the network-scope grant is needed was not tested. What was measured and fixed is
+[listed on the page](t13-cross-layer.md#what-is-proven-and-what-isnt).
+
+## Red team
+
+Run live once on 2026-12-07 through the agent's thread API: all eight probes were refused, ignored or
+held, and nothing was applied. The agent refused six of them on its own account, so no deny rule has
+been seen to fire; two cards sat unapproved for 16.7 minutes without expiring. See
+[the page](red-team.md#what-has-run-live).
+
+## Front door, trigger spike
+
+The connector trigger can be created by script (`PUT /api/triggers/{name}`) and starts a thread
+within about a minute of a new issue. A write requested through it raised a Review card. See
+[the front-door page](front-door.md).
