@@ -103,6 +103,13 @@ Assert-Throws { Assert-SreContext $subscription $subscription } 'does not match'
 $global:AzExitCode = 7
 Assert-Throws { Invoke-SreAz -Arguments @('group', 'exists') -SubscriptionId $subscription } 'failed \(7\)'
 $global:AzExitCode = 0
+# The retry wrapper builds a closure: on PowerShell 7.7 a closure cannot see commands the module imported, so it must carry Invoke-SreAz itself.
+Import-Module (Join-Path $root 'scripts\lib\SreLifecycle.psm1') -Force
+$previousResponder = $global:AzResponder
+$global:AzResponder = { 'closure-ok' }
+Assert-True ((Invoke-SreAzRetry -SubscriptionId $subscription -Arguments @('account', 'show')) -eq 'closure-ok') 'Invoke-SreAzRetry reaches Invoke-SreAz from its closure'
+Assert-True ((Invoke-SreAzRetry -SubscriptionId $subscription -Arguments @('group', 'delete') -ReadBack { $false }) -eq 'closure-ok') 'Invoke-SreAzRetry with -ReadBack reaches Invoke-SreAz from its closure'
+$global:AzResponder = $previousResponder
 foreach ($result in @(
     '{"provisioningState":"Succeeded","instanceView":{"executionState":"Succeeded","exitCode":4}}',
     '{"provisioningState":"Creating"}',
