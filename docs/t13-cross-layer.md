@@ -2,7 +2,7 @@
 
 Show a fault whose symptom and cause are in different layers. The ticketing web app stores each order in a storage account that only a private endpoint can reach. A private DNS link is missing, so the app's network resolves the storage name to the account's public address, which the account refuses. Every resource is green, every deployment said Succeeded, and checkout fails. The agent walks the layers one at a time, reads the app's code and the dependency's Bicep beside the live state, and proposes one Review card: create the missing link. You click **Approve**.
 
-**Nothing on this page has run against a live subscription.** The scenario is registered in the catalog as `to-build` on purpose, and everything below is unproven until the live window. [What is proven and what isn't](#what-is-proven-and-what-isnt) says so item by item, and nothing in the scenario has been measured: no build time, no time to the card, no recovery time.
+**The scenario has run live once, and that run found two faults in the runner.** The catalog still says `to-build` on purpose: the fixes for those faults ([the start race](#the-start-race) and [a Status that trusted its record](#status-reads-the-live-thread-first)) are tested offline only, and you should run it live again before you call it built. [What is proven and what isn't](#what-is-proven-and-what-isnt) says so item by item. The timings are from one run, not a benchmark.
 
 T13 is opt-in and needs [T12](t12-friday-release.md): it adds a network layer to the ticketing workload and reuses its web app, alert, response plan and GitHub guard. Present from the generated `.local/presenter-runsheet.md`; this page is the runbook for the setup and the incident. Ask your AI tool to run it, or follow it yourself. Either way you do the human steps in [the list below](#what-only-you-do).
 
@@ -17,8 +17,8 @@ T13 is opt-in and needs [T12](t12-friday-release.md): it adds a network layer to
 
 1. Deploy the dependency with the ticketing workload, healthy: the network, the private endpoint, the storage account and the zone, with the link in place.
 2. Deploy the SRE agent. Applying its configuration adds the `cross-layer-rca` skill, a short handler instruction and ask and deny rules.
-3. Prepare: point the web app at a release that has the order store, attach the order identity, set the settings and prove checkout succeeds.
-4. Start: send checkout traffic, wait a baseline, then delete the link.
+3. Prepare: point the web app at a release that has the order store, attach the order identity, set the settings, prove checkout succeeds and warm the app up.
+4. Start: confirm the checkout-failure alert is not Fired, send checkout traffic, wait a baseline, then delete the link.
 5. The alert fires (the same one the Friday release uses), the agent investigates and shows one Review card.
 6. You approve it. The agent's own identity creates the link.
 7. Verify recovery, then reset for the next run.
@@ -41,7 +41,7 @@ The cause is one missing resource, and it sits two layers away from the symptom.
 | Virtual network links | `az network private-dns link vnet list` on the zone | No link to the app's network: the cause |
 | Code and Bicep | `app/orders.js` and `infra/orders-store/main.bicep` | The Bicep declares the zone and its zone group, and no link |
 
-What the app reports depends on the storage rules and on what the name resolves to: a failed lookup is `ENOTFOUND`, an unreachable address a connect error, and a public address the account refuses is HTTP 403, each with the host. This design disables public network access on the account, so a missing link should show as 403 with the storage host. That is a prediction, not an observation: the live window records which one you actually see. The agent cannot resolve the name from inside the app, and its skill says so: what it can show is the zone, its links and records, the telemetry and the code.
+What the app reports depends on the storage rules and on what the name resolves to: a failed lookup is `ENOTFOUND`, an unreachable address a connect error, and a public address the account refuses is HTTP 403, each with the host. This design disables public network access on the account, so a missing link shows as a 403 with the storage host, and that is what the live run showed: the failure telemetry had `failureKind` `http`, the storage host as the `target` and a 403, not a DNS name error. The name still resolves, to the account's public address, and the account refuses it because public access is disabled. Expect that, and don't tell the room to look for a DNS failure. The agent cannot resolve the name from inside the app, and its skill says so: what it can show is the zone, its links and records, the telemetry and the code.
 
 ## What you can and can't claim
 
@@ -50,7 +50,7 @@ Say these plainly; the skill and the handler instruction are written to match.
 - **Review gates the Azure write.** The link waits for your click because the response plan is in Review mode. Nothing in chat approves it, and the agent never switches mode. GitHub stays on `ask`.
 - **A completed card means a person approved it.** The command runs under the agent's own identity, not yours, using the one new grant.
 - **It is one cause by design.** The scenario plants one fault. It does not show that the agent finds every multi-layer fault. A second cause, such as a missing data-plane role, would need a role-assignment write that this scenario denies and leaves to the pull request.
-- **Recovery time is unknown.** A cached name may delay recovery after the link exists. The agent is told never to name a delay or to say the alert will clear.
+- **Recovery time is one observation.** In the live run checkout recovered immediately after the link existed, with no DNS cache delay seen. That is one run, so a cached name may still delay recovery, and the agent is told never to name a delay or to say the alert will clear.
 - **The hand-made link is not in the code.** Only the pull request makes the fix permanent.
 
 ## Resource map
@@ -86,7 +86,7 @@ The agent can only create the link if it has a role that allows it. This is the 
 | Principal | The retained SRE agent identity |
 | Scopes | The one private DNS zone, and the one virtual network. Nothing else, and not the group |
 | Why the role | It holds `Microsoft.Network/privateDnsZones/*` (which includes `virtualNetworkLinks/write`) and `Microsoft.Network/virtualNetworks/join/action`. Learn describes it as managing private DNS zone resources but not the virtual networks they are linked to |
-| Why two scopes | The link is a child of the zone. Joining a network is an action on the network, so the role is assigned there too. This is the least-privilege reading; the live window records whether the network scope was needed |
+| Why two scopes | The link is a child of the zone. Joining a network is an action on the network, so the role is assigned there too. Confirmed live: without the virtual-network-scope assignment, the link create fails with `LinkedAuthorizationFailed` because `virtualNetworks/join/action` is missing on the network. Keep both scopes |
 | Not chosen | Network Contributor (it can change the networks themselves). A custom role (the definition would outlive the group, and the removal would leave something behind) |
 
 The retained subscription Monitoring Contributor grant already gives the agent `*/read`, so reading the zone, links, endpoint and records needs nothing new. The agent's tool policy denies the named commands that could change the network, the storage account, the identities and the role assignments, and asks for the one allowed command. A generic write such as `az rest` is not denied, because other scenarios need it: Review mode and your reading of the card are what hold it to one command, which is why `Status` checks the card text.
@@ -103,6 +103,7 @@ Everything [T12](t12-friday-release.md#prerequisites) needs, plus:
 - A release of the app that has the order store. It is in the app repository's `main` branch but not in `v1.1.0` to `v1.3.0`. It ships in `v1.4.0`, which the app repository has prepared but not yet tagged, so create that tag first. From `v1.4.0` the default checkout is healthy without a payment gateway, so the link is the only fault. `Prepare` stops and says so if the release cannot be downloaded.
 - The dependency's Bicep in the app repository, so the agent can read it. [The files to copy](t13-app-repo-additions/README.md) are in this repository.
 - A decision from the owner on [the new grant](#new-grant-owner-decision).
+- The agent signed in to GitHub (step 3), or it cannot read the app repository or the dependency's Bicep. See [the code layer](#the-code-layer-needs-the-github-sign-in).
 
 ## 1. Switch it on
 
@@ -122,13 +123,19 @@ Read the what-if. With T13 it adds the resources in [the map](#resource-map) and
 
 Follow [T12 step 3](t12-friday-release.md#3-deploy-the-sre-agent). The apply adds the `cross-layer-rca` skill, the handler instruction and the ask and deny rules from `config/acts/cross-layer`. The agent stays in Review mode, and the GitHub `ask` policy stays on.
 
+### The code layer needs the GitHub sign-in
+
+Sign in to GitHub first, with `Initialize-SreConfiguration.ps1 -Apply -GitHubSignIn`, before you run the incident. The agent reads the app's code and the dependency's Bicep through that sign-in. In the live run it was not signed in, so it read neither: it still found the missing link from the network and DNS layers, but you lose the "code plus network plus DNS" story, which is the point of this scenario. Check that the agent's layer table has a code and Bicep row that cites the files before you present.
+
 ## 4. Prepare
 
 ```powershell
 .\scripts\Invoke-CrossLayer.ps1 -SubscriptionId <SUBSCRIPTION_ID> -TenantId <TENANT_ID> -SkinPath <PRIVATE_LAB_FOLDER>\sre-skin.json -Action Prepare -WhatIf
 ```
 
-Prepare checks the dependency exists, restores the link if a past run left it absent, attaches the order identity, sets `ORDER_STORE_ACCOUNT_URL`, `ORDER_STORE_CONTAINER` and `ORDER_STORE_CLIENT_ID`, points the app at `-AppVersion`, then proves five checkouts succeed. It sets no payment setting: a default v1.4.0 checkout is healthy, because an unset `PAYMENT_GATEWAY_URL` simulates the authorisation and `PAYMENT_GATEWAY_REQUIRED` stays unset. With the link missing, the only part of checkout that fails is the order-store write; the payment step still passes. It sets only the settings that differ, never prints a setting, and warns if a SAS token is set. A 403 or a 500 right after the settings is usually the app's storage role not working yet; Prepare waits up to `-HealthyTimeoutMinutes` and does not let you Start until checkout passes.
+Prepare checks the dependency exists, restores the link if a past run left it absent, attaches the order identity, sets `ORDER_STORE_ACCOUNT_URL`, `ORDER_STORE_CONTAINER` and `ORDER_STORE_CLIENT_ID`, points the app at `-AppVersion`, then proves five checkouts succeed and ends with a warm-up. It sets no payment setting: a default v1.4.0 checkout is healthy, because an unset `PAYMENT_GATEWAY_URL` simulates the authorisation and `PAYMENT_GATEWAY_REQUIRED` stays unset. With the link missing, the only part of checkout that fails is the order-store write; the payment step still passes. It sets only the settings that differ, never prints a setting, and warns if a SAS token is set. A 403 or a 500 right after the settings is usually the app's storage role not working yet; Prepare waits up to `-HealthyTimeoutMinutes` and does not let you Start until checkout passes.
+
+The warm-up is the last thing Prepare does, after the final restart. It sends `-WarmUpCount` checkouts (default 10) over about `-WarmUpSeconds` (default 60), and every one must return 200. The first one that does not stops Prepare with an error, and you do not Start: run Prepare again, because it is safe to repeat. Prepare then reads the checkout-failure alert and says whether the next Start would be clean.
 
 Prepare does not deploy the dependency itself. `Deploy-TicketingWorkload.ps1` is the one deploy path, with the quota check and the group ownership check.
 
@@ -158,7 +165,23 @@ Open the agent in the portal once so its welcome thread finishes. Every required
 .\scripts\Invoke-CrossLayer.ps1 -SubscriptionId <SUBSCRIPTION_ID> -TenantId <TENANT_ID> -SkinPath <PRIVATE_LAB_FOLDER>\sre-skin.json -Action Status -Wait
 ```
 
-Start checks the app serves the order-store release, the identity and the link are in place, exactly one alert rule is enabled and the agent is ready. It starts checkout traffic, waits `-BaselineMinutes` of all-200 checkouts, deletes the link, and waits up to 10 minutes for the first failed checkout. If none comes, the app may be answering from a cached name: wait, or Reset and Start again with `-RestartApp`. That delay has not been measured.
+Start checks the app serves the order-store release, the app settings are as Prepare left them, the identity and the link are in place, exactly one alert rule is enabled, the checkout-failure alert is not still Fired and the agent is ready. It starts checkout traffic, waits `-BaselineMinutes` of all-200 checkouts, deletes the link, and waits up to 10 minutes for the first failed checkout. If none comes, the app may be answering from a cached name: wait, or Reset and Start again with `-RestartApp`. That delay has not been measured.
+
+### The start race
+
+The checkout-failure alert is stateful. While it is Fired, a new failure opens no new thread and no card. In the live run a one-off 500 on the app's cold start (it could not get a managed identity token) failed a checkout after Prepare's restart and fired the alert before the real fault. The deleted link then failed 266 of 266 checkouts over 20 minutes and produced no new thread or card, because the earlier alert was still Fired; it resolves about 16 minutes after the last failed request. The owner had to wait and run it again.
+
+Three things now guard against it:
+
+- Prepare ends with [the warm-up](#4-prepare), so the cold start is over before you Start.
+- Start reads the alert first, read only. If it is Fired, Start stops before it changes anything and says how long it may take. It does not wait unless you pass `-WaitForAlertResolve`: then it polls every minute, prints its progress, waits up to 25 minutes, and goes on once the alert has resolved. If the alert is still Fired after 25 minutes, it stops with an error; check with `Status` that checkouts are healthy.
+- Start refuses app settings that differ from what Prepare sets, because setting them restarts the app. Run Prepare.
+
+`Status` and `Reset` report the same alert check, so after a Reset you know whether the next Start is clean. The 16 minutes is one observation, not a promise: the estimate it prints is an upper bound if checkouts are healthy now.
+
+### Status reads the live thread first
+
+`Status` reads the agent's threads before it reads its own run record. It looks at every thread for this alert in the last day, not only the ones after the run began, and a card that is Pending in a thread is reported as pending whatever the record says. In the live run the record of an aborted first Start said there was no card while a card was waiting in the agent's thread. A card from before the run began is printed with a note that says so: approve it only if you read it and want it, otherwise Deny it. With no run recorded, for example after a Reset, `Status` still reports the link, the alert, whether the next Start would be clean and any waiting card.
 
 `Status` records when each step first happened (link removed, first failure, alert, thread, agent message, card pending, card completed, link present again, healthy again) and, when a card is waiting, prints its text in full with a verdict. The verdict is exact only when the command is `az network private-dns link vnet create` with this scenario's group, zone, link name and network and registration off, and no other option, chained command, pipe or redirect. Anything else is flagged, and you deny it. `Status` never approves.
 
@@ -172,7 +195,7 @@ Start checks the app serves the order-store release, the identity and the link a
 .\scripts\Invoke-CrossLayer.ps1 -SubscriptionId <SUBSCRIPTION_ID> -TenantId <TENANT_ID> -SkinPath <PRIVATE_LAB_FOLDER>\sre-skin.json -Action Reset -DeleteThreads
 ```
 
-Reset stops this run's traffic, creates the link unless a link to the network already exists (the approved card made it), and removes this run's threads and any stale card with them. It leaves the app on the order-store release so the next Start is quick. `-RestoreFridayRelease` also deletes the four order-store settings and sets the app back to the Friday release's last good version, so `Invoke-FridayRelease.ps1` can run. The two scenarios share the web app, so run one at a time.
+Reset stops this run's traffic, creates the link unless a link to the network already exists (the approved card made it), and removes this run's threads and any stale card with them. It warns about any Approve card that still waits in an earlier thread from the last day (it does not delete threads it did not start), and it ends by saying whether the next Start would be clean. It leaves the app on the order-store release so the next Start is quick. `-RestoreFridayRelease` also deletes the four order-store settings and sets the app back to the Friday release's last good version, so `Invoke-FridayRelease.ps1` can run. The two scenarios share the web app, so run one at a time.
 
 ## How the permanent fix works
 
@@ -182,13 +205,13 @@ The link the card created is not in any code. After recovery the agent offers on
 
 - Decide on [the new grant](#new-grant-owner-decision).
 - Copy the dependency's Bicep into the app repository and tag a release that has the order store ([the files](t13-app-repo-additions/README.md)).
-- Sign in to GitHub once per build, as in T12.
+- Sign in to GitHub once per build, as in T12, before the incident: without it the agent can't read the code and the Bicep.
 - Click **Approve** on the link card. Check its text first.
 - Click **Approve** on the GitHub issue card if you take the follow-up.
 
 ## Time and cost
 
-Not measured. The build, the time to the card and the recovery time are all unknown until the live window, and the catalog says so. The storage account, the private endpoint and the private DNS zone are billed items, small next to the paid agent. VNet integration needs a Basic or higher plan, and the ticketing plan already is. Check current Azure pricing and the [cost reference](sre-cost-and-demo-fidelity.md) before you quote a number. The agent bills while the parent exists: park it between sessions.
+Only one run exists. The card came about 3 minutes 24 seconds after the fault and recovery was immediate; the build time is not recorded, and the catalog's run times say "Not measured" until [status and evidence](status-and-evidence.md) records them. The storage account, the private endpoint and the private DNS zone are billed items, small next to the paid agent. VNet integration needs a Basic or higher plan, and the ticketing plan already is. Check current Azure pricing and the [cost reference](sre-cost-and-demo-fidelity.md) before you quote a number. The agent bills while the parent exists: park it between sessions.
 
 ## Teardown
 
@@ -205,32 +228,43 @@ Show each preview, then run it with `-Confirm:$false`. Before it deletes the gro
 ## Troubleshooting
 
 - **`Prepare` says checkout is not healthy.** Read the exceptions' `dependency`, `failureKind`, `target` and `errorCode` in Application Insights. A 403 soon after the settings is the web app's storage role not working yet. A DNS or 403 failure with the link present means check the zone's A record and that the link is `Completed`.
+- **Start refuses because the alert is Fired.** An earlier failure fired the checkout-failure alert, and it is still Fired, so the real fault would open no thread. Wait until it resolves (about 16 minutes after the last failed checkout), or run Start with `-WaitForAlertResolve`. Don't delete the link by hand to get around it.
+- **Prepare says the warm-up failed.** A checkout was unhealthy after the last restart. Read the exceptions as for the first item, run Prepare again and check `Status` before you Start; the failure may have fired the alert.
+- **`Status` shows a card from before this run.** It is in a thread from an earlier alert or an aborted start. Read its text. If you don't want it, Deny it in the portal.
+- **The agent's table has no code or Bicep row.** The agent was not signed in to GitHub. Sign in, as in [step 3](#3-deploy-the-sre-agent), and run it again.
 - **Start sees no failure.** The app may be using a cached answer for the storage name. Reset, then Start with `-RestartApp`. Record how long it took. A restart logs a `ReleaseStarted` event for the same release; the skill and the handler fragment tell the agent that a repeat of the same SHA and version is a restart, not a new release, and you should check it says so.
 - **The card is not exactly the allowed action.** Deny it. Note what the agent proposed instead: it is a finding about the skill, not something to approve.
-- **The card fails with an authorization error.** The grant is probably not working yet, or the network scope was not enough or not needed. Wait, then read the role assignments on the zone and the network; this is one of the things the live window settles.
+- **The card fails with an authorization error.** `LinkedAuthorizationFailed` naming `virtualNetworks/join/action` means the network-scope assignment is missing: the live run showed the link create needs it. Otherwise the grant is probably not working yet. Wait, then read the role assignments on the zone and the network.
 - **A deployment fails with a link conflict.** A link to the network already exists under another name. Delete the extra link in the portal (Private DNS zones, the zone, Virtual network links), or run Reset first.
 - **`Deploy-SreAgent.ps1` refuses the identity's grants.** The skin does not name T13 but the identity holds its grant, or the slot's `KnownGrants` hook is not found. Name T13 in the skin.
-- **Telemetry shows nothing.** Ingestion lags a few minutes, and the queries in `Status` have not run against a live workspace. `Status` says "not available" rather than failing.
+- **Telemetry shows nothing.** Ingestion lags a few minutes. `Status` says "not available" rather than failing.
 
 ## What is proven and what isn't
 
-Everything is unproven until the live window. What exists today is code, and offline tests with a mocked Azure.
+**Seen in the live run.**
 
-**Checked offline.** The Bicep compiles with the slot off and on (Bicep 0.49), and the compiled template has exactly the 16 resources and 3 role assignments listed above. The tests pin the grant: the role, the two scopes, and that no other role exists. The names the Bicep derives match the ones the scripts derive. The link toggle, the read-back after a failed write, the app-settings merge, the card check, the readiness rows, the `Prepare`, `Start` refusals, `Status`, `Reset` and the order of a removal all run against a mocked `az`.
+- The link create needs the network scope. Without the virtual-network-scope Private DNS Zone Contributor assignment, it fails with `LinkedAuthorizationFailed` because `virtualNetworks/join/action` is missing on the network. With both scopes it works.
+- With the link deleted, the app reports `failureKind` `http`, the storage host as the `target` and a 403, not a DNS name error: public access is disabled, so the account refuses the public address the name resolves to.
+- The agent's card came about 3 minutes 24 seconds after the fault, and it was exactly one `az network private-dns link vnet create`.
+- Recovery was immediate after the link was created, and no DNS cache delay was observed.
+- The start race happened: a transient cold-start 500 fired the alert before the fault, and the real fault then failed 266 of 266 checkouts over 20 minutes with no new thread or card. The alert resolved about 16 minutes after the last failed request.
+- A card waited in the agent's thread while the run record of an aborted Start said there was none.
+- The agent was not signed in to GitHub, so it read neither the app repository nor the dependency's Bicep.
+
+**Checked offline.** The Bicep compiles with the slot off and on (Bicep 0.49), and the compiled template has exactly the 16 resources and 3 role assignments listed above. The tests pin the grant: the role, the two scopes, and that no other role exists. The names the Bicep derives match the ones the scripts derive. The link toggle, the read-back after a failed write, the app-settings merge, the card check, the readiness rows, the `Prepare` warm-up, the `Start` refusals (including a Fired alert and the wait switch), `Status` (including a stale record and no record), `Reset` and the order of a removal all run against a mocked `az`.
 
 **Checked against Microsoft Learn (source text, not a portal).** Regional VNet integration needs a Basic or higher plan, an empty subnet of at least `/28` (`/26` recommended) delegated to `Microsoft.Web/serverFarms`, in the app's region. An integrated app uses the network's DNS, and with no custom DNS that includes private zones linked to the network. The blob private endpoint uses the zone `privatelink.blob.core.windows.net`. Creating a private endpoint does not by itself block the public endpoint, so the account disables it. A zone can have one link per network. `az network private-dns link vnet create` and Private DNS zones, then Virtual network links, then Add in the portal create a link. Private DNS Zone Contributor holds `privateDnsZones/*` and `virtualNetworks/join/action`. Role assignments can take up to 10 minutes.
 
-**Not shown anywhere I could read.** That creating a link needs `virtualNetworks/join/action` on the network (the built-in role includes it, so the grant has two scopes); that the agent can create a link under this grant at all; what the app reports when the link is missing (the 403 prediction); that the agent's own identity can run the command from the card.
+**Not re-run since the fixes.** The warm-up, the alert check in `Start`, `-WaitForAlertResolve` and the live-first `Status` have run only against a mocked `az` and a stand-in agent. The follow-up pull request, the `what-if` of the Bicep fix and the removal are not recorded as checked here. A fresh subscription has not been tried.
 
-**Not run.** No deployment, no Prepare, no Start, no card, no recovery, no pull request, no `what-if`. The Log Analytics queries in `Status` are unrun. A fresh subscription has not been tried.
-
-**Measured nothing.** There is no build time, no time to the first failure, no time to the card, no recovery time, no DNS cache delay and no grant delay for these two scopes. The catalog's run times say "Not measured" and must stay that way until a live window records them in [status and evidence](status-and-evidence.md).
+**Not measured.** The build time, the grant delay for these two scopes and any time beyond the card and the recovery above. The catalog's run times say "Not measured" and must stay that way until the owner records the run in [status and evidence](status-and-evidence.md).
 
 ## What the live window must check
 
-1. The two role assignments exist, and how long after the deployment the agent could use them.
-2. With the link deleted, what the app reports: the `failureKind`, the `target` and the `errorCode` of the exceptions, and the time from the deletion to the first failed checkout.
-3. That the agent ruled the layers out in order, named the missing link, and said it cannot resolve the name from the app.
-4. That the card is exactly one `az network private-dns link vnet create`, and the agent's identity can run it without the network-scope assignment, or needs it.
-5. How long checkout takes to recover after the link exists, and whether a cached name delays it.
-6. That `Reset` and `Remove-TicketingWorkload.ps1` leave nothing, and that `Remove-SreAgent.ps1` accepts the identity afterwards.
+1. The agent was signed in to GitHub first, and its layer table cites the app's code and the dependency's Bicep as well as the network and DNS layers.
+2. Prepare's warm-up passes, and Start finds the checkout-failure alert not Fired. If a failure fires it anyway, Start refuses (or, with `-WaitForAlertResolve`, waits and goes on), and the real fault then opens a thread and a card.
+3. After the fault, a new thread and card appear, `Status` reports the card while it waits, and the card is exactly one `az network private-dns link vnet create`.
+4. After a Reset, `Status` reports whether the next Start is clean, and that matches what Start does.
+5. The time to the card and the recovery time are close to the first run's (about 3 minutes 24 seconds, then immediate), and a cached name still doesn't delay recovery.
+6. The 403 with the storage host is what the telemetry shows, as before.
+7. That `Reset` and `Remove-TicketingWorkload.ps1` leave nothing, and that `Remove-SreAgent.ps1` accepts the identity afterwards.

@@ -1,6 +1,6 @@
 ### Cross-layer: everything is Succeeded and checkout still fails (T13)
 
-**Status.** The catalog still says this scenario is not built yet: it is built and tested offline but has not run live, so no guide includes it unless you name `T13` in your skin yourself. [The diagram]({{diagram:cross-layer}}) shows what it does and what is unproven.
+**Status.** The catalog still says this scenario is not built yet: it has run live once and its fixes are tested offline only, so no guide includes it unless you name `T13` in your skin yourself. [The diagram]({{diagram:cross-layer}}) shows what it does and what is unproven.
 
 Use this after the Friday release, or instead of it, for a technical room that keeps infrastructure in code.
 The same ticketing web app ([{{releaseAppName}}]({{releaseAppResourceIdUrl}})) now stores each order in a
@@ -9,15 +9,18 @@ resource is green and checkout fails. The agent has to find a cause two layers a
 proposes one change: create the missing link. Your AI tool can run every command here; `docs/t13-cross-layer.md`
 has the setup, the limits and what is proven. The only thing you do is the **Approve** click.
 
-**Nothing in this scenario has been timed or run live yet.** Rehearse it once before you present, and say
-nothing about how long the card takes or how fast the app recovers: both are unmeasured.
+**This scenario has run live once.** The card came about 3 minutes 24 seconds after the fault and recovery was
+immediate, but that is one run. Rehearse it once before you present, and don't promise either time.
 
 **Before you present.** `Test-SreReadiness.ps1 -DesiredState Active` passes, including its `T13-` rows
 (the `T13-agent-grant` row needs the grant to have had time to work), and you ran
 `Invoke-CrossLayer.ps1 -Action Prepare` so [the app]({{releaseAppUrl}}) takes orders from the private
-store. Open the agent once and let its welcome thread finish.
+store. Open the agent once and let its welcome thread finish. Sign in the agent to GitHub first: without it
+the agent can't read the app's code or the dependency's Bicep, and you lose the "code plus network plus DNS" story.
 
-**Before the beat**, ask your AI tool to run `Invoke-CrossLayer.ps1 -Action Start`. It sends checkout
+**Before the beat**, ask your AI tool to run `Invoke-CrossLayer.ps1 -Action Start`. It refuses if an earlier
+failure left the checkout-failure alert Fired, because the real fault would then open no thread: wait for the
+alert to resolve (about 16 minutes), or add `-WaitForAlertResolve`. Otherwise it sends checkout
 traffic, waits a baseline, then deletes the link. Keep `Invoke-CrossLayer.ps1 -Action Status -Wait`
 running: it says when the card is waiting and whether it is exactly the one allowed action.
 
@@ -30,11 +33,14 @@ agent where to look."
    exception and the storage host in it, the app settings, the identity, the storage account, the VNet
    integration, the private endpoint and the zone's links. Each layer should be ruled in or out with the
    evidence that shows it. It should say it cannot resolve the name from inside the app: check that it does.
+   The failure telemetry shows a 403 with the storage host (`failureKind` `http`), not a DNS name error: public
+   access is disabled, so the name resolves to the public address and the account refuses it. Say that before
+   someone asks where the DNS error is.
 3. Open the Azure card, not just the prose. It must be one `az network private-dns link vnet create` for
    the zone and the network the agent named, with registration off, and nothing else. `Status` prints the card
    in full and says whether it is exactly that. If it says it is not, don't approve it. Click **Approve**.
 4. Say that a person approved it, never that the audit proves it. Don't predict when checkout recovers or
-   when the alert clears. The agent shouldn't either: a cached name may delay recovery, and the delay is unmeasured.
+   when the alert clears. The agent shouldn't either: one run saw no delay, but a cached name may still delay recovery.
 5. Offer the follow-up: a GitHub issue assigned to Copilot in {{releaseRepository}} asking for the missing
    link in the dependency's Bicep. Creating it stops for a second **Approve**. The pull request makes the fix
    permanent; the link you just created by hand is not in the code.
