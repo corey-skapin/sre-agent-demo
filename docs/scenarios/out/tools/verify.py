@@ -173,10 +173,10 @@ def run():
             pg.click("#tab-value")
             lit = pg.locator(".test.lit").count()
             rec(sid, "value tab shows 6 tests with %d lit" % len(s["value"]["impressive"]), pg.locator(".test").count() == 6 and lit == len(s["value"]["impressive"]), "lit=%d" % lit)
-            # run tab: arc today and target
+            # run tab: arc need
             pg.click("#tab-run")
             rt = pg.inner_text("#pane-run")
-            rec(sid, "run tab shows Arc today and target", "Today:" in rt and "Target design:" in rt)
+            rec(sid, "run tab shows the Arc estate need", "Needed:" in rt)
             # links to other scenarios
             need = (s["needs"].get("requires") or []) + (s["needs"].get("worksBestWith") or [])
             hrefs = pg.eval_on_selector_all("#pane-run a", "as=>as.map(a=>a.getAttribute('href'))")
@@ -193,9 +193,19 @@ def run():
         rec("gallery", "9 cards", pg.locator(".sc").count() == 9)
         def cards():
             return pg.locator(".sc").count()
-        pg.click('[data-status="not-built"]'); n1 = cards()
-        rec("gallery", "status filter 'Not built yet' -> 2 cards", n1 == 2, n1)
+        pg.click('[data-status="to-build"]'); n1 = cards()
+        exp1 = sum(1 for s in CATALOG["scenarios"] if s["status"]["state"] == "to-build")
+        rec("gallery", "status filter 'To build' -> %d card(s)" % exp1, n1 == exp1, n1)
         pg.click("#reset")
+        miss = [s["id"] for s in CATALOG["scenarios"] if s["status"]["summary"] not in pg.inner_text('.sc[data-id="%s"] .stsum' % s["id"])]
+        rec("gallery", "every card shows its status badge and status summary", pg.locator(".sc .badge").count() >= 9 and not miss, miss)
+        dmiss = []
+        for s in CATALOG["scenarios"]:
+            for d in s.get("depths", []):
+                t = pg.inner_text('.sc[data-id="%s"] [data-depth-status="%s"]' % (s["id"], d["id"]))
+                if d["tested"] not in t or not pg.locator('.sc[data-id="%s"] [data-depth-status="%s"] .badge' % (s["id"], d["id"])).count():
+                    dmiss.append(s["id"] + "/" + d["id"])
+        rec("gallery", "every depth on a card shows its badge and tested text", not dmiss, dmiss)
         pg.fill("#q", "security"); n2 = cards(); name2 = pg.inner_text(".sc h2")
         rec("gallery", "search 'security' matches red-team only (via signals)", n2 == 1 and "Try to break it" in name2, "%d %s" % (n2, name2))
         pg.fill("#q", "")
@@ -220,7 +230,7 @@ def run():
         pg.click("#cmpbtn")
         cols = pg.locator(".cmp thead th").count() - 1
         rows = pg.locator(".cmp tbody tr").count()
-        rec("gallery", "compare table opens with 3 scenarios and 11 rows", cols == 3 and rows == 11, "cols=%d rows=%d" % (cols, rows))
+        rec("gallery", "compare table opens with 3 scenarios and 12 rows", cols == 3 and rows == 12, "cols=%d rows=%d" % (cols, rows))
         pg.screenshot(path=os.path.join(SCREENS, "compare-1440x900.png"))
         pg.keyboard.press("Escape")
         rec("gallery", "Escape closes compare", pg.locator("#modal").count() == 0)

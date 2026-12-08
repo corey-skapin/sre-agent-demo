@@ -28,20 +28,14 @@ try {
         foreach ($question in $s.fit.questions) { Check ($choosing.Contains($question)) "$($s.id): choosing a demo asks: $question" }
         foreach ($line in @($s.fit.goodWhen) + @($s.fit.poorWhen)) { Check ($choosing.Contains($line)) "$($s.id): choosing a demo carries: $line" }
     }
-    Check ($readme -match '\| Existing \|' -and $readme -match '\| To build( \(preview feature\))? \|' -and $readme -match 'Page not written yet') 'The README table says plainly what exists, what is to build and which pages are not written'
+    Check ($readme -match '\| Existing \|' -and $readme -match '\| To build( \(preview feature\))? \|') 'The README table says plainly what exists and what is to build'
     foreach ($text in $readme, $docsIndex, $choosing) {
         Check ($text -cnotmatch 'Proven live|Partly proven|Rehearsed|Last run live|\b(?:ran|run) live (?:on|twice|five)') 'The generated docs carry no run history or proven wording'
     }
     Check (((Get-Content -LiteralPath (Join-Path $root 'docs\status-and-evidence.md') -Raw) -split "`n").Count -gt 20 -and (Get-Content -LiteralPath (Join-Path $root 'docs\status-and-evidence.md') -Raw) -notmatch 'scenarios:') 'The status page stays hand-written: no generated block'
 
-    # The lean-base page is written by hand, so check it still names the scenarios the catalog says could use a base without Arc servers.
+    # The lean-base page is written by hand. Every scenario builds on an arc-demo deployment, so it only has to keep its own unverified list and its not-pursued note.
     $standalone = Get-Content -LiteralPath (Join-Path $root 'docs\standalone-base.md') -Raw
-    $couldRun = [regex]::Match($standalone, '(?s)### Could run on the base(.*?)### Still need the full estate').Groups[1].Value
-    $stillNeed = [regex]::Match($standalone, '(?s)### Still need the full estate(.*?)\r?\n## ').Groups[1].Value
-    foreach ($s in $catalog.scenarios) {
-        if ($s.needs.arc.target) { Check ($stillNeed.Contains('`' + $s.id + '`') -and -not $couldRun.Contains('`' + $s.id + '`')) "$($s.id) needs the Arc estate in the target design, and the lean-base page says so" }
-        else { Check ($couldRun.Contains('`' + $s.id + '`') -and -not $stillNeed.Contains('`' + $s.id + '`')) "$($s.id) does not need the Arc estate in the target design, and the lean-base page lists it" }
-    }
     Check ($standalone -match 'What is unverified' -and $standalone -match 'not pursued' -and $standalone -match 'arc-demo' -and $standalone -match 'Remove-ArcDemo') 'The lean-base page keeps its unverified list, records the stand-alone design as not pursued and leaves base removal to arc-demo'
     Check ($standalone -notmatch '[\u2013\u2014]') 'The lean-base page has no dashes'
 

@@ -6,7 +6,7 @@
   "switches": ["MEMORY"],
   "status": {
     "state": "existing",
-    "summary": "The notes can be wrong and can carry traces of rehearsals.",
+    "summary": "Built and rehearsed in earlier rehearsals; not re-run in the latest live window (the Arc estate was torn down). The notes can be wrong and can carry traces of rehearsals.",
     "preview": false,
     "newInV2": false
   },
@@ -52,7 +52,7 @@
     "signals": ["knowledge", "on-call", "handover", "recurring-incidents", "tribal-knowledge"]
   },
   "needs": {
-    "arc": { "today": true, "target": false, "note": "Needs only a finished incident on the agent; the Friday release is the easiest one. The Arc estate is needed today only because the agent's own build reads it." },
+    "arc": { "today": true, "target": true, "note": "Builds on an arc-demo deployment made with the arc-demo repo; arc-demo's own lean preset (every workload off, no VMs) is enough, and builds in about 7 minutes. Needs only a finished incident on the agent; the Friday release is the easiest one." },
     "github": false,
     "appServiceQuota": false,
     "requires": [],

@@ -74,11 +74,17 @@
   /* ---------- cards ---------- */
   function card(s) {
     var a = s.fit.audience, shown = a.slice(0, 3), arc = s.needs.arc;
-    var arcT = (arc.today ? 'Yes' : 'No') + ' (today)' + (arc.today && !arc.target ? '; target design: no' : '');
+    var arcT = arc.today ? 'Yes' : 'No';
     var on = sel.indexOf(s.id) >= 0, full = sel.length >= 3 && !on;
     var h = '<article class="sc' + (s.status.state === 'to-build' ? ' nb' : '') + (on ? ' sel' : '') + '" data-id="' + s.id + '"><div class="body">';
     h += '<div class="chips">' + U.statusBadge(s.status.state) + (s.status.preview ? '<span class="badge preview">Preview feature</span>' : '') + '</div>';
     h += '<h2><a href="' + s.id + '.html">' + esc(s.name) + '</a></h2><p class="p">' + esc(s.pitch) + '</p>';
+    h += '<p class="stsum" data-stsum="' + s.id + '">' + esc(s.status.summary) + '</p>';
+    if (s.depths && s.depths.length) {
+      h += '<ul class="dlist" aria-label="Depths">' + s.depths.map(function (d) {
+        return '<li data-depth-status="' + esc(d.id) + '"><span class="dn">' + esc(d.name) + ' ' + U.statusBadge(d.state) + '</span><span class="dt">' + esc(d.tested) + '</span></li>';
+      }).join('') + '</ul>';
+    }
     h += '<div class="chips">' + shown.map(function (x) { return '<span class="tag" title="' + esc(x) + '">' + esc(x) + '</span>'; }).join('') + (a.length > 3 ? '<span class="tag" title="' + esc(a.slice(3).join('; ')) + '">+' + (a.length - 3) + ' more</span>' : '') + '</div>';
     h += '<dl><dt>Arc</dt><dd>' + esc(arcT) + '</dd><dt>Run time</dt><dd title="' + esc(s.run.runTime) + '">' + esc(s.run.runTime) + '</dd><dt>Approve clicks</dt><dd title="' + esc(s.run.approveClicks) + '">' + esc(s.run.approveClicks) + '</dd>' +
       '<dt>Switch</dt><dd>' + s.switches.map(function (x) { return '<span class="tag sw">' + esc(x) + '</span>'; }).join(' ') + '</dd></dl></div>';
@@ -112,10 +118,13 @@
       L.map(function (s) { return '<th scope="col"><a href="' + s.id + '.html">' + esc(s.name) + '</a></th>'; }).join('') + '</tr></thead><tbody>';
     h += row('Pitch', function (s) { return esc(s.pitch); });
     h += row('Status', function (s) { return U.statusBadge(s.status.state) + '<p style="margin:6px 0 0;font-size:13px">' + esc(s.status.summary) + '</p>'; });
+    if (L.some(function (s) { return s.depths && s.depths.length; })) {
+      h += row('Depths', function (s) { return s.depths && s.depths.length ? '<ul>' + s.depths.map(function (d) { return '<li><b>' + esc(d.name) + '</b> ' + U.statusBadge(d.state) + '<br><span style="font-size:13px">' + esc(d.tested) + '</span></li>'; }).join('') + '</ul>' : 'None'; });
+    }
     h += row('Audience', function (s) { return ul(s.fit.audience); });
     h += row('Good when', function (s) { return ul(s.fit.goodWhen); });
     h += row('Poor when', function (s) { return ul(s.fit.poorWhen); });
-    h += row('Arc', function (s) { var a = s.needs.arc; return '<b>Today:</b> ' + (a.today ? 'Yes' : 'No') + '<br><b>Target design:</b> ' + (a.target ? 'Yes' : 'No') + (a.note ? '<br><span style="color:var(--ink2)">' + rich(a.note) + '</span>' : ''); });
+    h += row('Arc', function (s) { var a = s.needs.arc; return '<b>Needed:</b> ' + (a.today ? 'Yes' : 'No') + (a.note ? '<br><span style="color:var(--ink2)">' + rich(a.note) + '</span>' : ''); });
     h += row('GitHub', function (s) { return U.boolText(s.needs.github); });
     h += row('Time', function (s) { return '<b>Build:</b> ' + rich(s.run.buildTime) + '<br><b>Run:</b> ' + rich(s.run.runTime); });
     h += row('Approve clicks', function (s) { return rich(s.run.approveClicks); });

@@ -15,7 +15,7 @@ $script:SkipNotes = @{
 }
 $script:ActNames = @{ ASK = 'Act 1 (ask it anything)'; MEMORY = 'Act 3 (it remembers)'; PROACTIVE = 'Act 4 (it works when nothing is broken)'; ARC = 'Act 6 (the server room)' }
 $script:ExecutiveCutNote = 'There is no executive cut in this saved guide. It is built from the Friday release and the governance deck, so it needs the Friday release and the `PROACTIVE` module.'
-$script:SecurityCutNote = "There is no security cut in this saved guide. It is built from the Friday release's trust beat and the red-team scenario, which is not built yet, so there is nothing to run."
+$script:SecurityCutNote = "There is no security cut in this saved guide. It is built from the Friday release's trust beat and the red-team scenario, which this saved guide did not select, so there is nothing to run."
 $script:NoPackagesNote = 'There is no running order in this saved guide. The staged 40 minutes, the executive cut and the security cut are built from the acts (`ASK`, `MEMORY`, `PROACTIVE`, `ARC`) and the Friday release, so they need those scenarios.'
 
 function Read-SreRunsheetFragment {

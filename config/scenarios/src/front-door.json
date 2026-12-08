@@ -6,7 +6,7 @@
   "switches": ["FRONTDOOR"],
   "status": {
     "state": "to-build",
-    "summary": "Designed only, and it relies on a preview feature (Connector Triggers). Two things must be checked first: can a trigger be created by script, and what run mode does a trigger-started thread use.",
+    "summary": "Built (trigger by script, triage sub-agent, five tickets and a runner) and tested offline, not yet tested live, so it stays to build. It relies on a preview feature (Connector Triggers). A spike was tested live: the GitHub connector trigger can be created by script with no portal step; an issue starts an agent thread in under 60 seconds; a write requested from a trigger thread raises a Review card; the agent treated instructions inside the issue body as untrusted and declined to act. Not tested: the GitHub-write ask policy through a trigger (the agent declined on its own) and the scenario itself (tickets, classification, stopwatch). A trigger thread with a pending card cannot be deleted until the agent is deleted.",
     "preview": true,
     "newInV2": true
   },
@@ -57,7 +57,7 @@
     "signals": ["tickets", "service-desk", "triage", "github-issues", "azure-devops", "business-case", "toil"]
   },
   "needs": {
-    "arc": { "today": true, "target": false, "note": "Needs the Friday release's app and alert for the live checkout ticket. The Arc estate is needed today only because the agent's own build reads it." },
+    "arc": { "today": true, "target": true, "note": "Builds on an arc-demo deployment made with the arc-demo repo; arc-demo's own lean preset (every workload off, no VMs) is enough, and builds in about 7 minutes. Needs the Friday release's app and alert for the live checkout ticket." },
     "github": true,
     "appServiceQuota": true,
     "requires": ["friday-release"],
@@ -85,7 +85,7 @@
   "build": {
     "resources": [
       { "name": "App repository", "kind": "GitHub issues are the intake", "state": "reused", "group": "GitHub", "note": "The repository the agent already reads" },
-      { "name": "Connector Trigger", "kind": "GitHub: new issue", "state": "agent", "note": "Preview. Can it be created by script? Unchecked." },
+      { "name": "Connector Trigger", "kind": "GitHub: new issue", "state": "agent", "note": "Preview. The spike created it by script, with no portal step." },
       { "name": "Front-door sub-agent", "kind": "Classifies and investigates tickets", "state": "agent" },
       { "name": "Ticketing web app and alert", "kind": "From the Friday release", "state": "reused", "group": "Ticketing group", "note": "For the live checkout ticket" }
     ],
@@ -108,5 +108,5 @@
       {"file": "front-door.md", "switches": ["FRONTDOOR"]}
     ]
   },
-  "links": { "doc": "docs/front-door.md (not yet written)" }
+  "links": { "doc": "docs/front-door.md" }
 }

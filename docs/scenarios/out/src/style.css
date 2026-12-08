@@ -80,6 +80,12 @@ h1,h2,h3,h4{line-height:1.25;margin:0}
 .depth[aria-selected=true]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft) inset, var(--shadow);background:var(--accent-soft)}
 .depth .dn{font-weight:700;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .depth .ds{color:var(--ink2);font-size:13.5px}
+.depth .dt{color:var(--ink2);font-size:12.5px;border-top:1px dashed var(--line2);padding-top:6px}
+.sc .stsum{margin:0;font-size:13px;color:var(--ink2);border-left:3px solid var(--line2);padding-left:10px}
+.sc .dlist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:12.5px}
+.sc .dlist li{display:flex;flex-direction:column;gap:2px}
+.sc .dlist .dn{font-weight:700;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.sc .dlist .dt{color:var(--ink2)}
 .depth.nb{border-style:dashed;background-image:repeating-linear-gradient(135deg,transparent 0 8px,var(--hatch) 8px 9px)}
 .notice{border:1.5px dashed var(--ink2);border-radius:var(--radius-s);padding:8px 12px;margin:0 0 12px;color:var(--ink2);font-size:14px;background:repeating-linear-gradient(135deg,transparent 0 8px,var(--hatch) 8px 9px)}
 

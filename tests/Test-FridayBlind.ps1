@@ -624,7 +624,7 @@ while ([DateTimeOffset]::UtcNow -lt $end) {
     $schema = Get-Content -LiteralPath (Join-Path $root 'config/demo-skin.schema.json') -Raw | ConvertFrom-Json -AsHashtable -Depth 50
     Check ($schema.properties.fridayBlind.additionalProperties -eq $false -and @($schema.properties.fridayBlind.properties.Keys).Count -eq 6) 'The skin section is closed to other properties'
     $existing = (Get-Content -LiteralPath (Join-Path $root 'config/scenarios/src/friday-release.json') -Raw | ConvertFrom-Json).depths | Where-Object id -EQ 'blind'
-    Check ($existing.state -ceq 'to-build') 'The catalog still says to-build until the depth has run live'
+    Check ($existing.state -ceq 'existing' -and $existing.tested) 'The catalog says existing and says what was tested'
     Write-Host "$count Friday blind depth assertions passed. Azure, git, node, npm, web and data-plane calls were mocked; no traffic was sent and nothing was published."
 } finally {
     if ($fixture) {

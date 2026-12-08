@@ -85,7 +85,7 @@ function Get-SreChoosingADemoPage {
     $lines.Add('')
     $lines.Add('Not sure which demo to build? Tell your AI tool about your customer and it will recommend one to three, using the questions below. You can also run `.\scripts\Select-SreScenarios.ps1 -List` yourself, or open the [interactive diagrams](scenarios/out/index.html) and use "Help me choose".')
     $lines.Add('')
-    $lines.Add("Every scenario needs the Arc estate today. Each says whether its target design could run without it; see [the stand-alone base](standalone-base.md). The catalog was last checked on $($Catalog.asOf). It says only whether a scenario exists or is still to build; what has run live, and when, is the hand-written record in [status and evidence](status-and-evidence.md).")
+    $lines.Add("Every scenario builds on an arc-demo deployment made with the arc-demo repo; arc-demo's own lean preset (no VMs) is the light way to get it. The server room and the base investigations need the full deployment. The catalog was last checked on $($Catalog.asOf). Its state is whether a scenario exists (built and has run live) or is still to build, and each status line says what was tested live and what was not; the dated record is the hand-written [status and evidence](status-and-evidence.md).")
     $lines.Add('')
     $lines.Add('| Scenario | In one line | State |')
     $lines.Add('| --- | --- | --- |')
@@ -102,9 +102,8 @@ function Get-SreChoosingADemoPage {
         $lines.Add("- **Switches:** $(Get-SreSwitchText $s)")
         $lines.Add("- **State:** $(Get-SreStateCell -Scenario $s -Catalog $Catalog). $($s.status.summary)")
         $lines.Add("- **Needs:** $(Get-SreScenarioNeedsSentence -Scenario $s)")
-        $arc = if ($s.needs.arc.today) { 'needs the Arc estate today' } else { 'does not need the Arc estate' }
-        $arcTarget = if ($s.needs.arc.target) { 'the target design keeps it' } else { 'the target design can run it on a small stand-alone base' }
-        $lines.Add("- **Arc estate:** $arc; $arcTarget.")
+        $arc = if ($s.needs.arc.today) { 'builds on the arc-demo deployment' } else { 'does not need the arc-demo deployment' }
+        $lines.Add("- **Arc estate:** $arc.")
         $lines.Add("- **Time:** build: $(Get-SreFirstSentence $s.run.buildTime) Run: $(Get-SreFirstSentence $s.run.runTime)")
         $lines.Add("- **Approve clicks:** $($s.run.approveClicks)")
         $lines.Add("- **Page:** $($links.Page). $($links.Diagram).")

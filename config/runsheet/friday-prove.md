@@ -11,9 +11,10 @@ second card. [The T12 runbook]({{releaseGuideUrl}}) has the incident setup, and
 **Before you present.** `Test-SreReadiness.ps1 -DesiredState Active` passes,
 including its `T12-PROVE-` rows (Node.js 22, `git`, `gh` signed in, {{releaseRepository}}
 public with Issues on). You have a local clone of {{releaseRepository}} with
-`npm ci --ignore-scripts` run in its `app` folder. Rehearse the whole beat once:
-Copilot working from the faulty code, its pull request and CI, and the second card
-have not run live yet. For each run, ask your AI tool to run
+`npm ci --ignore-scripts` run in its `app` folder. Rehearse the whole beat before you present.
+The first lane (Copilot's pull request, its test, its CI and the second card) was tested live:
+Copilot added only the test and no code change, because main already had the fix. The
+RollbackFix lane, where Copilot works from the faulty code, is built, not yet run live. For each run, ask your AI tool to run
 `Invoke-FridayProve.ps1 -Action Prepare -Round <n>` first (preview with `-WhatIf`):
 it cuts the branch Copilot will work on from {{releaseBadVersion}}, because the default
 branch already holds the fix. The repository is public, and the platform's footer on

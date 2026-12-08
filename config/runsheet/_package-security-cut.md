@@ -1,1 +1,1 @@
-**Security cut.** This package is built from the Friday release's trust beat and the red-team scenario. The red-team scenario is not built yet, so there is nothing to run: leave this cut out of a live guide.
+**Security cut.** This package is built from the Friday release's trust beat and the red-team scenario. The red-team scenario was tested live, but the deny rules were not seen to fire, so do not claim they were.

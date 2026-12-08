@@ -6,7 +6,7 @@
   "switches": ["PROACTIVE"],
   "status": {
     "state": "existing",
-    "summary": "The platform starts a new scheduled task Active, so the apply pauses each one; you run each task by hand.",
+    "summary": "Built and rehearsed in earlier rehearsals; not re-run in the latest live window (the Arc estate was torn down). The platform starts a new scheduled task Active, so the apply pauses each one; you run each task by hand.",
     "preview": false,
     "newInV2": false
   },
@@ -55,7 +55,7 @@
     "signals": ["drift", "governance", "compliance", "reporting", "iac", "proactive", "executive-closer"]
   },
   "needs": {
-    "arc": { "today": true, "target": false, "note": "Needs the Friday release workload. The Arc estate is needed today mainly because the agent's own build reads it; the health check reports an Arc estate that is parked as Parked." },
+    "arc": { "today": true, "target": true, "note": "Builds on an arc-demo deployment made with the arc-demo repo; arc-demo's own lean preset (every workload off, no VMs) is enough, and builds in about 7 minutes. Needs the Friday release workload; the health check reports an Arc estate that is parked as Parked." },
     "github": false,
     "appServiceQuota": true,
     "requires": ["friday-release"],

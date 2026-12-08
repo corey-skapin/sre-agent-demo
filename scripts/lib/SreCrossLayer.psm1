@@ -378,8 +378,8 @@ function Get-CrossLayerTelemetry {
     try {
         $customerId = Invoke-SreAz -SubscriptionId $SubscriptionId -Arguments @('monitor', 'log-analytics', 'workspace', 'show', '--ids', $Names.workspaceId, '--query', 'customerId', '-o', 'tsv')
         if ($customerId -notmatch '^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$') { return [pscustomobject]@{ available = $false; detail = 'The workspace customer ID could not be read.'; dependency = $null; failures = @() } }
-        $dependencyQuery = "AppDependencies | where TimeGenerated > ago(${Minutes}m) | where Name has 'order-store' | summarize total = count(), failed = countif(Success == false), last = max(TimeGenerated)"
-        $failureQuery = "AppExceptions | where TimeGenerated > ago(${Minutes}m) | where tostring(Properties.dependency) == 'order-store' | summarize n = count(), last = max(TimeGenerated) by kind = tostring(Properties.failureKind), target = tostring(Properties.target), code = tostring(Properties.errorCode) | order by n desc"
+        $dependencyQuery = "AppDependencies | where TimeGenerated > ago(${Minutes}m) | where Name has 'order-store' | summarize total = count(), failed = countif(Success == false), lastSeen = max(TimeGenerated)"
+        $failureQuery = "AppExceptions | where TimeGenerated > ago(${Minutes}m) | where tostring(Properties.dependency) == 'order-store' | summarize n = count(), lastSeen = max(TimeGenerated) by failureKind = tostring(Properties.failureKind), target = tostring(Properties.target), code = tostring(Properties.errorCode) | order by n desc"
         $dependency = @(Get-CrossLayerJson -SubscriptionId $SubscriptionId -Arguments @('monitor', 'log-analytics', 'query', '--workspace', $customerId, '--analytics-query', $dependencyQuery))
         $failures = @(Get-CrossLayerJson -SubscriptionId $SubscriptionId -Arguments @('monitor', 'log-analytics', 'query', '--workspace', $customerId, '--analytics-query', $failureQuery))
         [pscustomobject]@{ available = $true; detail = ''; dependency = $(if ($dependency.Count) { $dependency[0] } else { $null }); failures = @($failures | Where-Object { $_ }) }
@@ -485,8 +485,8 @@ function Merge-CrossLayerObservation {
         $record = $Run.cards[$card.id]
         $verdict = Test-CrossLayerCard -CardText $card.command -Names $Names -SubscriptionId $SubscriptionId
         $record.command = $card.command
-        $record.exact = [bool]($verdict.exact -and $card.kind -eq 'azure-write')
-        $record.reason = if ($card.kind -ne 'azure-write') { 'It is a permission-rule card, not the one allowed Azure action.' } else { $verdict.reason }
+        $record.exact = [bool]$verdict.exact
+        $record.reason = $verdict.reason
         $record.beforeRun = [bool]($card.createdUtc -and [DateTimeOffset]::Parse($card.createdUtc, [Globalization.CultureInfo]::InvariantCulture) -lt $startedAt)
         if ($card.status -eq 'Pending') {
             # The live thread is the truth: a card the thread still shows as Pending waits, even if the record had it decided.

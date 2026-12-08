@@ -101,7 +101,7 @@
         "depths": {
           "type": "array",
           "description": "Optional variants of the same story (for example rollback, blind, prove).",
-          "items": { "type": "object", "required": ["id", "name", "summary", "state"], "properties": { "id": { "type": "string" }, "name": { "type": "string" }, "summary": { "type": "string" }, "state": { "enum": ["existing", "to-build"] }, "slot": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$", "description": "A depth with files of its own names its slot here; it is refused until this state is existing." } } }
+          "items": { "type": "object", "required": ["id", "name", "summary", "state", "tested"], "properties": { "id": { "type": "string" }, "name": { "type": "string" }, "summary": { "type": "string" }, "state": { "enum": ["existing", "to-build"] }, "tested": { "type": "string", "description": "What was actually tested live for this depth and what was not. No run counts or dates." }, "slot": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$", "description": "A depth with files of its own names its slot here; it is refused until this state is existing." } } }
         },
         "value": {
           "type": "object",
