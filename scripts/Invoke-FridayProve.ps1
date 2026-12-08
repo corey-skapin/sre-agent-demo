@@ -1,9 +1,14 @@
 #Requires -Version 7.4
 <#
 .SYNOPSIS
-    The Friday release, prove depth: check that Copilot's permanent fix works (its regression test fails on the bad build and passes on the fix), write the evidence, and promote the fix release.
+    The Friday release, prove depth: hand the agent's issue to Copilot on the faulty code, check that Copilot's permanent fix works (its regression test fails on the bad build and passes on the fix), write the evidence, and promote the fix release.
 
 .DESCRIPTION
+    Prepare   RollbackFix lane, once per round. Creates the base branch prove-base/<round> in your app repository at the bad release's commit, so Copilot has the
+              faulty code to fix (the default branch already holds the fix). One new branch: no force, no tag, never the default branch. Needs -ConfirmGitHubWrite (-WhatIf previews).
+    Assign    Assigns the agent's issue to the Copilot coding agent through the issues API, with the lane's base branch set (agent_assignment.base_branch), because the
+              agent's own tool cannot set one. The agent files the issue unassigned; this is the presenter step that starts Copilot. Refuses if Copilot is already on
+              the issue. Needs -ConfirmGitHubWrite (-WhatIf previews). It writes nothing else.
     Status    Read-only. Shows whether Copilot has opened a pull request for the agent's issue, whether it carries a regression test and what CI says.
               With -Wait it keeps polling. Use it while you wait for Copilot.
     Check     The prove step. Takes the pull request number, runs the app repository's own proof (node app/scripts/bank.mjs compare) on the bad build and on
@@ -17,13 +22,15 @@
               release package; -Scope App points the web app at it with your own credentials, the same change the agent's second Review card proposes, and
               -Scope Both does both. Use the agent's card or -Scope App, never both.
 
-    Lanes: Rollback (the default) proves a fix for the release the Friday release scenario already breaks (release.badVersion, v1.3.0). Bank proves a fix for a
-    blind bank run (-BankRun N: bad build v2.N.0, fix release v2.N.1). The only GitHub access here is read-only gh and the one publish-fix push; no merge, comment or edit.
+    Lanes: RollbackFix (the default) proves a real code fix for the release the Friday release scenario already breaks (release.badVersion, v1.3.0): Copilot works on
+    prove-base/<round> and the fix release is tagged from it with bank.mjs release. Rollback is the earlier lane: the pull request targets the default branch, which
+    already holds the fix, so it can only carry a test. Bank proves a fix for a blind bank run (-BankRun N: bad build v2.N.0, fix release v2.N.1).
+    GitHub writes here are only Prepare (one new branch), Assign (one assignment) and the git push that tags the fix release; no merge, comment or edit.
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet('Status', 'Check', 'Evidence', 'Promote')]
+    [ValidateSet('Status', 'Check', 'Evidence', 'Promote', 'Prepare', 'Assign')]
     [string]$Action,
 
     # Needed only by Promote, which reads and changes the web app.
@@ -32,8 +39,12 @@ param(
 
     [string]$SkinPath = '',
 
-    [ValidateSet('Rollback', 'Bank')]
-    [string]$Lane = 'Rollback',
+    [ValidateSet('RollbackFix', 'Rollback', 'Bank')]
+    [string]$Lane = 'RollbackFix',
+
+    # RollbackFix: which base branch to use, prove-base/<round>. Use a new round for each run: a branch that already holds a merged fix cannot be reused.
+    [ValidateRange(1, 999)]
+    [int]$Round = 1,
 
     [ValidateRange(0, 100000)]
     [int]$BankRun = 0,
@@ -54,6 +65,9 @@ param(
 
     [switch]$ConfirmPromotion,
 
+    # Prepare and Assign write to GitHub (a branch, an assignment), so they need this unless you only preview with -WhatIf.
+    [switch]$ConfirmGitHubWrite,
+
     [switch]$Wait,
 
     [ValidateRange(1, 120)]
@@ -73,6 +87,7 @@ Import-Module (Join-Path $PSScriptRoot 'lib/SreScenarios.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'lib/SreRelease.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'lib/SreFridayRelease.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'lib/SreFridayProve.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'lib/SreFridayProveAssign.psm1') -Force
 
 $skin = Get-DemoSkin -Path $SkinPath -RepoRoot $repoRoot
 if (-not (Test-SreReleaseScenario -Skin $skin)) { throw 'This skin does not require T12. See docs/friday-prove.md.' }
@@ -80,7 +95,7 @@ if ((Get-SreSkinFridayDepth -Skin $skin) -cne 'prove') { throw 'This skin does n
 $repository = [string](Get-DemoSkinValue -Skin $skin -Path 'release.appRepository' -Default '')
 $goodVersion = [string](Get-DemoSkinValue -Skin $skin -Path 'release.goodVersion' -Default '')
 $badVersion = [string](Get-DemoSkinValue -Skin $skin -Path 'release.badVersion' -Default '')
-$laneInfo = Get-FridayProveLane -Lane $Lane -BankRun $BankRun -BadVersion $badVersion -FixVersion $FixVersion
+$laneInfo = Get-FridayProveLane -Lane $Lane -BankRun $BankRun -Round $Round -BadVersion $badVersion -FixVersion $FixVersion
 
 function Assert-Given([bool]$Condition, [string]$Message) { if (-not $Condition) { throw $Message } }
 
@@ -88,26 +103,82 @@ function Assert-Given([bool]$Condition, [string]$Message) { if (-not $Condition)
 function Write-Line([string[]]$Text = @('')) { foreach ($line in $Text) { Write-Information $line -InformationAction Continue } }
 
 switch ($Action) {
+    'Prepare' {
+        Assert-Given ($laneInfo.lane -eq 'RollbackFix') 'Prepare is for the RollbackFix lane, which works on a base branch cut from the bad release. The Bank lane''s branch is made by bank.mjs publish, and the Rollback lane has none.'
+        Assert-Given ($AppClone -ne '') 'Prepare needs -AppClone, your local clone of the app repository.'
+        $preview = [bool]$WhatIfPreference
+        Assert-Given ($preview -or $ConfirmGitHubWrite) 'Prepare creates one branch in your app repository. Add -ConfirmGitHubWrite, or -WhatIf to preview.'
+        $origin = Assert-FridayProveClone -AppClone $AppClone -Repository $repository -RequireCommand @()
+        $created = Publish-FridayProveBaseBranch -AppClone $AppClone -Remote $origin -Branch $laneInfo.baseBranch -BadTag $laneInfo.bad -DryRun:($preview -or -not $PSCmdlet.ShouldProcess("$repository $($laneInfo.baseBranch)", "Create the base branch at $($laneInfo.bad) (a new branch only)"))
+        switch ($created.result) {
+            'exists' { Write-Line "$($laneInfo.baseBranch) already exists in $repository and points at $($laneInfo.bad). Nothing was changed." }
+            'preview' { Write-Line "Preview: would create $($laneInfo.baseBranch) in $repository at $($laneInfo.bad) ($($created.sha.Substring(0, [Math]::Min(7, $created.sha.Length)))). Nothing was pushed." }
+            default { Write-Line "Created $($laneInfo.baseBranch) in $repository at $($laneInfo.bad)." }
+        }
+        Write-Line 'Next: ask the agent for the follow-up issue and leave it unassigned (see docs/friday-prove.md), then run -Action Assign.'
+    }
+    'Assign' {
+        Assert-Given ($IssueNumber -gt 0) 'Assign needs -IssueNumber, the number of the agent''s issue.'
+        Assert-Given ($AppClone -ne '' -or -not $laneInfo.baseBranch) 'Assign needs -AppClone, your local clone of the app repository, to read the base branch.'
+        $preview = [bool]$WhatIfPreference
+        $issue = Get-FridayProveIssue -Repository $repository -Number $IssueNumber
+        $baseState = $null
+        if ($laneInfo.baseBranch) {
+            $origin = Assert-FridayProveClone -AppClone $AppClone -Repository $repository -RequireCommand @()
+            $baseState = Get-FridayProveBaseState -AppClone $AppClone -Remote $origin -Branch $laneInfo.baseBranch -BadTag $laneInfo.bad
+        }
+        $assignable = @(Get-FridayProveAssignableActor -Repository $repository)
+        $problems = @(Get-FridayProveAssignProblem -Lane $laneInfo -Issue $issue -BaseState $baseState -Assignable $assignable -Confirmed:$ConfirmGitHubWrite -Preview:$preview)
+        if ($problems.Count) { throw ("Refused. Nothing was changed:`n  - " + ($problems -join "`n  - ")) }
+        $body = Get-FridayProveAssignmentBody -Repository $repository -BaseBranch $laneInfo.baseBranch -Instructions (Get-FridayProveAssignInstructions -Lane $laneInfo)
+        $branchText = if ($laneInfo.baseBranch) { "working from branch $($laneInfo.baseBranch)" } else { 'working from the default branch' }
+        Write-Line "Assignment plan ($($laneInfo.lane) lane): assign Copilot to issue #$IssueNumber in $repository, $branchText."
+        Write-Line ("  request: " + ($body | ConvertTo-Json -Depth 5 -Compress))
+        if ($issue.hadFooter) { Write-Warning 'The issue still carries the platform footer, a link that holds your subscription ID, and Copilot will read it. Edit it out in GitHub now if you can; the first revision stays in the edit history until you delete it.' }
+        if ($PSCmdlet.ShouldProcess("$repository issue #$IssueNumber", "Assign Copilot, $branchText")) {
+            $assigned = Invoke-FridayProveAssign -Repository $repository -IssueNumber $IssueNumber -Body $body -RepoRoot $repoRoot
+            $record = [ordered]@{ utc = [DateTimeOffset]::UtcNow.ToString('o'); repository = $repository; issue = $IssueNumber; lane = $laneInfo.lane; baseBranch = $laneInfo.baseBranch; assignees = @($assigned.assignees) }
+            $null = Save-FridayProveAssignment -RepoRoot $repoRoot -Record $record
+            if ($assigned.copilot) { Write-Line "Copilot is assigned to issue #$IssueNumber. Next: Invoke-FridayProve.ps1 -Action Status -IssueNumber $IssueNumber -Wait." }
+            else { Write-Warning "GitHub answered, but its assignees ($($assigned.assignees -join ', ')) do not include Copilot. Read issue #$IssueNumber in GitHub and see whether Copilot started; do not assign twice." }
+        } else {
+            Write-Line 'Preview only: nothing was sent to GitHub.'
+        }
+    }
     'Status' {
         Assert-Given ($PullRequest -gt 0 -or $IssueNumber -gt 0) 'Status needs -IssueNumber (the agent''s issue) or -PullRequest.'
+        $assignment = Read-FridayProveAssignment -RepoRoot $repoRoot
         $deadline = [DateTime]::UtcNow.AddMinutes($TimeoutMinutes)
         do {
             $number = $PullRequest
-            if (-not $number) {
+            $issue = $null
+            if (-not $number -and $IssueNumber) {
                 $issue = Get-FridayProveIssue -Repository $repository -Number $IssueNumber
                 if ($issue.pullRequests.Count) { $number = [int]$issue.pullRequests[0] }
+                elseif ($laneInfo.baseBranch) {
+                    $found = @(Find-FridayProvePullRequest -Repository $repository -IssueNumber $IssueNumber -BaseBranch $laneInfo.baseBranch)
+                    if ($found.Count) { $number = $found[0] }
+                }
             }
             $ready = $false
             if ($number) {
                 $pr = Get-FridayProvePullRequest -Repository $repository -Number $number
                 $files = Get-FridayProveTestFile -Files $pr.files
+                $code = @(Get-FridayProveCodeFile -Files $pr.files)
                 Write-Line ("{0}Z  pull request #{1} is {2}{3}, base {4}" -f [DateTime]::UtcNow.ToString('HH:mm:ss'), $pr.number, $pr.state.ToLowerInvariant(), $(if ($pr.isDraft) { ' (draft)' } else { '' }), $pr.baseRefName)
+                if ($laneInfo.baseBranch -and $pr.baseRefName -cne $laneInfo.baseBranch) { Write-Line "  base branch: expected $($laneInfo.baseBranch). Copilot did not work from the faulty code; Check will not pass." }
+                if ($laneInfo.codeFix) { Write-Line ("  code change: {0}" -f $(if ($code.Count) { $code -join ', ' } else { 'none yet' })) }
                 Write-Line ("  regression test: {0}" -f $(if ($files.regression.Count) { $files.regression -join ', ' } else { 'none yet' }))
                 Write-Line ("  CI: {0} ({1} passed, {2} failing, {3} pending, {4} waiting for approval)" -f $pr.ci.state, $pr.ci.passed.Count, $pr.ci.failing.Count, $pr.ci.pending.Count, $pr.ci.approval.Count)
-                $ready = ($files.regression.Count -gt 0 -and $pr.ci.state -notin 'pending')
+                $ready = ($files.regression.Count -gt 0 -and ($code.Count -gt 0 -or -not $laneInfo.codeFix) -and $pr.ci.state -notin 'pending')
                 if ($pr.ci.state -in 'approval', 'none') { Write-Line '  GitHub may be holding the workflows until you click Approve and run workflows on the pull request.' }
             } else {
                 Write-Line ("{0}Z  Copilot has not opened a pull request for issue #{1} yet. Its first draft usually appears within seconds and finishes in 3 to 5 minutes; give it up to about 10 before you worry." -f [DateTime]::UtcNow.ToString('HH:mm:ss'), $IssueNumber)
+                if ($issue -and @($issue.assignees | Where-Object { Test-FridayProveCopilotLogin -Login $_ }).Count -eq 0) { Write-Line "  Copilot is not assigned to issue #$IssueNumber, so it has not started. Run -Action Assign first." }
+                elseif ($assignment -and [int]$assignment['issue'] -eq $IssueNumber) {
+                    $advice = Get-FridayProveWaitAdvice -AssignedUtc $assignment['utc'] -Now ([DateTimeOffset]::UtcNow) -HasPullRequest $false
+                    if ($advice) { Write-Line "  $advice" }
+                }
             }
             if (-not $Wait -or $ready -or [DateTime]::UtcNow -ge $deadline) { break }
             Start-Sleep -Seconds 20
@@ -131,9 +202,10 @@ switch ($Action) {
         }
         $verdict = Get-FridayProveVerdict -Lane $laneInfo -PullRequest $pr -Compare $compare -CompareSkipped $skipped
         $record = [ordered]@{
-            schema = 1; utc = [DateTimeOffset]::UtcNow.ToString('o'); lane = $laneInfo.lane; bankRun = $laneInfo.bankRun; bad = $laneInfo.bad
+            schema = 1; utc = [DateTimeOffset]::UtcNow.ToString('o'); lane = $laneInfo.lane; bankRun = $laneInfo.bankRun; round = $laneInfo.round; bad = $laneInfo.bad
             repository = $repository; pullRequest = $pr.number; headSha = $pr.headSha; baseBranch = $laneInfo.baseBranch
             passed = [bool]$verdict.passed; rows = @($verdict.rows); compare = $compare; testFiles = @($files.regression)
+            codeFix = [bool]$laneInfo.codeFix; codeFiles = @(Get-FridayProveCodeFile -Files $pr.files)
             ci = [ordered]@{ state = $pr.ci.state; total = $pr.ci.total; passed = @($pr.ci.passed); failing = @($pr.ci.failing); pending = @($pr.ci.pending); approval = @($pr.ci.approval) }
             pr = [ordered]@{ number = $pr.number; title = $pr.title; url = $pr.url; state = $pr.state; isDraft = $pr.isDraft; baseRefName = $pr.baseRefName; createdAt = $pr.createdAt; mergedAt = $pr.mergedAt }
         }
@@ -179,7 +251,7 @@ switch ($Action) {
         Assert-Given ($AppClone -ne '') 'Promote needs -AppClone, your local clone of the app repository.'
         Assert-Given ($SubscriptionId -ne '' -and $TenantId -ne '') 'Promote needs -SubscriptionId and -TenantId.'
         $preview = [bool]$WhatIfPreference
-        $origin = Assert-FridayProveClone -AppClone $AppClone -Repository $repository
+        $origin = Assert-FridayProveClone -AppClone $AppClone -Repository $repository -RequireCommand $(if ($laneInfo.tagging -eq 'release') { @('compare', 'release') } else { @('compare') })
         Assert-SreContext -SubscriptionId $SubscriptionId -TenantId $TenantId | Out-Null
         $release = Get-SreReleaseSettings -Skin $skin -SubscriptionId $SubscriptionId
         $check = Read-FridayProveCheck -RepoRoot $repoRoot
@@ -193,13 +265,18 @@ switch ($Action) {
             $state = Get-FridayProveFixRelease -AppClone $AppClone -Remote $origin -Tag $tag -MergeCommit $live.mergeCommit
             if ($Scope -in 'Release', 'Both') {
                 if (-not $state.exists) {
-                    if ($laneInfo.lane -eq 'Bank') {
-                        $dry = -not $PSCmdlet.ShouldProcess("$repository $($laneInfo.baseBranch)", "Tag the fix release $tag with publish-fix (pushes the branch and the tag)")
-                        $arguments = @('scripts/bank.mjs', 'publish-fix', '--run', [string]$laneInfo.bankRun, '--remote', $origin, '--json') + $(if ($dry) { @('--dry-run') } else { @() })
+                    if ($laneInfo.tagging -in 'publish-fix', 'release') {
+                        $isRelease = ($laneInfo.tagging -eq 'release')
+                        $what = if ($isRelease) { "Tag the fix release $tag from $($laneInfo.baseBranch) with bank.mjs release (pushes the tag only)" } else { "Tag the fix release $tag with publish-fix (pushes the branch and the tag)" }
+                        $dry = -not $PSCmdlet.ShouldProcess("$repository $($laneInfo.baseBranch)", $what)
+                        $arguments = if ($isRelease) { @('scripts/bank.mjs', 'release', '--version', $tag.TrimStart('v'), '--ref', "refs/heads/$($laneInfo.baseBranch)", '--remote', $origin, '--json') }
+                        else { @('scripts/bank.mjs', 'publish-fix', '--run', [string]$laneInfo.bankRun, '--remote', $origin, '--json') }
+                        if ($dry) { $arguments += '--dry-run' }
                         $result = Invoke-FridayProveTool -Tool node -Arguments $arguments -WorkingDirectory (Join-Path $AppClone 'app')
-                        if ($result.exitCode -ne 0) { throw "publish-fix failed: $(Protect-FridayProveText ($result.error + ' ' + $result.output))" }
-                        Write-Line $(if ($dry) { "Preview: publish-fix would tag $tag on $($laneInfo.baseBranch). Nothing was pushed." } else { "Tagged $tag on $($laneInfo.baseBranch)." })
-                        $record.steps += $(if ($dry) { 'publish-fix dry run' } else { "tagged $tag" })
+                        $toolName = if ($isRelease) { 'release' } else { 'publish-fix' }
+                        if ($result.exitCode -ne 0) { throw "$toolName failed: $(Protect-FridayProveText ($result.error + ' ' + $result.output))" }
+                        Write-Line $(if ($dry) { "Preview: $toolName would tag $tag on $($laneInfo.baseBranch). Nothing was pushed." } else { "Tagged $tag on $($laneInfo.baseBranch)." })
+                        $record.steps += $(if ($dry) { "$toolName dry run" } else { "tagged $tag" })
                         if (-not $dry) { $state = Get-FridayProveFixRelease -AppClone $AppClone -Remote $origin -Tag $tag -MergeCommit $live.mergeCommit }
                     } else {
                         throw ("The fix release $tag does not exist yet. Nothing was changed. On the Rollback lane you create it, because it is a commit to your default branch:`n" +

@@ -28,21 +28,36 @@ function Get-FridayProveDirectory {
 function Get-FridayProveLane {
     <#
     .SYNOPSIS
-    The two ways to run the proof. Rollback (the default) proves a fix for the release the Friday release scenario already breaks, with the
-    skin's release.badVersion (v1.3.0), and needs nothing from the blind depth. Bank proves a fix for a blind bank run N: bad build v2.N.0, the
-    pull request's base branch bank-run/N and the fix release v2.N.1, which publish-fix tags.
+    The three ways to run the proof.
+    .DESCRIPTION
+    RollbackFix (the default) proves a real code fix for the release the Friday release scenario already breaks (the skin's release.badVersion, v1.3.0).
+    Copilot works on a base branch, prove-base/<round>, cut from that release, because the default branch already holds the fix and a pull request
+    against it could only add a test. The fix release is the next patch version for the round (v1.3.1 for round 1) and is tagged from that branch.
+    Rollback is the earlier lane: the pull request targets the default branch, so it can only carry a test, and you tag the fix release yourself.
+    Bank proves a fix for a blind bank run N: bad build v2.N.0, base branch bank-run/N and fix release v2.N.1, which publish-fix tags.
     #>
-    param([ValidateSet('Rollback', 'Bank')][string]$Lane = 'Rollback', [int]$BankRun = 0, [string]$BadVersion = '', [string]$FixVersion = '')
+    param(
+        [ValidateSet('RollbackFix', 'Rollback', 'Bank')][string]$Lane = 'RollbackFix', [int]$BankRun = 0, [int]$Round = 1,
+        [string]$BadVersion = '', [string]$FixVersion = ''
+    )
     foreach ($tag in @($BadVersion, $FixVersion) | Where-Object { $_ }) { if ($tag -cnotmatch $script:TagPattern) { throw "A release tag must look like v1.2.3, not '$tag'." } }
     if ($Lane -eq 'Bank') {
         if ($BankRun -lt 1) { throw 'The Bank lane needs -BankRun, the run number of the blind bank build (v2.<run>.0).' }
         $fix = "v2.$BankRun.1"
         if ($FixVersion -and $FixVersion -cne $fix) { throw "On the Bank lane the fix release is $fix, which publish-fix tags; -FixVersion '$FixVersion' does not match run $BankRun." }
-        return [pscustomobject]@{ lane = 'Bank'; bankRun = $BankRun; bad = "v2.$BankRun.0"; baseBranch = "bank-run/$BankRun"; fixTag = $fix }
+        return [pscustomobject]@{ lane = 'Bank'; bankRun = $BankRun; round = 0; bad = "v2.$BankRun.0"; baseBranch = "bank-run/$BankRun"; fixTag = $fix; codeFix = $true; tagging = 'publish-fix' }
     }
-    if (-not $BadVersion) { throw 'The Rollback lane needs the bad release: set release.badVersion in the skin.' }
+    if (-not $BadVersion) { throw "The $Lane lane needs the bad release: set release.badVersion in the skin." }
     if ($FixVersion -and $FixVersion -ceq $BadVersion) { throw "The fix release cannot be the bad release $BadVersion." }
-    [pscustomobject]@{ lane = 'Rollback'; bankRun = 0; bad = $BadVersion; baseBranch = ''; fixTag = $FixVersion }
+    if ($Lane -eq 'RollbackFix') {
+        if ($Round -lt 1 -or $Round -gt 999) { throw 'The RollbackFix lane needs -Round between 1 and 999. Use a new round for each run: a base branch that already holds a merged fix cannot be reused.' }
+        if ($BadVersion -cmatch '^v2\.') { throw "The RollbackFix lane takes a mainline release; $BadVersion is in the bank lane's major version (2). Use -Lane Bank." }
+        $parts = [regex]::Match($BadVersion, '^v(\d+)\.(\d+)\.(\d+)$')
+        $fix = if ($FixVersion) { $FixVersion } else { 'v{0}.{1}.{2}' -f $parts.Groups[1].Value, $parts.Groups[2].Value, ([int]$parts.Groups[3].Value + $Round) }
+        if ($fix -cmatch '^v2\.') { throw "The fix release $fix is in the bank lane's major version (2), which the release command refuses." }
+        return [pscustomobject]@{ lane = 'RollbackFix'; bankRun = 0; round = $Round; bad = $BadVersion; baseBranch = "prove-base/$Round"; fixTag = $fix; codeFix = $true; tagging = 'release' }
+    }
+    [pscustomobject]@{ lane = 'Rollback'; bankRun = 0; round = 0; bad = $BadVersion; baseBranch = ''; fixTag = $FixVersion; codeFix = $false; tagging = 'manual' }
 }
 
 function Invoke-FridayProveTool {
@@ -89,7 +104,7 @@ function Assert-FridayProveClone {
     .SYNOPSIS
     Checks the local clone of the app repository can run the bank tooling and really is the skin's repository. Returns its origin URL.
     #>
-    param([Parameter(Mandatory)][string]$AppClone, [Parameter(Mandatory)][string]$Repository)
+    param([Parameter(Mandatory)][string]$AppClone, [Parameter(Mandatory)][string]$Repository, [string[]]$RequireCommand = @('compare'))
     if (-not (Test-Path -LiteralPath $AppClone -PathType Container)) { throw "-AppClone '$AppClone' is not a folder. Give the local clone of $Repository that you publish releases from." }
     foreach ($tool in 'git', 'node') { if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) { throw "$tool is required and is not on the path." } }
     $major = Get-FridayProveNodeMajor
@@ -98,7 +113,10 @@ function Assert-FridayProveClone {
     if ($origin.exitCode -ne 0 -or -not $origin.output) { throw "-AppClone '$AppClone' is not a git clone with an origin remote." }
     $pattern = '(?i)[:/]' + [regex]::Escape($Repository) + '(\.git)?/?$'
     if ($origin.output -notmatch $pattern) { throw "The origin of -AppClone is not $Repository (release.appRepository in the skin). Refusing to run the proof against another repository." }
-    if (-not (Test-Path -LiteralPath (Join-Path $AppClone 'app/scripts/bank.mjs') -PathType Leaf)) { throw "-AppClone has no app/scripts/bank.mjs. Update it to the app repository's main branch (git pull) first." }
+    $bank = Join-Path $AppClone 'app/scripts/bank.mjs'
+    if (-not (Test-Path -LiteralPath $bank -PathType Leaf)) { throw "-AppClone has no app/scripts/bank.mjs. Update it to the app repository's main branch (git pull) first." }
+    $bankText = Get-Content -LiteralPath $bank -Raw
+    foreach ($command in $RequireCommand) { if ($bankText -cnotmatch "case '$([regex]::Escape($command))'") { throw "-AppClone's app/scripts/bank.mjs has no '$command' command. Update it to the app repository's main branch (git pull) first." } }
     if (-not (Test-Path -LiteralPath (Join-Path $AppClone 'app/node_modules') -PathType Container)) { throw 'The clone has no dependencies installed. Run once: cd <clone>/app, then npm ci --ignore-scripts.' }
     return $origin.output
 }
@@ -168,6 +186,16 @@ function Get-FridayProveTestFile {
     }
 }
 
+function Get-FridayProveCodeFile {
+    <#
+    .SYNOPSIS
+    The files of a pull request that change the application itself: under app/, not a test, not documentation and not the package manifests
+    (a version bump is not a fix).
+    #>
+    param([AllowNull()][string[]]$Files)
+    @(@($Files | Where-Object { $_ }) | Where-Object { $_ -cmatch '^app/' -and $_ -cnotmatch '^app/test/' -and $_ -cnotmatch '\.md$' -and $_ -cnotmatch '^app/package(-lock)?\.json$' })
+}
+
 function Test-FridayProveCaseName {
     # A test runner reports a file that cannot load as one failure named for the file, not for a case. That is not the incident's symptom.
     param([Parameter(Mandatory)][string]$Name)
@@ -209,9 +237,10 @@ function Get-FridayProveVerdict {
     $pr = $PullRequest
     $open = $pr.state -in 'OPEN', 'MERGED'
     & $add 'pull-request' 'Pull request' $open "#$($pr.number) is $($pr.state.ToLowerInvariant())$(if ($pr.isDraft) { ' (draft)' })" $(if ($open) { '' } else { 'The pull request was closed without merging. Find the one that replaces it, or hand the incident to Copilot again.' })
-    if ($Lane.lane -eq 'Bank') {
+    if ($Lane.baseBranch) {
         $base = $pr.baseRefName -ceq $Lane.baseBranch
-        & $add 'base-branch' 'Base branch' $base "targets $($pr.baseRefName); expected $($Lane.baseBranch)" $(if ($base) { '' } else { "Copilot opened the pull request against $($pr.baseRefName). Assign Copilot in GitHub yourself with base branch $($Lane.baseBranch), or retarget the pull request." })
+        $baseNext = "Copilot opened the pull request against $($pr.baseRefName), not the branch that holds the faulty code, so it cannot show a fix there. Close it unmerged in GitHub, take Copilot off the issue's assignees and run Invoke-FridayProve.ps1 -Action Assign again; or assign Copilot in GitHub yourself with base branch $($Lane.baseBranch)."
+        & $add 'base-branch' 'Base branch' $base "targets $($pr.baseRefName); expected $($Lane.baseBranch)" $(if ($base) { '' } else { $baseNext })
     }
     $files = Get-FridayProveTestFile -Files $pr.files
     $testLabel = 'Regression test in the pull request'
@@ -220,6 +249,14 @@ function Get-FridayProveVerdict {
     } else {
         $where = if ($files.elsewhere.Count) { " Tests were added elsewhere ($($files.elsewhere -join ', ')); the proof runs only app/test/regression." } else { '' }
         & $add 'test-present' $testLabel $false "The pull request carries no test under app/test/regression.$where" 'Comment on the pull request in GitHub asking Copilot to add the incident test under app/test/regression, or add it yourself. Run Check again.'
+    }
+    if ($Lane.codeFix) {
+        $code = @(Get-FridayProveCodeFile -Files $pr.files)
+        if ($code.Count) {
+            & $add 'code-change' 'Code fix in the pull request' $true ($code -join ', ')
+        } else {
+            & $add 'code-change' 'Code fix in the pull request' $false 'The pull request changes no application code (nothing under app/ outside app/test, documentation and the package files). A test alone is not a fix.' 'Comment on the pull request in GitHub asking Copilot to fix the application code as well as the test. If the faulty code is not on the base branch, the pull request cannot hold a fix: check the base branch row. Run Check again.'
+        }
     }
     $badLabel = "Test fails on the bad build ($($Lane.bad))"
     $fixLabel = 'Test passes on the fix'
@@ -265,7 +302,8 @@ function Format-FridayProveTable {
     $lines = [Collections.Generic.List[string]]::new()
     foreach ($row in $Verdict.rows) { $lines.Add(('{0}  {1}  {2}' -f $(if ($row.ok) { 'PASS' } else { 'FAIL' }), ([string]$row.label).PadRight($width), $row.detail)) }
     $lines.Add('')
-    $lines.Add($(if ($Verdict.passed) { 'PROVEN: the test fails on the bad build, passes on the fix, and CI is green.' } else { 'NOT PROVEN yet.' }))
+    $codeRow = @($Verdict.rows | Where-Object { $_.id -eq 'code-change' })
+    $lines.Add($(if ($Verdict.passed) { 'PROVEN: ' + $(if ($codeRow.Count) { 'the pull request fixes the code, ' } else { '' }) + 'the test fails on the bad build, passes on the fix, and CI is green.' } else { 'NOT PROVEN yet.' }))
     foreach ($row in @($Verdict.rows | Where-Object { -not $_.ok -and $_.next })) { $lines.Add("Next ($($row.label)): $($row.next)") }
     return @($lines.ToArray())
 }
@@ -310,10 +348,11 @@ function Get-FridayPromotionProblem {
             $problems.Add("The last Check did not pass ($($failed -join '; ')). Fix that, then run -Action Check again.")
         }
         if ([int]$Check['pullRequest'] -ne $PullRequestNumber) { $problems.Add("The last Check was for pull request #$($Check['pullRequest']), not #$PullRequestNumber. Run -Action Check for #$PullRequestNumber.") }
-        if ([string]$Check['lane'] -cne $Lane.lane -or [string]$Check['bad'] -cne $Lane.bad) { $problems.Add("The last Check was for the $($Check['lane']) lane, bad build $($Check['bad']); this run is the $($Lane.lane) lane, bad build $($Lane.bad). Run -Action Check again.") }
+        if ([string]$Check['lane'] -cne $Lane.lane -or [string]$Check['bad'] -cne $Lane.bad -or [string]$Check['baseBranch'] -cne $Lane.baseBranch) { $problems.Add("The last Check was for the $($Check['lane']) lane, bad build $($Check['bad']), base branch '$($Check['baseBranch'])'; this run is the $($Lane.lane) lane, bad build $($Lane.bad), base branch '$($Lane.baseBranch)'. Run -Action Check again.") }
     }
     if ($PullRequest) {
         if ($Check -and [string]$Check['headSha'] -cne $PullRequest.headSha) { $problems.Add('The pull request has new commits since Check passed, so what was proven is not what would be released. Run -Action Check again.') }
+        if ($Lane.baseBranch -and $PullRequest.baseRefName -cne $Lane.baseBranch) { $problems.Add("The pull request targets $($PullRequest.baseRefName), not $($Lane.baseBranch). A fix merged elsewhere is not the one that was proven for this lane.") }
         if ($PullRequest.state -ne 'MERGED') { $problems.Add("Pull request #$PullRequestNumber is $($PullRequest.state.ToLowerInvariant()). A person merges it by clicking Merge in GitHub, after reading the evidence. This script never merges.") }
     }
     if (-not $Lane.fixTag) { $problems.Add('Give -FixVersion: the tag of the fix release (for example v1.4.0). On the Bank lane it is v2.<run>.1.') }
@@ -362,19 +401,38 @@ function Get-FridayProveIssue {
     Reads the agent's follow-up issue with gh (read-only). The body is cut at the platform's footer and cleaned of identifiers, so it can be quoted.
     #>
     param([Parameter(Mandatory)][string]$Repository, [Parameter(Mandatory)][int]$Number)
-    $result = Invoke-FridayProveTool -Tool gh -Arguments @('issue', 'view', [string]$Number, '--repo', $Repository, '--json', 'number,title,url,body,createdAt,closedByPullRequestsReferences')
+    $result = Invoke-FridayProveTool -Tool gh -Arguments @('issue', 'view', [string]$Number, '--repo', $Repository, '--json', 'number,title,url,body,createdAt,state,assignees,closedByPullRequestsReferences')
     if ($result.exitCode -ne 0) { throw "gh could not read issue #$Number in ${Repository}: $(Protect-FridayProveText ($result.error + ' ' + $result.output))" }
     $issue = $result.output | ConvertFrom-Json -AsHashtable -Depth 30
     $body = ([string]$issue['body']) -replace "`r`n", "`n"
     $footer = [regex]::Match($body, '(?im)^.*\b(?:This issue was created by|Tracked by the SRE agent)\b')
     $kept = if ($footer.Success) { ($body.Substring(0, $footer.Index) -replace '(?s)\s*(?:-{3,}\s*)?$', '') } else { $body }
     $pulls = @(@($issue['closedByPullRequestsReferences']) | Where-Object { $_ } | ForEach-Object { [int]$_['number'] })
+    $assignees = @(@($issue['assignees']) | Where-Object { $_ -is [Collections.IDictionary] } | ForEach-Object { [string]$_['login'] })
     [pscustomobject]@{
-        number = [int]$issue['number']; title = Protect-FridayProveText ([string]$issue['title']); url = [string]$issue['url']; createdAt = ConvertTo-FridayUtc $issue['createdAt']
+        number = [int]$issue['number']; state = ([string]$issue['state']).ToUpperInvariant(); assignees = $assignees; title = Protect-FridayProveText ([string]$issue['title']); url = [string]$issue['url']; createdAt = ConvertTo-FridayUtc $issue['createdAt']
         body = (Protect-FridayProveText $kept).Trim(); hadFooter = $footer.Success
         bodyHadIdentifier = ($kept -match '(?i)/subscriptions/|sre\.azure\.com|\.azurewebsites\.net|\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b')
         pullRequests = $pulls
     }
+}
+
+function Find-FridayProvePullRequest {
+    <#
+    .SYNOPSIS
+    Finds the pull requests against a base branch whose description refers to the issue, newest first (gh pr list, read-only).
+    .DESCRIPTION
+    GitHub links a pull request to the issue it closes only when the pull request targets the default branch, so on a lane with its own base branch
+    the issue's own list of closing pull requests stays empty and the pull request has to be found by its base branch and its text.
+    #>
+    param([Parameter(Mandatory)][string]$Repository, [Parameter(Mandatory)][int]$IssueNumber, [Parameter(Mandatory)][string]$BaseBranch)
+    $result = Invoke-FridayProveTool -Tool gh -Arguments @('pr', 'list', '--repo', $Repository, '--base', $BaseBranch, '--state', 'all', '--limit', '30', '--json', 'number,body,createdAt')
+    if ($result.exitCode -ne 0) { throw "gh could not list pull requests against $BaseBranch in ${Repository}: $(Protect-FridayProveText ($result.error + ' ' + $result.output))" }
+    $items = @()
+    if ($result.output) { $items = @($result.output | ConvertFrom-Json -AsHashtable -Depth 10) }
+    $pattern = "(?<![\w/])#$IssueNumber(?!\d)"
+    @($items | Where-Object { $_ -is [Collections.IDictionary] -and ([string]$_['body']) -match $pattern } |
+        Sort-Object { [string](ConvertTo-FridayUtc $_['createdAt']) } -Descending | ForEach-Object { [int]$_['number'] })
 }
 
 function ConvertTo-FridayProveClock {
@@ -441,8 +499,15 @@ function Format-FridayProveEvidence {
         if ($seconds -ge 0) { & $add "- The pull request opened $seconds seconds after the issue." }
     }
     & $add
-    & $add '## 4. The regression test'
+    & $add '## 4. The change and its regression test'
     & $add
+    $code = @($Check['codeFiles'])
+    if ($Check['codeFix']) {
+        & $add "Code changed on the base branch $($Check['baseBranch']):"
+        if ($code.Count) { foreach ($file in $code) { & $add "- $file" } } else { & $add '- None. The pull request changes no application code.' }
+        & $add
+    }
+    & $add 'Regression test:'
     $files = @($Check['testFiles'])
     if ($files.Count) { foreach ($file in $files) { & $add "- $file" } } else { & $add '- None found in the pull request.' }
     & $add
@@ -470,6 +535,7 @@ function Format-FridayProveEvidence {
     & $add
     & $add '## What this does not show'
     & $add
+    if (-not $Check['codeFix']) { & $add "- That Copilot fixed the code. On this lane the pull request targets the default branch, which already holds the fix for $($Check['bad']), so it can only add a test. The RollbackFix lane proves a code fix." }
     & $add '- That the fix is the best fix: a person still reads the change.'
     & $add '- That the test captures every way the release can fail: it holds the cases listed above and no others.'
     & $add '- That production is healthy: promotion is a separate card, and recovery is read from the app and its telemetry afterwards.'
@@ -542,6 +608,6 @@ function Get-SreFridayProveReadinessCheck {
 }
 
 Export-ModuleMember -Function Get-FridayProveDirectory, Get-FridayProveLane, Invoke-FridayProveTool, Protect-FridayProveText, Get-FridayProveNodeMajor, Assert-FridayProveClone,
-ConvertTo-FridayProveCi, Get-FridayProvePullRequest, Get-FridayProveTestFile, Test-FridayProveCaseName, Invoke-FridayProveCompare, Get-FridayProveVerdict, Format-FridayProveTable,
-Save-FridayProveCheck, Read-FridayProveCheck, Get-FridayPromotionProblem, Get-FridayProveFixRelease, Wait-FridayProvePackage, Get-FridayProveIssue, ConvertTo-FridayProveClock,
+ConvertTo-FridayProveCi, Get-FridayProvePullRequest, Get-FridayProveTestFile, Get-FridayProveCodeFile, Test-FridayProveCaseName, Invoke-FridayProveCompare, Get-FridayProveVerdict, Format-FridayProveTable,
+Save-FridayProveCheck, Read-FridayProveCheck, Get-FridayPromotionProblem, Get-FridayProveFixRelease, Wait-FridayProvePackage, Get-FridayProveIssue, Find-FridayProvePullRequest, ConvertTo-FridayProveClock,
 Format-FridayProveEvidence, Get-FridayProveHandoffTemplate, Test-FridayProveHandoffTemplate, Get-SreFridayProveReadinessCheck
