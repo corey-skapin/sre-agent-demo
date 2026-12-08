@@ -46,7 +46,7 @@ try {
     $slots = @(Get-SreSlot)
     Check ((@($slots | ForEach-Object { $_.Id }) -join ',') -ceq 'cross-layer,front-door,red-team,friday-blind,friday-prove') 'Three scenario slots and two Friday depth slots are registered'
     Check ((@($slots | Where-Object { -not $_.Depth } | ForEach-Object { $_.Switch }) -join ',') -ceq 'T13,FRONTDOOR,REDTEAM' -and (@($slots | Where-Object Depth | ForEach-Object { "$($_.Switch)/$($_.Depth)" }) -join ',') -ceq 'T12/blind,T12/prove') 'Their switches are T13, FRONTDOOR and REDTEAM, and the T12 depths blind and prove'
-    Check (@($slots | Where-Object Built).Count -eq 0 -and @($catalog.scenarios | Where-Object { $_.id -in 'cross-layer', 'front-door', 'red-team' } | Where-Object { $_.status.state -ne 'to-build' }).Count -eq 0) 'Every slot is registered but not built, and the catalog still says to-build'
+    Check ((@($slots | Where-Object Built | ForEach-Object { $_.Id }) -join ',') -ceq 'cross-layer,red-team,friday-blind,friday-prove' -and @($catalog.scenarios | Where-Object { $_.id -eq 'front-door' } | Where-Object { $_.status.state -ne 'to-build' }).Count -eq 0) 'Every slot is registered, only the front door is not built, and the catalog says so'
     $mainBicep = Get-Content -LiteralPath (Join-Path $root 'infra\ticketing\main.bicep') -Raw
     foreach ($slot in $slots) {
         foreach ($path in $slot.Module, $slot.Runner, $slot.Test, $slot.Doc, $slot.Bicep, $slot.Runsheet, "$($slot.Acts)/README.md") {
@@ -80,8 +80,9 @@ try {
     Check ((@(Get-SreSkinSlot -Skin (Get-SkinFrom $root @('T12', 'REDTEAM') 'prove') | ForEach-Object { $_.Id }) -join ',') -ceq 'red-team,friday-prove') 'A skin turns on the slots of its switches and of its Friday depth'
     Check (@(Get-SreSkinSlot -Skin (Get-SkinFrom $root @('T09', 'T11', 'T12'))).Count -eq 0) 'The default and the plain Friday release skins turn on no slot'
     Assert-SreSkinBuilt -Skin (Get-SkinFrom $root @('T09', 'T11', 'T12'))
-    Reject { Assert-SreSkinBuilt -Skin (Get-SkinFrom $root @('T12', 'REDTEAM')) } 'Not built yet: REDTEAM \(red-team\)' 'A skin that names an unbuilt scenario is refused'
-    Reject { Assert-SreSkinBuilt -Skin (Get-SkinFrom $root @('T12') 'blind') } "Not built yet: sre.fridayDepth 'blind'" 'A skin that names an unbuilt Friday depth is refused'
+    Reject { Assert-SreSkinBuilt -Skin (Get-SkinFrom $root @('T12', 'FRONTDOOR')) } 'Not built yet: FRONTDOOR \(front-door\)' 'A skin that names an unbuilt scenario is refused'
+    Assert-SreSkinBuilt -Skin (Get-SkinFrom $root @('T12', 'REDTEAM', 'T13') 'blind')
+    Assert-SreSkinBuilt -Skin (Get-SkinFrom $root @('T12') 'prove')
     Import-Module (Join-Path $root 'scripts\lib\SreConfiguration.psm1') -Force
     $unbuiltSkin = New-SkinFile $root @('T12', 'FRONTDOOR')
     try {
@@ -216,4 +217,4 @@ Export-ModuleMember -Function *
     if (Test-Path -LiteralPath $fixture) { Remove-Item -LiteralPath $fixture -Recurse -Force }
     foreach ($module in 'DemoSkin', 'SreScenarios', 'SreActs', 'SreSlots', 'SreRelease', 'SreConfiguration') { Import-Module (Join-Path $root "scripts\lib\$module.psm1") -Force }
 }
-Write-Host "$count scenario slot assertions passed; offline only, and no slot is built."
+Write-Host "$count scenario slot assertions passed; offline only."

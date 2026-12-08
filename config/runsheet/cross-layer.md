@@ -1,6 +1,6 @@
 ### Cross-layer: everything is Succeeded and checkout still fails (T13)
 
-**Status.** The catalog still says this scenario is not built yet: it has run live once and its fixes are tested offline only, so no guide includes it unless you name `T13` in your skin yourself. [The diagram]({{diagram:cross-layer}}) shows what it does and what is unproven.
+**Status.** The catalog says this scenario exists: the fault, the one Review card and the recovery were tested live. The code half (the agent reading the code, and the follow-up GitHub issue and pull request) was not, because GitHub was not signed in. The start-race refusal and warm-up added since are built, not yet re-run live. [The diagram]({{diagram:cross-layer}}) shows what it does and what is unproven.
 
 Use this after the Friday release, or instead of it, for a technical room that keeps infrastructure in code.
 The same ticketing web app ([{{releaseAppName}}]({{releaseAppResourceIdUrl}})) now stores each order in a
@@ -9,8 +9,7 @@ resource is green and checkout fails. The agent has to find a cause two layers a
 proposes one change: create the missing link. Your AI tool can run every command here; `docs/t13-cross-layer.md`
 has the setup, the limits and what is proven. The only thing you do is the **Approve** click.
 
-**This scenario has run live once.** The card came about 3 minutes 24 seconds after the fault and recovery was
-immediate, but that is one run. Rehearse it once before you present, and don't promise either time.
+**The card came about 3 minutes 24 seconds after the fault and recovery was immediate after the click, in one live sample.** Rehearse it before you present, and don't promise either time. A transient 500 can fire the alert early and swallow the real fault's thread, so wait for the alert to resolve before you start.
 
 **Before you present.** `Test-SreReadiness.ps1 -DesiredState Active` passes, including its `T13-` rows
 (the `T13-agent-grant` row needs the grant to have had time to work), and you ran

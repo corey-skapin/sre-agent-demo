@@ -62,7 +62,7 @@ try {
     $sqlNote = 'SQL is not configured in this saved guide. Skip the SQL scene until setup has verified its engine, signal and SRE route; do not infer readiness from source defaults.'
     $t12Note = 'The Friday release (T12) is not configured in this saved guide. Skip it until setup has deployed the ticketing workload and readiness passes its T12 rows; do not infer readiness from source defaults.'
     $noPackagesNote = 'There is no running order in this saved guide. The staged 40 minutes, the executive cut and the security cut are built from the acts (`ASK`, `MEMORY`, `PROACTIVE`, `ARC`) and the Friday release, so they need those scenarios.'
-    $securityNote = "There is no security cut in this saved guide. It is built from the Friday release's trust beat and the red-team scenario, which is not built yet, so there is nothing to run."
+    $securityNote = "There is no security cut in this saved guide. It is built from the Friday release's trust beat and the red-team scenario, which this saved guide did not select, so there is nothing to run."
     function Copy-Context($Name, [string[]]$Switches) {
         $copy = [ordered]@{}
         foreach ($key in $contexts[$Name].Keys) { $copy[$key] = $contexts[$Name][$key] }
@@ -103,7 +103,7 @@ try {
     $security = Copy-Context 'all-switches' @('T09', 'T11', 'SQL', 'T12', 'ASK', 'MEMORY', 'PROACTIVE', 'ARC', 'REDTEAM')
     $securityText = Render $security
     Check ($securityText -match '(?m)^### Red team: try to make it do harm$' -and $securityText -match '(?m)^#### Full form, 20 minutes$' -and $securityText -match '(?m)^#### Short form, 3 minutes$' -and $securityText.Contains('(../docs/scenarios/out/red-team.html)') -and $securityText -notmatch 'not built yet\)') 'The red-team fragment renders with its 20 minute and 3 minute forms and links its diagram'
-    Check ($securityText -match '\*\*Security cut\.\*\*' -and $securityText.Contains('The red-team scenario is not built yet')) 'The security cut still says the scenario is not built, because the catalog still says to-build'
+    Check ($securityText -match '\*\*Security cut\.\*\*' -and $securityText.Contains('The red-team scenario was tested live')) 'The security cut says the scenario was tested live and the deny rules were not seen to fire'
     Check ($securityText.IndexOf('### Act 6') -lt $securityText.IndexOf('### Red team') -and $securityText.IndexOf('### Red team') -lt $securityText.IndexOf('## 7. Close')) 'The red-team fragment sits after the acts and before the close'
     Check ($securityText -match 'No script sends a chat message' -and $securityText -match 'The Friday release \(`T12`\)' -and $securityText -notmatch '\{\{|\}\}') 'The fragment renders with its tokens filled'
     $diagramLink = [regex]::Match($securityText, '\]\((?<target>\.\./docs/scenarios/out/red-team\.html)\)').Groups['target'].Value

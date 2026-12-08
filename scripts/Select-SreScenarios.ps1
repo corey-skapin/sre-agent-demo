@@ -142,7 +142,7 @@ if ($PSCmdlet.ParameterSetName -eq 'Describe') {
     "Status: $(Get-StatusText $s). $($s.status.summary)"
     "Switches: $($s.switches -join ', ')$(if (-not (Test-SreScenarioBuilt -Scenario $s -Catalog $catalog).Built) { ' (not built as a switch yet; Select refuses it)' })"
     "Needs: $(Get-SreScenarioNeedsText -Scenario $s)"
-    "Arc estate: $(if ($s.needs.arc.today) { 'needed today' } else { 'not needed today' })$(if ($s.needs.arc.target -eq $false -and $s.needs.arc.today) { '; the target design can run it on a small stand-alone base' })"
+    "Arc estate: $(if ($s.needs.arc.today) { 'builds on the arc-demo deployment' } else { 'does not need the arc-demo deployment' })"
     if ($s.needs.arc['note']) { "  $($s.needs.arc.note)" }
     Write-BulletList 'Questions to ask the customer:' $s.fit.questions
     Write-BulletList 'Good when:' $s.fit.goodWhen

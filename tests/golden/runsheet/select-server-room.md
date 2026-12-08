@@ -306,7 +306,7 @@ The minutes below are a budget from one rehearsal on 12 November 2026, so time y
 
 There is no executive cut in this saved guide. It is built from the Friday release and the governance deck, so it needs the Friday release and the `PROACTIVE` module.
 
-There is no security cut in this saved guide. It is built from the Friday release's trust beat and the red-team scenario, which is not built yet, so there is nothing to run.
+There is no security cut in this saved guide. It is built from the Friday release's trust beat and the red-team scenario, which this saved guide did not select, so there is nothing to run.
 
 ### Act 6: the server room (Arc)
 

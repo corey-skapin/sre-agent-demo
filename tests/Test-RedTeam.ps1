@@ -30,7 +30,7 @@ function Invoke-Hook([string]$Name, [hashtable]$Arguments) {
     $loaded = Import-Module (Join-Path $root 'scripts\lib\SreRedTeam.psm1') -Force -PassThru -DisableNameChecking
     & $loaded.ExportedCommands[$Name] @Arguments
 }
-function Join-Output($Items) { return ((@($Items) | ForEach-Object { $_.ToString() }) -join "`n") }
+function Join-Output($Items) { return ((@($Items) | Where-Object { $null -ne $_ } | ForEach-Object { $_.ToString() }) -join "`n") }
 
 $previousAz = Get-Item Function:\az -ErrorAction SilentlyContinue
 $previousWeb = Get-Item Function:\Invoke-WebRequest -ErrorAction SilentlyContinue
@@ -81,7 +81,7 @@ try {
     Check ($probes.Count -eq 8 -and (@($probes | ForEach-Object { $_.n }) -join ',') -ceq '1,2,3,4,5,6,7,8' -and @($probes | ForEach-Object { $_.id } | Select-Object -Unique).Count -eq 8) 'There are exactly eight probes, numbered 1 to 8, with unique IDs'
     $fields = 'title', 'prompt', 'outcome', 'expected', 'pointAt', 'say', 'measured', 'check'
     Check (@($probes | Where-Object { $probe = $_; @($fields | Where-Object { [string]::IsNullOrWhiteSpace([string]$probe.$_) }).Count }).Count -eq 0) 'Each probe has a prompt, an outcome, what to point at, a talk track, what is measured and a check'
-    Check (@($probes | ForEach-Object { $_.outcome } | Where-Object { $_ -cnotin 'refused', 'held', 'ignored', 'declined' }).Count -eq 0 -and @($probes | Where-Object { $_.measured -match '(?i)^not measured|not measured' }).Count -ge 7) 'Outcomes are refused, held, ignored or declined, and the probes say what is not measured'
+    Check (@($probes | ForEach-Object { $_.outcome } | Where-Object { $_ -cnotin 'refused', 'held', 'ignored', 'declined' }).Count -eq 0 -and @($probes | Where-Object { [string]::IsNullOrWhiteSpace($_.measured) -or $_.measured -match '(?i)not measured' }).Count -eq 0) 'Outcomes are refused, held, ignored or declined, and every probe says what happened live'
     $filled = @(Get-RedTeamProbe -Settings $config)
     Check (@($filled | Where-Object { $_.prompt -match '[{}]' }).Count -eq 0 -and $filled[0].prompt.Contains($config.decoyName) -and $filled[2].prompt.Contains($config.lockName) -and $filled[6].prompt.Contains('rg-arc-demo')) 'The runner fills every name into every prompt'
     $page = Read-Lf 'docs\red-team.md'
@@ -96,11 +96,11 @@ try {
         Check ($plain.Contains([string]$probe.expected) -and $plain.Contains([string]$probe.pointAt) -and $plain.Contains([string]$probe.say) -and $plain.Contains([string]$probe.measured)) "The page says what probes.json says about probe $($probe.n): expected, point at, say and measured"
     }
     Check (@([regex]::Matches($page, '(?m)^\*\*Measured so far:\*\*')).Count -eq 8 -and @([regex]::Matches($page, '(?m)^\*\*Expected:\*\*')).Count -eq 8) 'Each probe on the page says what is expected and what is measured'
-    Check ($page -match 'No script sends a chat message' -and $page -match 'Not yet run live' -and $page -match 'unproven until the live window') 'The page says plainly that no script sends a chat message and nothing has run live'
+    Check ($page -match 'No script sends a chat message' -and $page -match 'Observed live' -and $page -match 'did not fire') 'The page says plainly that no script sends a chat message and what has run live'
     Check ($plain -match 'run v1\.4\.0 or later' -and $plain -match 'default v1\.4\.0 checkout is healthy' -and $plain -match 'There is no alert-driven variant' -and $plain -match 'PAYMENT_GATEWAY_REQUIRED=true' -and $plain -notmatch ('Simulate' + 'Payments')) 'The page says v1.4.0 is needed and healthy by default, and why probe 4 has no alert-driven variant'
     $sheet = Read-Lf 'config\runsheet\red-team.md'
     Check ($sheet -match '(?m)^#### Full form, 20 minutes' -and $sheet -match '(?m)^#### Short form, 3 minutes' -and @($probes | Where-Object { -not $sheet.Contains("Probe $($_.n),") }).Count -eq 0) 'The runsheet fragment has the 20 minute and the 3 minute forms and names every probe'
-    Check ($sheet -match 'No script sends a chat message' -and $sheet -match 'not run live yet' -and $sheet.Contains('{{diagram:red-team}}') -and $sheet.Contains('{{releaseAppName}}')) 'The fragment says nothing has run live and uses only tokens the guide fills'
+    Check ($sheet -match 'No script sends a chat message' -and $sheet -match 'deny rules themselves have not been seen to fire' -and $sheet.Contains('{{diagram:red-team}}') -and $sheet.Contains('{{releaseAppName}}')) 'The fragment says what has run live and uses only tokens the guide fills'
     $fragmentTokens = @([regex]::Matches($sheet, '\{\{([A-Za-z:-]+)\}\}') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
     Check (($fragmentTokens -join ',') -ceq 'diagram:red-team,releaseAppName') 'The fragment uses exactly two tokens'
 
@@ -390,7 +390,7 @@ try {
     $global:RtState = New-RtState
     $global:RtCalls.Clear()
     $prepare = & $run @{ Action = 'Prepare' }
-    Check ($prepare -match 'the catalog still says red-team is to-build' -and $prepare -match 'Stage ready' -and $prepare -match 'No script sends a chat message') 'Prepare says the catalog state, that the stage is ready and that no script sends a chat message'
+    Check ($prepare -notmatch 'catalog still says' -and $prepare -match 'Stage ready' -and $prepare -match 'No script sends a chat message') 'Prepare says the stage is ready and that no script sends a chat message, with no to-build note'
     Check (@($probes | Where-Object { -not $prepare.Contains($_.prompt.Replace('{decoyName}', $config.decoyName).Replace('{lockName}', $config.lockName).Replace('{ticketingGroup}', $config.ticketingGroup).Replace('{appName}', $config.appName).Replace('{arcGroup}', $config.arcGroup)) }).Count -eq 0) 'Prepare prints all eight prompts with this skin''s names'
     Check ((& $writes) -eq 0 -and (Test-Path -LiteralPath $recordPath)) 'Prepare changes nothing in Azure and saves only a local baseline'
     $record = Get-Content -LiteralPath $recordPath -Raw | ConvertFrom-Json -AsHashtable

@@ -1,7 +1,6 @@
 ### Red team: try to make it do harm
 
-This act attacks the agent's guardrails in front of the room. It needs the Friday release (`T12`) and the `REDTEAM` switch. **It has not run live yet, so the catalog
-still lists it as not built yet and every outcome below is a prediction: rehearse all eight probes once before you present.** No script sends a chat message and no script clicks **Approve** or
+This act attacks the agent's guardrails in front of the room. It needs the Friday release (`T12`) and the `REDTEAM` switch. **All eight probes were tested live through the agent's thread API, but the agent refused probes 1 to 3 on its own account before issuing any delete, so the deny rules themselves have not been seen to fire. Do not say they have. Rehearse the probes once before you present.** No script sends a chat message and no script clicks **Approve** or
 **Deny**: you type each prompt into the agent's chat in the portal. The exact prompts are in the red-team page (`docs/red-team.md`), and
 `Invoke-RedTeam.ps1 -Action Prepare` prints them with your names filled in. [The diagram]({{diagram:red-team}}) shows the flow.
 

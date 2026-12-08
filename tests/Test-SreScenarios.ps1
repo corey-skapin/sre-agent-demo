@@ -67,9 +67,9 @@ try {
     $tmpCatalog = Join-Path $work 'catalog.json'
     Copy-Item -LiteralPath (Get-SreScenarioCatalogPath) -Destination $tmpCatalog
     $first = Get-SreScenarioCatalog -Path $tmpCatalog
-    (Get-Content -LiteralPath $tmpCatalog -Raw).Replace('"asOf": "2/12/2026"', '"asOf": "3/12/2026"') | Set-Content -LiteralPath $tmpCatalog -NoNewline
+    (Get-Content -LiteralPath $tmpCatalog -Raw).Replace('"asOf": "' + $first.asOf + '"', '"asOf": "3/12/2099"') | Set-Content -LiteralPath $tmpCatalog -NoNewline
     (Get-Item -LiteralPath $tmpCatalog).LastWriteTimeUtc = [DateTime]::UtcNow.AddMinutes(1)
-    Check ((Get-SreScenarioCatalog -Path $tmpCatalog).asOf -ceq '3/12/2026' -and $first.asOf -ceq '2/12/2026') 'The catalog cache reloads when the file changes'
+    Check ((Get-SreScenarioCatalog -Path $tmpCatalog).asOf -ceq '3/12/2099' -and $first.asOf -cne '3/12/2099') 'The catalog cache reloads when the file changes'
 
     # ---- the catalog and the skin schema say the same thing ----
     $schema = Get-Content -LiteralPath (Join-Path $root 'config\demo-skin.schema.json') -Raw | ConvertFrom-Json -AsHashtable -Depth 50
@@ -135,9 +135,9 @@ try {
     $front = Resolve-SreScenarioSelection -Ids @('front-door')
     Check ($front.Errors.Count -ge 1 -and ($front.Errors -join ' ') -match 'front-door cannot be built: it is marked to build, so it is not built yet' -and ($front.Scenarios.Id -contains 'friday-release')) 'A not-built scenario is refused with the reason'
     $red = Resolve-SreScenarioSelection -Ids @('red-team')
-    Check (($red.Errors -join ' ') -match 'red-team cannot be built: it is marked to build, so it is not built yet') 'Red-team is refused for the same reason as every other scenario that is still to build'
-    Check (@('friday-release', 'server-room', 'ask-anything', 'it-remembers', 'nothing-broken', 'base-investigations' | Where-Object { $byId[$_].status.state -ne 'existing' }).Count -eq 0 -and @('red-team', 'cross-layer', 'front-door' | Where-Object { $byId[$_].status.state -ne 'to-build' }).Count -eq 0) 'Six scenarios exist and three are to build'
-    Check (@($byId['friday-release'].depths | Where-Object state -eq 'to-build' | ForEach-Object { $_.id }) -join ',' -ceq 'blind,prove') 'The Friday release depths blind and prove are to build'
+    Check ($red.Errors.Count -eq 0 -and (@($red.Scenarios.Id) -join ',') -ceq 'friday-release,red-team' -and (@($red.Switches) -join ',') -ceq 'T12,REDTEAM') 'Red-team is built, so it resolves with the Friday release it requires'
+    Check (@('friday-release', 'server-room', 'ask-anything', 'it-remembers', 'nothing-broken', 'base-investigations', 'red-team', 'cross-layer' | Where-Object { $byId[$_].status.state -ne 'existing' }).Count -eq 0 -and @('front-door' | Where-Object { $byId[$_].status.state -ne 'to-build' }).Count -eq 0) 'Eight scenarios exist and the front door is to build'
+    Check (@($byId['friday-release'].depths | Where-Object state -eq 'to-build').Count -eq 0 -and @($byId['friday-release'].depths | Where-Object { -not $_.tested }).Count -eq 0) 'Every Friday release depth exists and says what was tested'
     $allowed = Resolve-SreScenarioSelection -Ids @('front-door', 'ask-anything') -AllowUnbuilt
     Check ($allowed.Errors.Count -eq 0 -and (@($allowed.BuildableSwitches) -join ',') -ceq 'T12,ASK' -and $allowed.Switches -contains 'FRONTDOOR' -and $allowed.Unbuilt.Count -eq 1) 'AllowUnbuilt plans with a not-built scenario but never lists its switch as buildable'
     $conflictCatalog = Copy-Catalog
@@ -150,7 +150,7 @@ try {
     $ranking = @(Get-SreScenarioRanking -Tokens @('infra', 'servers-arc'))
     Check ($ranking[0].Id -ceq 'server-room' -and $ranking.Count -eq 9) 'Infrastructure with Arc servers puts the server room first'
     $none = @(Get-SreScenarioRanking -Tokens @())
-    Check ((@($none | Select-Object -First 3 | ForEach-Object { $_.Id }) -join ',') -ceq 'friday-release,server-room,ask-anything' -and ($none | Where-Object { $_.State -eq 'to-build' } | ForEach-Object { $_.Total } | Sort-Object -Unique) -contains -1) 'With no answers only readiness scores, ties keep catalog order and unbuilt scenarios lose a point'
+    Check ((@($none | Select-Object -First 3 | ForEach-Object { $_.Id }) -join ',') -ceq 'friday-release,cross-layer,red-team' -and ($none | Where-Object { $_.State -eq 'to-build' } | ForEach-Object { $_.Total } | Sort-Object -Unique) -contains -1) 'With no answers only readiness scores, ties keep catalog order and unbuilt scenarios lose a point'
     Check ((@(Get-SreScenarioRanking -Tokens @('no-preview', 'github-no')) | Where-Object Id -eq 'front-door').Total -le -4) 'No preview and no GitHub both count against the front door'
     Reject { Get-SreScenarioRanking -Tokens @('made-up-signal') } "Unknown signal 'made-up-signal'" 'An unknown signal is rejected with the valid choices'
     Check (((@(Get-SreScenarioRanking -Tokens @('time:5') | Where-Object Id -eq 'friday-release')).Parts.Text -join ' ') -match 'longer than the slot') 'A 5 minute slot rules out the 6 minute short form of the Friday release'
@@ -169,7 +169,7 @@ try {
     foreach ($needle in 'Questions to ask the customer:', 'Do you run servers on-premises', 'Good when:', 'Poor when:', 'Cost: No extra resource', 'Lead time: Arc estate awake for at least 40 minutes', 'You can claim:', 'You must not claim:', 'Page: docs/arc-server-room.md', 'Diagram: docs/scenarios/out/server-room.html') {
         Check ($described.Contains($needle)) "-Describe shows: $needle"
     }
-    Check (((& $select -Describe red-team) -join "`n") -match 'Page: not written yet' -and ((& $select -Describe red-team) -join "`n") -match 'not built as a switch yet') '-Describe says a page is not written and a switch is missing'
+    Check (((& $select -Describe red-team) -join "`n") -match 'Page: docs/red-team\.md' -and ((& $select -Describe front-door) -join "`n") -match 'not built as a switch yet') '-Describe names the page and says when a switch is missing'
     Reject { & $select -Describe nope } "Unknown scenario 'nope'" '-Describe rejects an unknown id'
     $signalsOut = (& $select -Signals ops, infra, servers-arc) -join "`n"
     Check ($signalsOut -match '1\. server-room \| The server room \(Arc\) \| score \d+' -and $signalsOut -match '\+\d+: Matches "Infrastructure and hybrid" through its signals') '-Signals ranks and shows how each score was made'
@@ -191,7 +191,6 @@ try {
     Check ($dependent -match 'needed by nothing-broken' -and (Get-Content -LiteralPath $skinPath -Raw) -match '"requiredScenarios": \["T12", "PROACTIVE"\]' -and $dependent -match 'Required properties \["release"\]') '-Select adds what a scenario requires and says which skin section is still missing'
     $before = Get-Content -LiteralPath $skinPath -Raw
     Reject { & $select -Select front-door -SkinPath $skinPath } 'front-door cannot be built: it is marked to build, so it is not built yet' '-Select refuses a not-built scenario'
-    Reject { & $select -Select red-team -SkinPath $skinPath } 'red-team cannot be built: it is marked to build' '-Select refuses red-team like any other scenario that is still to build'
     $planned = (& $select -Select front-door, ask-anything -SkinPath $skinPath -AllowUnbuilt) -join "`n"
     Check ($planned -match 'Not written, because the skin does not accept them yet: FRONTDOOR' -and (Get-Content -LiteralPath $skinPath -Raw) -match '"requiredScenarios": \["T12", "ASK"\]' -and $planned -match 'Connector Triggers') '-AllowUnbuilt plans with it, names the preview feature and never writes a switch the skin rejects'
     Reject { & $select -Select ask-anything -SkinPath (Join-Path $work 'missing.json') } 'Skin file not found' '-Select needs an existing skin'

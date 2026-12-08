@@ -1,6 +1,6 @@
 ### The Friday release, blind depth: a bug nobody picked
 
-**Run live once, with a partly right result.** The first live run found the symptom and asked for the right rollback card, but its last messages did not name the file, the lines or the cause (`docs/friday-blind.md`, section "What is proven"). The instructions, closing check and grade that followed have not run live. Rehearse it again before you put it in front of a room, and leave the rollback beat above as your fallback.
+**Tested live, with a partly right result.** The first live run found the symptom exactly and asked for the right rollback card, but its last messages did not name the file, the line or the retry as the cause (`docs/friday-blind.md`, section "What is proven"). The bank is public, so sealed means not shown during the run. The instructions, closing check and grade added since are built, not yet re-run live. Rehearse it before you put it in front of a room, and leave the rollback beat above as your fallback.
 
 Use this instead of the rollback beat's `Invoke-FridayRelease.ps1`. The release is a build picked at random from a sealed bank of subtle regressions, so neither you nor the room knows what is wrong. Your AI tool runs every command; you click **Approve** and you say the reveal.
 

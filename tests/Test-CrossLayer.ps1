@@ -45,11 +45,11 @@ try {
     $names = Get-SreCrossLayerName -Skin $skin -SubscriptionId $subscription
     $slot = @(Get-SreSlot | Where-Object Id -CEQ 'cross-layer')[0]
 
-    # --- The slot's files are real, and the catalog still says to-build -----------------------------------------------------------------
+    # --- The slot's files are real, and the catalog says existing -----------------------------------------------------------------
     Check ((Read-Lf 'scripts\Invoke-CrossLayer.ps1') -notmatch 'is not built yet' -and (Read-Lf 'scripts\lib\SreCrossLayer.psm1') -notmatch 'is not built yet' -and (Read-Lf 'docs\t13-cross-layer.md') -notmatch 'Not built yet') 'The runner, the module and the page are not stubs'
-    Check (-not $slot.Built -and (Get-SreScenarioForSwitch -Switch 'T13').status.state -ceq 'to-build') 'The catalog still says to-build: the flip waits for the live window'
+    Check ($slot.Built -and (Get-SreScenarioForSwitch -Switch 'T13').status.state -ceq 'existing') 'The catalog says existing'
     $fragment = Read-Lf 'config\runsheet\cross-layer.md'
-    Check ($fragment -match 'Invoke-CrossLayer\.ps1 -Action Start' -and $fragment -match 'Approve' -and $fragment -match 'not built yet' -and $fragment.Contains('{{diagram:cross-layer}}')) 'The runsheet fragment has the steps and the Approve click, and still says not built yet and links the diagram, as the catalog rule for a to-build scenario requires'
+    Check ($fragment -match 'Invoke-CrossLayer\.ps1 -Action Start' -and $fragment -match 'Approve' -and $fragment.Contains('{{diagram:cross-layer}}')) 'The runsheet fragment has the steps and the Approve click and links the diagram'
     $page = Read-Lf 'docs\t13-cross-layer.md'
     foreach ($heading in 'What you will show', 'What is proven', 'Seen in the live run', 'Not measured', 'The start race', 'The code layer needs the GitHub sign-in', 'New grant') { Check ($page -match [regex]::Escape($heading)) "The page has the section '$heading'" }
     Check ($page -match 'Private DNS Zone Contributor' -and $page -notmatch '\u2014') 'The page names the role of the new grant and uses no em dash'
@@ -227,7 +227,7 @@ try {
         if ($joined -like "identity show --ids $($names.orderIdentityId) --query clientId*") { return $orderClient }
         if ($joined -like 'identity show --ids *-uami --query principalId*') { return $principal }
         if ($joined -like 'monitor log-analytics workspace show*') { return $(if ($s.telemetryOk) { '00000000-0000-0000-0000-000000000012' } else { & $fail 'workspace not readable'; '' }) }
-        if ($joined -like 'monitor log-analytics query*') { return $(if ($joined -match 'AppDependencies') { (& $json @(@{ total = 12; failed = 0 })) } else { (& $json @(@{ kind = 'http'; target = $names.storageHost; code = '403'; n = 4 })) }) }
+        if ($joined -like 'monitor log-analytics query*') { return $(if ($joined -match 'AppDependencies') { (& $json @(@{ total = 12; failed = 0 })) } else { (& $json @(@{ failureKind = 'http'; target = $names.storageHost; code = '403'; n = 4 })) }) }
         if ($joined -like 'rest --method get --url *roleAssignments*') {
             $scope = [regex]::Match($joined, 'management\.azure\.com(?<scope>/\S+?)/providers/Microsoft\.Authorization/roleAssignments').Groups['scope'].Value
             $items = @(if ($s.grants[$scope]) { @{ id = "$scope/providers/Microsoft.Authorization/roleAssignments/g1"; name = 'g1'; properties = @{ principalId = $principal; scope = $scope; roleDefinitionId = "/providers/Microsoft.Authorization/roleDefinitions/$zoneRole" } } })
