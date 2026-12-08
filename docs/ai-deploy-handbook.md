@@ -1,7 +1,9 @@
 # Deploy handbook - optional SRE layer
 
-Use this after standalone `arc-demo` is active. This repo adds SRE without editing
-the Arc checkout or redeploying its workloads. Your AI tool can follow this page for
+Use this after standalone `arc-demo` is active. If you have no estate yet, deploy
+arc-demo's [lean preset](https://github.com/corey-skapin/arc-demo/blob/main/docs/lean-base.md)
+(no VMs) or its full estate with the arc-demo repo first; see [the lean base](standalone-base.md).
+This repo adds SRE without editing the Arc checkout or redeploying its workloads. Your AI tool can follow this page for
 you, and the steps are the same if you run them yourself. It is a reference, not
 the presentation script: [the docs map](README.md) has the reading order.
 

@@ -75,7 +75,9 @@ Your AI tool checks all of this with you; the list is here so nothing surprises 
 [Getting started](docs/getting-started.md) has the details.
 
 - The `arc-demo` estate, deployed and **Active**, from its own repo. This repo never
-  deploys, changes or removes it.
+  deploys, changes or removes it. If you only want the SRE demo, deploy arc-demo's
+  [lean preset](https://github.com/corey-skapin/arc-demo/blob/main/docs/lean-base.md)
+  (no VMs) under the same name prefix; `server-room` and `base-investigations` need the full estate.
 - An Azure tenant and subscription where you can create resources and role
   assignments, and where the SRE Agent is offered in your region (Australia East is
   the default).
