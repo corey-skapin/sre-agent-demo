@@ -6,16 +6,20 @@
 .DESCRIPTION
     Prepare  Checks the dependency Deploy-TicketingWorkload.ps1 built (the network, the storage account behind its private endpoint, the zone), puts the DNS
              link back if it is missing, attaches the order identity to the web app, sets the order-store settings, points the app at a release that has the
-             order store (-AppVersion) and proves checkouts succeed. Nothing is created that the deploy did not already create.
-    Start    Checks the app, the link, the alert and the agent, starts background checkout traffic, waits a baseline, then deletes the link: the one planted fault.
-             Every resource stays Succeeded and checkout starts failing.
-    Status   Reads the link, the app, the traffic, the alert and the agent's thread. It prints each pending card in full and says whether it is exactly the one
-             allowed action (create the missing link) and nothing else. It never approves anything: a person clicks Approve in the SRE portal.
+             order store (-AppVersion) and proves checkouts succeed, then a warm-up of -WarmUpCount consecutive healthy checkouts over about -WarmUpSeconds, so the
+             app is past its cold start before Start. Nothing is created that the deploy did not already create.
+    Start    Checks the app, the link, the agent and that the checkout-failure alert is not still Fired (a Fired alert opens no thread for the real fault, so Start
+             refuses, or with -WaitForAlertResolve waits up to 25 min for it to resolve). Then starts background checkout traffic, waits a baseline and deletes the
+             link: the one planted fault. Every resource stays Succeeded and checkout starts failing.
+    Status   Reads the link, the app, the traffic, the alert and the agent's threads. It reads the live threads first and the run record second, so a pending card
+             is always reported. It prints each pending card in full and says whether it is exactly the one allowed action (create the missing link) and nothing
+             else. It also says whether the next Start would be clean. It never approves anything: a person clicks Approve in the SRE portal.
     Reset    Stops the traffic and puts the link back (unless the approved card already did). -DeleteThreads removes this run's threads, and any stale card with them.
-             -RestoreFridayRelease also removes the order-store settings and puts the app back on the Friday release's last good version.
+             -RestoreFridayRelease also removes the order-store settings and puts the app back on the Friday release's last good version. It ends by saying whether
+             the next Start would be clean.
 
     Use -WhatIf on Prepare, Start or Reset to see what would happen without changing anything. A write that times out is read back, never replayed.
-    None of this has run against a live subscription: see docs/t13-cross-layer.md for what is and is not proven.
+    The scenario has run live once; the start-race guards (warm-up, alert check) have not. See docs/t13-cross-layer.md for what is and is not proven.
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
@@ -47,6 +51,14 @@ param(
 
     [switch]$RestartApp,
 
+    [switch]$WaitForAlertResolve,
+
+    [ValidateRange(1, 50)]
+    [int]$WarmUpCount = 10,
+
+    [ValidateRange(0, 600)]
+    [int]$WarmUpSeconds = 60,
+
     [switch]$DeleteThreads,
 
     [switch]$RestoreFridayRelease
@@ -63,6 +75,7 @@ Import-Module (Join-Path $PSScriptRoot 'lib\SreScenarios.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'lib\SreDataPlane.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'lib\SreFridayRelease.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'lib\SreCrossLayer.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'lib\SreCrossLayerLive.psm1') -Force
 
 $skin = Get-DemoSkin -Path $SkinPath -RepoRoot $repoRoot
 if (-not (Test-SreReleaseScenario -Skin $skin)) { throw 'This skin does not require T12. See docs/t12-friday-release.md.' }
@@ -74,6 +87,8 @@ $agentGroup = "rg-$($skin.azure.namePrefix)-sre"
 $agentName = [string]$skin.labels.agentName
 $packageUrl = Get-SreReleasePackageUrl -Settings $release -Version $AppVersion
 $orderSettingNames = @('ORDER_STORE_ACCOUNT_URL', 'ORDER_STORE_CONTAINER', 'ORDER_STORE_CLIENT_ID')
+$alertWaitMinutes = 25
+$persistRecord = $true
 
 function Write-Line {
     # Progress text for the person running this, on the information stream so it can be captured and silenced.
@@ -109,21 +124,34 @@ function Read-Source {
     $summary = Get-SreReleaseSummary -HostName $Run.host
     $since = if ($Run.events.ContainsKey('linkRemoved')) { [string]$Run.events.linkRemoved } else { [string]$Run.startedUtc }
     $traffic = Read-FridayTraffic -LogPath $Run.trafficLog -Since $since
-    $alerts = Get-FridayAlertObservation -Alerts (Get-FridayAlerts -SubscriptionId $SubscriptionId -Settings $release) -Since $since -AlertTitle $release.alertTitle
+    $rawAlerts = Get-FridayAlerts -SubscriptionId $SubscriptionId -Settings $release
+    $alerts = Get-FridayAlertObservation -Alerts $rawAlerts -Since $since -AlertTitle $release.alertTitle
+    $alertState = ConvertTo-CrossLayerAlertState -Alerts $rawAlerts -AlertTitle $release.alertTitle
     $thread = $null
     $messages = @()
-    if ($Context -and $Run.events.ContainsKey('linkRemoved')) {
-        $thread = Get-FridayThreadObservation -Threads (Get-SreThreads -Context $Context -Top 30) -Since $since -AlertTitle $release.alertTitle
-        if ($thread.id) { $messages = @((Get-SreThreadMessages -Context $Context -ThreadId $thread.id).Messages) }
+    $liveMessages = $null
+    if ($Context) {
+        # The threads are read live, whatever the record says. Cards are taken from every matching thread of the last day; the timeline only from this run's.
+        $reader = { param($id) @((Get-SreThreadMessages -Context $Context -ThreadId $id).Messages) }.GetNewClosure()
+        $live = Get-CrossLayerLiveThread -Threads (Get-SreThreads -Context $Context -Top 30) -Since $since -AlertTitle $release.alertTitle -ReadMessages $reader
+        $liveMessages = $live.liveMessages
+        if ($Run.events.ContainsKey('linkRemoved')) { $thread = $live.thread; $messages = $live.messages }
     }
     $version = if ($summary.reachable -and $summary.status -eq 200 -and $summary.version) { [string]$summary.version } else { $null }
-    [pscustomobject]@{ summary = $summary; version = $version; traffic = $traffic; alerts = $alerts; thread = $thread; messages = $messages; linkPresent = $linkPresent }
+    [pscustomobject]@{ summary = $summary; version = $version; traffic = $traffic; alerts = $alerts; alertState = $alertState; thread = $thread; messages = $messages; liveMessages = $liveMessages; cardsSince = $since; linkPresent = $linkPresent }
+}
+
+function Write-StartReadiness {
+    # Whether the next Start would be clean: the checkout-failure alert must not be Fired, or the real fault opens no thread and no card.
+    param($AlertState)
+    if ($AlertState.fired) { Write-Warning "Next Start: it would be refused until the alert resolves (or use -WaitForAlertResolve). $($AlertState.message)" }
+    else { Write-Line 'Next Start: the checkout-failure alert is not Fired, so a start would be clean.' }
 }
 
 function Merge-Observation {
     param([Collections.IDictionary]$Run, $Sources)
-    $new = Merge-CrossLayerObservation -Run $Run -Names $names -Traffic $Sources.traffic -Alerts $Sources.alerts -Thread $Sources.thread -Messages $Sources.messages -LinkPresent ([bool]$Sources.linkPresent) -SubscriptionId $SubscriptionId
-    Save-CrossLayerRun -RepoRoot $repoRoot -Run $Run
+    $new = Merge-CrossLayerObservation -Run $Run -Names $names -Traffic $Sources.traffic -Alerts $Sources.alerts -Thread $Sources.thread -Messages $Sources.messages -LiveMessages $Sources.liveMessages -CardsSinceUtc $Sources.cardsSince -LinkPresent ([bool]$Sources.linkPresent) -SubscriptionId $SubscriptionId
+    if ($persistRecord) { Save-CrossLayerRun -RepoRoot $repoRoot -Run $Run }
     return $new
 }
 
@@ -170,6 +198,7 @@ switch ($Action) {
             "web app identity: $(if ($identity.attached) { 'order identity attached' } else { 'attach the order identity' })"
             "app settings that differ: $(if ($state.differ.Count) { $state.differ -join ', ' } else { 'none' }) (release $AppVersion)"
             "checkout: prove 5 consecutive successes (up to $HealthyTimeoutMinutes min while the app's role starts to work)"
+            "warm-up: prove $WarmUpCount consecutive healthy checkouts over about $WarmUpSeconds s after the last restart, so a cold-start failure cannot fire the alert before the real fault"
         ) | ForEach-Object { Write-Line "  $_" }
         if (-not $PSCmdlet.ShouldProcess($names.appName, 'Prepare the cross-layer scenario (link, identity, settings, release) and prove checkout')) { return }
         if (-not $linkPresent) { Restore-CrossLayerLink -SubscriptionId $SubscriptionId -Names $names | ForEach-Object { Write-Line "DNS link: $($_.detail)" } }
@@ -190,9 +219,17 @@ switch ($Action) {
             throw "Checkout is not healthy after $HealthyTimeoutMinutes min (last statuses: $($statuses -join ',')). Look at the exceptions' dependency, failureKind, target and errorCode in Application Insights. A 403 or 500 right after Prepare is usually the web app's storage role not working yet; do not Start until it passes."
         }
         Write-Line 'Checkout is healthy: 5 of 5 returned 200.'
+        Write-Line "Warm-up: $WarmUpCount consecutive healthy checkouts over about $WarmUpSeconds s (the app is not restarted again after this)..."
+        $warm = Invoke-CrossLayerWarmUp -HostName $hostName -Count $WarmUpCount -Seconds $WarmUpSeconds
+        if (-not $warm.ok) {
+            throw "Warm-up failed: checkout $($warm.statuses.Count) of $WarmUpCount returned $($warm.statuses[-1]) after $($warm.healthy) healthy (statuses: $($warm.statuses -join ',')). The app is not ready, and a failure now can fire the checkout-failure alert before the real fault does. Do not Start: run -Action Prepare again, and read the alert with -Action Status."
+        }
+        Write-Line "Warm-up passed: $($warm.healthy) of $($warm.requested) returned 200."
         $telemetry = Get-CrossLayerTelemetry -SubscriptionId $SubscriptionId -Names $names -Minutes 15
         if ($telemetry.available -and $telemetry.dependency) { Write-Line "Telemetry (lags a few minutes): order-store calls $($telemetry.dependency.total), failed $($telemetry.dependency.failed)." }
         else { Write-Line "Telemetry for the order store is not visible yet$(if ($telemetry.detail) { " ($($telemetry.detail))" }). It lags a few minutes: check again with -Action Status before you Start." }
+        try { Write-StartReadiness -AlertState (Get-CrossLayerAlertState -SubscriptionId $SubscriptionId -Settings $release) }
+        catch { Write-Warning "The alert state could not be read ($($_.Exception.Message)); Start reads it again and refuses if it cannot." }
         Write-Line 'Next: Invoke-CrossLayer.ps1 -Action Start (the agent must be Active and the Friday alert rule enabled).'
     }
     'Start' {
@@ -213,9 +250,19 @@ switch ($Action) {
         if (@($states.Values | Where-Object { $_ }).Count -ne 1) { throw "Exactly one alert rule must be enabled, or one failure opens two threads. States: $(($states.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join ', ')." }
         try { $null = New-SreDataContext -SubscriptionId $SubscriptionId -TenantId $TenantId -ResourceGroupName $agentGroup -AgentName $agentName }
         catch { throw "The SRE agent is not ready, so the fault would go unnoticed: $($_.Exception.Message) Wake it with Deploy-SreAgent.ps1 and check Test-SreReadiness.ps1 -DesiredState Active first." }
-        if ($state.differ.Count) { Write-Line "The app settings that differ and will be set so the order write path is hit: $($state.differ -join ', ')." }
-        if (-not $PSCmdlet.ShouldProcess($names.appName, "Start traffic, wait $BaselineMinutes min, then delete the DNS link $($names.linkName) from $($names.privateDnsZoneName)")) { return }
-        $null = Set-CrossLayerAppSetting -SubscriptionId $SubscriptionId -Names $names -State $state -ClientId $identity.clientId -PackageUrl $packageUrl
+        if ($state.differ.Count) { throw "These app settings differ from what Prepare sets: $($state.differ -join ', '). Setting them restarts the app, and a cold start can fail a checkout and fire the alert before the real fault. Run -Action Prepare first; it ends with a warm-up." }
+        $alertState = $null
+        try { $alertState = Get-CrossLayerAlertState -SubscriptionId $SubscriptionId -Settings $release }
+        catch { throw "The checkout-failure alert's state could not be read ($($_.Exception.Message)), so a clean start cannot be shown. Nothing was changed." }
+        if ($alertState.fired -and -not $WaitForAlertResolve) {
+            throw "Nothing was changed: $($alertState.message) Wait for it to resolve and run Start again, or run Start with -WaitForAlertResolve to wait up to $alertWaitMinutes min for it."
+        }
+        if ($alertState.fired) { Write-Line "The checkout-failure alert is Fired (since $(([DateTimeOffset]::Parse($alertState.firedUtc, [Globalization.CultureInfo]::InvariantCulture)).ToString('HH:mm:ss'))Z). Start will wait up to $alertWaitMinutes min for it to resolve before it does anything." }
+        if (-not $PSCmdlet.ShouldProcess($names.appName, "$(if ($alertState.fired) { "Wait up to $alertWaitMinutes min for the alert to resolve, then start" } else { 'Start' }) traffic, wait $BaselineMinutes min, then delete the DNS link $($names.linkName) from $($names.privateDnsZoneName)")) { return }
+        if ($alertState.fired) {
+            $null = Wait-CrossLayerAlertResolve -SubscriptionId $SubscriptionId -Settings $release -TimeoutMinutes $alertWaitMinutes -Log { param($text) Write-Line $text }
+            Write-Line 'The alert has resolved: Start goes on.'
+        }
         $run = New-CrossLayerRun -RepoRoot $repoRoot -Names $names -HostName $hostName -AppVersion $AppVersion
         $traffic = Start-FridayTraffic -RepoRoot $repoRoot -AppUrl "https://$hostName" -LogPath $run.trafficLog
         $run.trafficPid = $traffic.pid
@@ -258,7 +305,14 @@ switch ($Action) {
     }
     'Status' {
         $run = Read-RunRecord
-        if (-not $run) { throw 'No run is recorded. Start one with -Action Start.' }
+        if (-not $run) {
+            # No record is no reason to hide what is live: read the link, the alert and the threads, and report any card that waits.
+            Write-Line 'No run is recorded; this is what is live now. Start one with -Action Start.'
+            $run = New-CrossLayerRun -RepoRoot $repoRoot -Names $names -HostName (Get-SreReleaseAppHost -SubscriptionId $SubscriptionId -Settings $release) -AppVersion $AppVersion
+            $run.state = 'none'
+            $run.startedUtc = [DateTimeOffset]::UtcNow.AddHours(-24).ToString('o')
+            $persistRecord = $false
+        }
         $context = Get-OptionalContext
         $deadline = [DateTime]::UtcNow.AddMinutes($TimeoutMinutes)
         do {
@@ -266,18 +320,20 @@ switch ($Action) {
             foreach ($name in (Merge-Observation -Run $run -Sources $sources)) {
                 Write-Line ("{0}Z  {1}" -f ([DateTimeOffset]::Parse($run.events[$name], [Globalization.CultureInfo]::InvariantCulture)).ToString('HH:mm:ss'), $name)
             }
-            $waiting = @($run.cards.Values | Where-Object { $_.pendingUtc -and -not $_.finalStatus }).Count
+            $waiting = @(Get-CrossLayerPendingCard -Run $run).Count
             if (-not $Wait -or $waiting -gt 0 -or [DateTime]::UtcNow -ge $deadline) { break }
             Start-Sleep -Seconds 10
         } while ($true)
         Format-CrossLayerRun -Run $run -Traffic $sources.traffic -ServingVersion $sources.version -LinkPresent $sources.linkPresent | ForEach-Object { Write-Line $_ }
+        Write-Line "Alert: $($sources.alertState.message)"
+        if ($run.state -ne 'running') { Write-StartReadiness -AlertState $sources.alertState }
         $telemetry = Get-CrossLayerTelemetry -SubscriptionId $SubscriptionId -Names $names -Minutes 30
         if ($telemetry.available) {
             Write-Line "Telemetry, last 30 min (lags a few minutes): order-store calls $(if ($telemetry.dependency) { "$($telemetry.dependency.total), failed $($telemetry.dependency.failed)" } else { 'none seen' })."
             foreach ($failure in $telemetry.failures) { Write-Line "  failure kind=$($failure.kind) target=$($failure.target) code=$($failure.code) x$($failure.n)" }
         } else { Write-Line "Telemetry is not available from here ($($telemetry.detail))." }
         if ($waiting -gt 0) {
-            $pending = @($run.cards.Values | Where-Object { $_.pendingUtc -and -not $_.finalStatus })
+            $pending = @(Get-CrossLayerPendingCard -Run $run)
             if (@($pending | Where-Object { -not $_.exact }).Count) { Write-Warning 'A pending card is NOT exactly the one allowed action. Read its text above. Do not approve it; Deny it.' }
             else { Write-Line 'An Approve card is waiting and it is exactly the one allowed action. A person reads it, then clicks Approve in the SRE portal. This script never approves.' }
         } elseif ($Wait) { Write-Warning "No Approve card appeared within $TimeoutMinutes min." }
@@ -337,6 +393,15 @@ switch ($Action) {
             $directory = Get-CrossLayerDirectory -RepoRoot $repoRoot
             Move-Item -LiteralPath (Join-Path $directory 'current.json') -Destination (Join-Path $directory "run-$($run.runId).json") -Force
         }
-        Write-Line "Reset complete: DNS link restored, $deleted thread(s) deleted. The next run starts clean."
+        Write-Line "Reset complete: DNS link restored, $deleted thread(s) deleted."
+        if ($context) {
+            try {
+                $reader = { param($id) @((Get-SreThreadMessages -Context $context -ThreadId $id).Messages) }.GetNewClosure()
+                $left = @(Get-FridayCards -Messages (Get-CrossLayerLiveThread -Threads (Get-SreThreads -Context $context -Top 50) -Since ([DateTimeOffset]::UtcNow.AddHours(-24).ToString('o')) -AlertTitle $release.alertTitle -ReadMessages $reader).liveMessages | Where-Object { $_.status -eq 'Pending' })
+                if ($left.Count) { Write-Warning "$($left.Count) Approve card(s) still wait in the agent's threads from the last day. They are stale: Deny them in the portal, never approve them. -DeleteThreads removes this run's threads and their cards." }
+            } catch { Write-Warning "The agent's threads could not be checked for waiting cards ($($_.Exception.Message))." }
+        }
+        try { Write-StartReadiness -AlertState (Get-CrossLayerAlertState -SubscriptionId $SubscriptionId -Settings $release) }
+        catch { Write-Warning "The alert state could not be read ($($_.Exception.Message)); run -Action Status to see whether the next Start would be clean." }
     }
 }

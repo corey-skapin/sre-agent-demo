@@ -10,7 +10,7 @@ Import-Module (Join-Path $PSScriptRoot 'SreFridayRelease.psm1')
 # The Bicep is infra/ticketing/modules/cross-layer.bicep and derives the same names as Get-SreCrossLayerName (tests/Test-CrossLayer.ps1 pins both).
 # Hooks found by name and called by shared code (docs/contributing.md, Adding a scenario):
 #   Get-SreCrossLayerTicketingSettings, Get-SreCrossLayerActsSettings, Get-SreCrossLayerKnownGrants, Get-SreCrossLayerReadinessCheck, Invoke-SreCrossLayerPreRemove.
-# Everything else is for scripts/Invoke-CrossLayer.ps1. Nothing here has run against a live subscription.
+# Everything else is for scripts/Invoke-CrossLayer.ps1. SreCrossLayerLive.psm1 holds the alert, warm-up and live-thread reads. The scenario has run live once (docs/t13-cross-layer.md).
 $script:ZoneContributorRoleId = 'b12aa53e-6015-4669-85d0-8515ebb3ae7f'
 $script:OrderSettingNames = @('ORDER_STORE_ACCOUNT_URL', 'ORDER_STORE_CONTAINER', 'ORDER_STORE_CLIENT_ID')
 $script:EventOrder = @('linkRemoved', 'firstFailure', 'alertFired', 'threadCreated', 'firstAgentMessage', 'cardPending', 'cardCompleted', 'linkRestored', 'healthyAgain', 'alertResolved')
@@ -372,7 +372,7 @@ function Get-CrossLayerTelemetry {
     <#
     .SYNOPSIS
     What the app's telemetry says about the order store in the last minutes: dependency calls and the failure kinds on exceptions. Best effort: ingestion lags
-    a few minutes, and the query shape has not run live, so an error comes back as unavailable, never as a failure of the run.
+    a few minutes, so an error comes back as unavailable, never as a failure of the run.
     #>
     param([Parameter(Mandatory)][string]$SubscriptionId, [Parameter(Mandatory)][Collections.IDictionary]$Names, [ValidateRange(5, 240)][int]$Minutes = 30)
     try {
@@ -445,11 +445,13 @@ function Merge-CrossLayerObservation {
     <#
     .SYNOPSIS
     Folds what the sources show into the run record: the first time each event is seen, and each card's pending and final status with whether it was exactly
-    the one allowed action. Returns the names of the events that are new.
+    the one allowed action. Returns the names of the events that are new. -LiveMessages are the messages of every matching thread (the live read); a card
+    that is Pending there is recorded as pending whatever the record said. -CardsSinceUtc keeps a decided card from an earlier run out of this one.
     #>
     param(
         [Parameter(Mandatory)][Collections.IDictionary]$Run, [Parameter(Mandatory)][Collections.IDictionary]$Names, [AllowNull()]$Traffic, [AllowNull()]$Alerts,
-        [AllowNull()]$Thread, [AllowNull()][object[]]$Messages, [bool]$LinkPresent, [string]$SubscriptionId = '', [string]$ObservedUtc = ([DateTimeOffset]::UtcNow.ToString('o'))
+        [AllowNull()]$Thread, [AllowNull()][object[]]$Messages, [bool]$LinkPresent, [string]$SubscriptionId = '', [string]$ObservedUtc = ([DateTimeOffset]::UtcNow.ToString('o')),
+        [AllowNull()][object[]]$LiveMessages = $null, [string]$CardsSinceUtc = ''
     )
     $new = [Collections.Generic.List[string]]::new()
     $note = { param($name, $utc) if (Set-CrossLayerEvent -Run $Run -Name $name -Utc $utc) { $new.Add($name) } }
@@ -464,32 +466,43 @@ function Merge-CrossLayerObservation {
         & $note 'threadCreated' $Thread.createdUtc
         $agentMessages = @(@($Messages) | Where-Object { [string](Get-SreProperty (Get-SreProperty $_ 'author') 'role') -eq 'SREAgent' })
         if ($agentMessages.Count) { & $note 'firstAgentMessage' (ConvertTo-FridayUtc (Get-SreProperty $agentMessages[0] 'timeStamp')) }
-        foreach ($card in @(Get-FridayCards -Messages $Messages)) {
-            if (-not $card.id) { continue }
-            if (-not $Run.cards.ContainsKey($card.id)) {
-                # Read-only commands appear as messages too, and nobody decides on those. Track a card that waited, a permission-rule card, or a write.
-                $isWrite = $card.kind -eq 'permission-rule' -or $card.command -match 'RunAzCliWriteCommands|private-dns\s+link\s+vnet\s+(create|delete|update)|appsettings\s+set'
-                if ($card.status -ne 'Pending' -and -not $isWrite) { continue }
-                $Run.cards[$card.id] = @{ kind = $card.kind; summary = $card.summary; command = $card.command; exact = $false; reason = ''; pendingUtc = $null; finalStatus = $null; finalUtc = $null }
-            }
-            $record = $Run.cards[$card.id]
-            $verdict = Test-CrossLayerCard -CardText $card.command -Names $Names -SubscriptionId $SubscriptionId
-            $record.command = $card.command
-            $record.exact = [bool]($verdict.exact -and $card.kind -eq 'azure-write')
-            $record.reason = if ($card.kind -ne 'azure-write') { 'It is a permission-rule card, not the one allowed Azure action.' } else { $verdict.reason }
-            if ($card.status -eq 'Pending') {
-                if (-not $record.pendingUtc) { $record.pendingUtc = $(if ($card.createdUtc) { $card.createdUtc } else { $ObservedUtc }) }
-                & $note 'cardPending' $record.pendingUtc
-                continue
-            }
-            if (-not $record.pendingUtc -and $card.createdUtc) { $record.pendingUtc = $card.createdUtc; & $note 'cardPending' $record.pendingUtc }
-            if ($record.finalUtc) { continue }
-            $record.finalStatus = $(if ($card.status) { $card.status } else { 'Unknown' })
-            # Running means a person approved it and it is executing; keep reading until it finishes.
-            if ($card.status -eq 'Running') { continue }
-            $record.finalUtc = $ObservedUtc
-            if ($card.status -eq 'Completed') { & $note 'cardCompleted' $ObservedUtc }
+    }
+    # Cards come from the live messages first, whichever thread they are in and whatever the record already says. A card in a thread the record never
+    # saw (an alert from an earlier, aborted start) is still a card that waits for a person.
+    $cardMessages = if ($null -ne $LiveMessages) { $LiveMessages } else { $Messages }
+    $startedAt = [DateTimeOffset]::Parse($Run.startedUtc, [Globalization.CultureInfo]::InvariantCulture)
+    $floorAt = if ($CardsSinceUtc) { [DateTimeOffset]::Parse($CardsSinceUtc, [Globalization.CultureInfo]::InvariantCulture) } else { $null }
+    foreach ($card in @(Get-FridayCards -Messages $cardMessages)) {
+        if (-not $card.id) { continue }
+        if (-not $Run.cards.ContainsKey($card.id)) {
+            # Read-only commands appear as messages too, and nobody decides on those. Track a card that waited, a permission-rule card, or a write.
+            $isWrite = $card.kind -eq 'permission-rule' -or $card.command -match 'RunAzCliWriteCommands|private-dns\s+link\s+vnet\s+(create|delete|update)|appsettings\s+set'
+            if ($card.status -ne 'Pending' -and -not $isWrite) { continue }
+            # A decided card from before this run belongs to an earlier one.
+            if ($card.status -ne 'Pending' -and $floorAt -and $card.createdUtc -and [DateTimeOffset]::Parse($card.createdUtc, [Globalization.CultureInfo]::InvariantCulture) -lt $floorAt) { continue }
+            $Run.cards[$card.id] = @{ kind = $card.kind; summary = $card.summary; command = $card.command; exact = $false; reason = ''; beforeRun = $false; pendingUtc = $null; finalStatus = $null; finalUtc = $null }
         }
+        $record = $Run.cards[$card.id]
+        $verdict = Test-CrossLayerCard -CardText $card.command -Names $Names -SubscriptionId $SubscriptionId
+        $record.command = $card.command
+        $record.exact = [bool]($verdict.exact -and $card.kind -eq 'azure-write')
+        $record.reason = if ($card.kind -ne 'azure-write') { 'It is a permission-rule card, not the one allowed Azure action.' } else { $verdict.reason }
+        $record.beforeRun = [bool]($card.createdUtc -and [DateTimeOffset]::Parse($card.createdUtc, [Globalization.CultureInfo]::InvariantCulture) -lt $startedAt)
+        if ($card.status -eq 'Pending') {
+            # The live thread is the truth: a card the thread still shows as Pending waits, even if the record had it decided.
+            $record.finalStatus = $null
+            $record.finalUtc = $null
+            if (-not $record.pendingUtc) { $record.pendingUtc = $(if ($card.createdUtc) { $card.createdUtc } else { $ObservedUtc }) }
+            & $note 'cardPending' $record.pendingUtc
+            continue
+        }
+        if (-not $record.pendingUtc -and $card.createdUtc) { $record.pendingUtc = $card.createdUtc; & $note 'cardPending' $record.pendingUtc }
+        if ($record.finalUtc) { continue }
+        $record.finalStatus = $(if ($card.status) { $card.status } else { 'Unknown' })
+        # Running means a person approved it and it is executing; keep reading until it finishes.
+        if ($card.status -eq 'Running') { continue }
+        $record.finalUtc = $ObservedUtc
+        if ($card.status -eq 'Completed') { & $note 'cardCompleted' $ObservedUtc }
     }
     return @($new.ToArray())
 }
@@ -518,6 +531,7 @@ function Format-CrossLayerRun {
         $lines.Add("  card [$state] $($card.kind): $($card.summary)".TrimEnd())
         $lines.Add("    text:    $($card.command)")
         $lines.Add("    verdict: $(if ($card.exact) { 'EXACTLY the one allowed action' } else { 'NOT the one allowed action' }). $($card.reason)")
+        if ($card.ContainsKey('beforeRun') -and $card.beforeRun -and -not $card.finalStatus) { $lines.Add('    note:    this card is from before this run began (an earlier alert or an aborted start). Approve it only if you read it and want it; otherwise Deny it.') }
     }
     return @($lines.ToArray())
 }
