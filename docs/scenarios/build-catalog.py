@@ -76,8 +76,9 @@ for s in scenarios:
         if depths and not st.get("depth"): errors.append(f"{sid}/{st['id']}: scenario has depths but step has none")
     if s["status"]["state"] == "existing" and not any(d["state"] == "to-build" for d in s.get("depths", [])) and any(st["evidence"] == "not-built" for st in s["steps"]):
         errors.append(f"{sid}: an existing scenario has not-built steps but no to-build depth")
-    if re.search(r"\d{1,2}/\d{1,2}/\d{4}|\b(November|December)\b|\b(once|twice|five times|ran live|run live)\b", s["status"]["summary"], re.I):
-        errors.append(f"{sid}: status.summary carries run history; keep that in docs/status-and-evidence.md")
+    for text_field in [("status.summary", s["status"]["summary"])] + [(f"depth {d['id']} tested", d["tested"]) for d in s.get("depths", [])]:
+        if re.search(r"\d{1,2}/\d{1,2}/\d{4}|\b(November|December)\b|\b(once|twice|five times|ran live|run live)\b", text_field[1], re.I):
+            errors.append(f"{sid}: {text_field[0]} carries run history; keep that in docs/status-and-evidence.md")
     for i in s["value"]["impressive"]:
         if i["test"] not in tests: errors.append(f"{sid}: unknown impressive test {i['test']}")
     for k in ("requires", "worksBestWith", "conflicts"):

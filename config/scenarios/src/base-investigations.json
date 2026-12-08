@@ -6,14 +6,14 @@
   "switches": ["T09", "SQL"],
   "status": {
     "state": "existing",
-    "summary": "The Container App investigation (with a Review-approved repair) and the SQL lock timeout investigation (read-only, no repair). The LOB investigation moved into the server room.",
+    "summary": "Built and rehearsed in earlier rehearsals; not re-run in the latest live window (the Arc estate was torn down). The Container App investigation (with a Review-approved repair) and the SQL lock timeout investigation (read-only, no repair). The LOB investigation moved into the server room.",
     "preview": false,
     "newInV2": false
   },
   "depths": [
-    { "id": "container-app", "name": "Container App crash (T09)", "summary": "A fault flag makes the app crash; the agent does an RCA and proposes a Review card that resets the flag; one click and it is healthy. The default first demo.", "state": "existing" },
-    { "id": "sql", "name": "SQL lock timeout", "summary": "A real lock timeout on one row of the orders database. The agent reports the cause, read-only, with no repair.", "state": "existing" }
-  ],
+    { "id": "container-app", "name": "Container App crash (T09)", "summary": "A fault flag makes the app crash; the agent does an RCA and proposes a Review card that resets the flag; one click and it is healthy. The default first demo.", "state": "existing", "tested": "Earlier rehearsals only: the fault flag, the root-cause analysis, the Review card and recovery. Not re-run in the latest live window." },
+        { "id": "sql", "name": "SQL lock timeout", "summary": "A real lock timeout on one row of the orders database. The agent reports the cause, read-only, with no repair.", "state": "existing", "tested": "Earlier rehearsals only: the lock timeout and the read-only report of its cause. Not re-run in the latest live window." }
+      ],
   "value": {
     "shows": "Alert-driven incidents from the Arc estate. The agent starts from an Azure Monitor alert, investigates with read-only commands and says where each fact came from. For the Container App it proposes one change as a card and, after approval, verifies recovery and writes an RCA. For SQL it explains a real lock timeout and stops at a recommendation.",
     "proves": [
@@ -56,7 +56,7 @@
     "signals": ["database", "sql", "containers", "container-apps", "dba", "platform-team", "first-demo"]
   },
   "needs": {
-    "arc": { "today": true, "target": true, "note": "The Container App needs the arc-demo estate built with Container Apps (`workloads.deployContainerApps`); SQL needs the estate's SQL engine and its helper." },
+    "arc": { "today": true, "target": true, "note": "The Container App needs the arc-demo estate built with Container Apps (`workloads.deployContainerApps`); SQL needs the estate's SQL engine and its helper. The full arc-demo deployment is needed; arc-demo's lean preset (no VMs) is not enough here." },
     "github": false,
     "appServiceQuota": false,
     "worksBestWith": ["it-remembers", "server-room"],

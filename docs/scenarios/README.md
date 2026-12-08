@@ -4,7 +4,7 @@
 
 - `config/scenarios/src/*.json` is where you edit. `build-catalog.py` (this folder) merges it into `catalog.json` and validates it against `config/scenarios/catalog.schema.json`.
 - `out/` holds the interactive HTML diagrams and gallery, generated from the catalog by `out/build-diagrams.py`. `out/bundle.py` packs them into one file, `out/gallery-bundle.html`, so a lone copy still works.
-- Each scenario is `existing` (built and in the repo today) or `to-build` (the front door, the cross-layer demo and the red-team scenario). Depths carry their own state. The diagrams say so plainly. The catalog holds no run counts or dates: what has run live is the hand-written record in [status and evidence](../status-and-evidence.md).
+- Each scenario is `existing` (built and has run live) or `to-build` (not built: today only the front door). Depths carry their own state and a `tested` line saying what was and was not tested live. The diagrams say so plainly. The catalog holds no run counts or dates: the dated record is the hand-written [status and evidence](../status-and-evidence.md).
 - `scripts/Select-SreScenarios.ps1` reads the same catalog to list, describe and select scenarios. See [choosing a demo](../choosing-a-demo.md).
 
 Rebuild everything from the repo root:

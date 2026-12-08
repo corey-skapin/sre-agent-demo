@@ -111,7 +111,7 @@ def main():
 
     gtpl = read(os.path.join(SRC, "gallery.template.html"))
     gjs = read(os.path.join(SRC, "gallery.js"))
-    trimmed = [{k: s[k] for k in ("id", "order", "name", "pitch", "switches", "status", "fit", "needs", "run") if k in s} for s in scenarios]
+    trimmed = [{k: s[k] for k in ("id", "order", "name", "pitch", "switches", "status", "depths", "fit", "needs", "run") if k in s} for s in scenarios]
     gdata = dict(meta)
     gdata["scenarios"] = trimmed
     gdata["chooser"] = chooser_config(cat)

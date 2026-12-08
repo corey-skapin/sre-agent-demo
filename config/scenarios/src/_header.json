@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "asOf": "2/12/2026",
+  "asOf": "8/12/2026",
   "lanes": [
     { "id": "you", "label": "You", "who": "The person presenting, or their AI tool running a script" },
     { "id": "trigger", "label": "Trigger", "who": "What starts the work: an Azure Monitor alert, a ticket, a schedule or a chat message" },
@@ -9,7 +9,7 @@
     { "id": "screen", "label": "What the room sees", "who": "The audience's view: the portal thread, the card, the app, the report" }
   ],
   "stateLevels": [
-    { "id": "existing", "label": "Existing", "meaning": "Built and in this repo today." },
+    { "id": "existing", "label": "Existing", "meaning": "Built and has run live. The status text says what was tested and what was not." },
     { "id": "to-build", "label": "To build", "meaning": "Designed and diagrammed only. Not built yet." }
   ],
   "evidenceLevels": [

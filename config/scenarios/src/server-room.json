@@ -6,7 +6,7 @@
   "switches": ["T11", "ARC"],
   "status": {
     "state": "existing",
-    "summary": "The LOB investigation on its own (T11) has an RCA that can stall before its final output, so this scenario leads with the repair card.",
+    "summary": "Built and rehearsed in earlier rehearsals; not re-run in the latest live window (the Arc estate was torn down). The LOB investigation on its own (T11) has an RCA that can stall before its final output, so this scenario leads with the repair card.",
     "preview": false,
     "newInV2": false
   },
@@ -57,7 +57,7 @@
     "signals": ["arc", "hybrid", "on-premises", "windows", "servers", "lob-app", "infrastructure"]
   },
   "needs": {
-    "arc": { "today": true, "target": true, "note": "The Arc estate must be awake for at least 40 minutes (waking takes 12 to 17 minutes, then telemetry lags about 20 more)." },
+    "arc": { "today": true, "target": true, "note": "The Arc estate must be awake for at least 40 minutes (waking takes 12 to 17 minutes, then telemetry lags about 20 more). It needs the full arc-demo deployment with a Windows Arc server; arc-demo's lean preset (no VMs) is not enough." },
     "github": false,
     "appServiceQuota": false,
     "accessLevel": "High (the agent needs Contributor on the Arc groups for the Run Command)",

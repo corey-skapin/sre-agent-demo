@@ -92,7 +92,7 @@
       h += '<div class="depths" role="tablist" aria-label="Depth of this scenario">';
       S.depths.forEach(function (d) {
         h += '<button class="depth' + (d.state === 'to-build' ? ' nb' : '') + '" role="tab" data-depth="' + esc(d.id) + '" aria-selected="false">' +
-          '<span class="dn">' + esc(d.name) + ' ' + U.statusBadge(d.state) + '</span><span class="ds">' + esc(d.summary) + '</span></button>';
+          '<span class="dn">' + esc(d.name) + ' ' + U.statusBadge(d.state) + '</span><span class="ds">' + esc(d.summary) + '</span><span class="dt">' + esc(d.tested) + '</span></button>';
       });
       h += '</div><div id="depthnote"></div>';
     }
@@ -484,12 +484,10 @@
   }
   function renderRun() {
     var N = S.needs, R = S.run, h = '', arc = N.arc, arcText;
-    if (arc.today && !arc.target) arcText = 'Needs the Arc estate today; the target design does not';
-    else if (arc.today && arc.target) arcText = 'Needs the Arc estate today, and the target design does too';
-    else if (!arc.today && arc.target) arcText = 'Does not need the Arc estate today; the target design does';
-    else arcText = 'Does not need the Arc estate';
+    if (arc.today) arcText = 'Builds on an arc-demo deployment';
+    else arcText = 'Does not need the arc-demo deployment';
     h += '<h2 class="panel-h">What you need</h2><div class="kv" style="margin-top:10px">';
-    h += '<div class="fact arcbox" style="grid-column:1/-1"><h4>Arc estate</h4><p class="big">' + esc(arcText) + '</p><p class="how" style="margin-top:4px">Today: <b class="' + (arc.today ? 'yes' : 'no') + '">' + (arc.today ? 'Yes' : 'No') + '</b> &middot; Target design: <b class="' + (arc.target ? 'yes' : 'no') + '">' + (arc.target ? 'Yes' : 'No') + '</b></p>' + (arc.note ? '<p style="margin-top:6px">' + rich(arc.note) + '</p>' : '') + '</div>';
+    h += '<div class="fact arcbox" style="grid-column:1/-1"><h4>Arc estate</h4><p class="big">' + esc(arcText) + '</p><p class="how" style="margin-top:4px">Needed: <b class="' + (arc.today ? 'yes' : 'no') + '">' + (arc.today ? 'Yes' : 'No') + '</b></p>' + (arc.note ? '<p style="margin-top:6px">' + rich(arc.note) + '</p>' : '') + '</div>';
     h += '<div class="fact"><h4>GitHub</h4><p class="big">' + U.boolText(N.github) + '</p></div>';
     h += '<div class="fact"><h4>App Service quota</h4><p class="big">' + U.boolText(N.appServiceQuota) + '</p></div>';
     h += '<div class="fact"><h4>Access level</h4><p>' + (N.accessLevel ? rich(N.accessLevel) : 'Not stated') + '</p></div>';
