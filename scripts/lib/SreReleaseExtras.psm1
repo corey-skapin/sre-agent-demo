@@ -172,22 +172,43 @@ function Wait-SreGitHubSignIn {
     <#
     .SYNOPSIS
     Prints the one-time GitHub sign-in link and waits for the agent to list a signed-in domain. The only step here a person does.
+    -LinkOnly is for an owner who is not at this console: it prints the link and its expiry time in a delimited block, never opens a
+    browser or touches the clipboard, and still polls. The link goes to the console only: never to a file, a log or another stream.
     #>
-    param([Parameter(Mandatory)][Collections.IDictionary]$Context, [ValidateRange(30, 1800)][int]$TimeoutSeconds = 300, [switch]$NoOpen)
+    param([Parameter(Mandatory)][Collections.IDictionary]$Context, [ValidateRange(30, 1800)][int]$TimeoutSeconds = 300, [switch]$NoOpen, [switch]$LinkOnly)
     $config = Invoke-SreData -Context $Context -Method GET -Path '/api/v2/github/oauth/config'
     Assert-SreDataSuccess -Response $config -What 'Read the GitHub sign-in link'
     $url = [string](Get-SreProperty $config.Body 'oAuthUrl')
     if (-not $url) { $url = [string](Get-SreProperty $config.Body 'OAuthUrl') }
     if ($url -notmatch '^https://github\.com/') { throw 'The agent returned no GitHub sign-in link. Use the portal fallback in docs/t12-friday-release.md.' }
     Write-Host ''
-    Write-Host 'GitHub sign-in (once per agent build):'
-    Write-Host '  1. Open this link in a browser where you are signed in to the GitHub account that owns the demo repository:'
-    Write-Host "     $url"
-    Write-Information -InformationAction Continue '     The link lapses after 5 minutes, so start this only when you are at the screen.'
-    $shown = @(if (-not $NoOpen) { Open-SreSignInLink -Url $url })
-    if ($shown.Count) { Write-Information -InformationAction Continue "     (This script $($shown -join ' and ') the link for you. If you see no tab, paste it from the clipboard or from above.)" }
-    Write-Host '  2. Approve the SRE Agent app. It asks for the repo scope, so the grant reaches every repository that account can reach.'
-    Write-Host '     The ask policy and the repository-only instruction are already in place, and every GitHub write still waits for a person.'
+    if ($LinkOnly) {
+        # The link lasts 300 s from the moment it was fetched.
+        $expires = [DateTime]::Now.AddSeconds(300).ToString('d/M/yyyy HH:mm', [Globalization.CultureInfo]::InvariantCulture)
+        $rule = '=' * 72
+        Write-Information -InformationAction Continue $rule
+        Write-Information -InformationAction Continue 'GitHub sign-in link (once per agent build). Send it to the owner of the demo repository.'
+        Write-Information -InformationAction Continue 'It is shown here only: it is not saved to a file or a log, and no browser was opened.'
+        Write-Information -InformationAction Continue ''
+        Write-Information -InformationAction Continue "  $url"
+        Write-Information -InformationAction Continue ''
+        Write-Information -InformationAction Continue "  Expires at $expires (local time), 300 s after it was issued. After that, run this step again for a new link."
+        Write-Information -InformationAction Continue '  The owner opens it signed in to the GitHub account that owns the demo repository.'
+        Write-Information -InformationAction Continue $rule
+        Write-Information -InformationAction Continue 'The owner approves the SRE Agent app. It asks for the repo scope, so the grant reaches every repository that account can reach.'
+        Write-Information -InformationAction Continue 'The ask policy and the repository-only instruction are already in place, and every GitHub write still waits for a person.'
+    } else {
+        Write-Host 'GitHub sign-in (once per agent build):'
+        Write-Host '  1. Open this link in a browser where you are signed in to the GitHub account that owns the demo repository:'
+        Write-Host "     $url"
+        Write-Information -InformationAction Continue '     The link lapses after 5 minutes, so start this only when you are at the screen.'
+        $shown = @(if (-not $NoOpen) { Open-SreSignInLink -Url $url })
+        if ($shown.Count) { Write-Information -InformationAction Continue "     (This script $($shown -join ' and ') the link for you. If you see no tab, paste it from the clipboard or from above.)" }
+    }
+    if (-not $LinkOnly) {
+        Write-Host '  2. Approve the SRE Agent app. It asks for the repo scope, so the grant reaches every repository that account can reach.'
+        Write-Host '     The ask policy and the repository-only instruction are already in place, and every GitHub write still waits for a person.'
+    }
     Write-Host "Waiting up to $TimeoutSeconds s for the sign-in to appear..."
     $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
     do {
@@ -208,7 +229,7 @@ function Invoke-SreReleaseExtras {
     param(
         [Parameter(Mandatory)][Collections.IDictionary]$Context, [Parameter(Mandatory)][Collections.IDictionary]$Desired,
         [Parameter(Mandatory)][ValidateSet('Before', 'After')][string]$Stage, [Parameter(Mandatory)][string]$BackupPath,
-        [switch]$GitHubSignIn, [switch]$NoOpen, [ValidateRange(30, 1800)][int]$SignInTimeoutSeconds = 300, [ValidateRange(1, 600)][int]$ReadBackSeconds = 90
+        [switch]$GitHubSignIn, [switch]$NoOpen, [switch]$SignInLinkOnly, [ValidateRange(30, 1800)][int]$SignInTimeoutSeconds = 300, [ValidateRange(1, 600)][int]$ReadBackSeconds = 90
     )
     if ($Stage -eq 'After' -and $GitHubSignIn) {
         $guardCheck = Get-SreReleaseExtrasPlan -Desired $Desired -Observed (Get-SreReleaseObserved -Context $Context -Desired $Desired) -Stage After
@@ -221,7 +242,7 @@ function Invoke-SreReleaseExtras {
             throw $guardCheck.notes[0]
         }
         if (@((Get-SreReleaseObserved -Context $Context -Desired $Desired).domains).Count -eq 0) {
-            if ($PSCmdlet.ShouldProcess('GitHub sign-in link', 'fetch the one-time sign-in link and wait for the sign-in')) { $null = Wait-SreGitHubSignIn -Context $Context -TimeoutSeconds $SignInTimeoutSeconds -NoOpen:$NoOpen }
+            if ($PSCmdlet.ShouldProcess('GitHub sign-in link', 'fetch the one-time sign-in link and wait for the sign-in')) { $null = Wait-SreGitHubSignIn -Context $Context -TimeoutSeconds $SignInTimeoutSeconds -NoOpen:$NoOpen -LinkOnly:$SignInLinkOnly }
         }
     }
     $observed = Get-SreReleaseObserved -Context $Context -Desired $Desired

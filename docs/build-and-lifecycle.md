@@ -22,6 +22,8 @@ needs come from [the catalog](../config/scenarios/catalog.json): Deploy, readine
 wake and remove read it rather than keeping their own lists.
 `Test-SreReadiness.ps1 -DesiredState Active` adds one row, `estate-required-by-scenarios`,
 that fails when a scenario you chose needs the Arc estate and its resource group isn't there.
+The message says to deploy it with the arc-demo repo. That can be its full estate, or its lean
+preset for the scenarios that don't touch an Arc server ([lean base](standalone-base.md)).
 
 ## What gets deployed
 
@@ -162,6 +164,25 @@ Readiness reports the selection as `incident-platform`, which isn't scanner heal
 proof that alerts arrive. If it reports an unset platform, use the
 [portal fallback](sre-response-plan-automation.md#explicit-azure-monitor-access-grant).
 
+### When the GitHub owner isn't at your console
+
+`T12` needs one GitHub sign-in per agent build. By default the apply opens the link in your
+browser and copies it to your clipboard, which never reaches an owner on another machine.
+Add `-SignInLinkOnly` (with `-GitHubSignIn`) and it does neither. It prints the link as plain
+text in a block between two lines of `=`, with the time the link expires in your local time
+(`d/M/yyyy HH:mm`; the link lasts 300 seconds), and keeps polling for the sign-in:
+
+```powershell
+.\scripts\Initialize-SreConfiguration.ps1 `
+  -SubscriptionId <SUBSCRIPTION_ID> -TenantId <TENANT_ID> `
+  -SkinPath <PRIVATE_LAB_FOLDER>\sre-skin.json `
+  -Apply -GitHubSignIn -SignInLinkOnly -BackupPath <NEW_PATH_OUTSIDE_REPO.json>
+```
+
+Start it when the owner is ready, then send them the link from the console. The link is shown
+on the console only. It isn't written to a file or a log, so copy it from the console and don't
+paste it into anything that is kept. If it expires, run the same command again for a new link.
+
 ## Verify
 
 ```powershell
@@ -219,6 +240,10 @@ connector state. The saved export is a reference, not a restorable backup.
   -PreviousIdentityPrincipalId <SAVED_PRINCIPAL_ID> -OutputFormat Json
 ```
 
+`-WhatIf` lists exactly what it would delete (the paid parent, by ID) and what it keeps
+(the identity, the SRE group, diagnostics and workload grants), and changes nothing.
+A lost network connection is retried and an interrupted park is resumed by running the same
+command again, as [Remove](#remove) describes.
 Park the SRE agent **before** the Arc estate. Parking took 151 to 180 seconds live.
 Stale parent-scoped administrator entries and unrelated drift are reported for you to
 reconcile before the next Active state; they don't block parking. Unknown retained
@@ -267,6 +292,20 @@ assignments block removal until you've checked what they are. Without the saved
 principal, external-grant verification is pending rather than passed. Extra grants you
 know about need an explicit
 [allow-list of full assignment IDs](sre-response-plan-automation.md#explicit-removed-convergence).
+`-WhatIf` lists every role assignment, resource and the group it would delete, each marked
+"Would delete", and deletes nothing.
+
+**If the network drops mid-run.** Each delete (role assignment, resource, group) and each
+read is retried when Azure CLI reports a lost connection (for example
+`Status_NoNetwork` or "The server or proxy was not found"), up to `-MaxRetryAttempts`
+(default 4) with a doubling delay that starts at `-RetryDelaySeconds` (default 2). A delete
+whose outcome is unknown is never replayed blindly: the script reads the target back first,
+and if it is already gone it moves on. A permission or validation error isn't retried; it stops
+at once with Azure's own message. If the network stays down, the run stops and says so.
+**To resume, run the same command again.** It reads the live state, prints what is already
+gone, and deletes only what is left, so a half-removed group is finished and a finished one
+is reported as already removed with no writes. If the identity is already gone, pass the
+principal you saved as `-PreviousIdentityPrincipalId` so its remaining grants are found.
 A full removal takes about 10 minutes and allows 20 by default. If it stops at the
 deadline, check Removed readiness with the saved principal, then run the same command
 again with `-TimeoutSeconds 1800`
@@ -282,3 +321,43 @@ using it; the [cost reference](sre-cost-and-demo-fidelity.md) has the billing
 assumptions and why a cheaper-looking setting isn't a safe automatic downgrade. The
 [live lifecycle proof](status-and-evidence.md#parking-and-waking) says what survived a
 real park and wake.
+
+## Teardown order
+
+This repo's scripts only ever remove what this repo owns: the agent, the ticketing
+workload, and the agent's identity and diagnostics. They never remove the base.
+
+1. **Reset the scenario** you ran, so no fault or bad release is left behind (for example
+   `Invoke-NativeContainerAppFault.ps1 -State Repair`; each scenario page has its reset).
+   Deny any Approve card that is still waiting; an old card is stale.
+2. **Park the agent** (`Hibernate-SreAgent.ps1`, preview first). This stops the per-hour
+   charge. Save the identity principal ID first, and export any notes you want to keep.
+3. **Remove the ticketing workload**, if you built `T12` (`Remove-TicketingWorkload.ps1`,
+   preview first; [runbook](t12-friday-release.md)).
+4. **Remove the agent** when you're finished with it for good (`Remove-SreAgent.ps1`,
+   preview first). Skip this step if you'll wake it again.
+5. **The base** is an arc-demo deployment. Remove it only with arc-demo's own
+   `Remove-ArcDemo`, and only if it was built solely for this demo. Never remove one that
+   is shared or already in use. Nothing in this repo does it for you.
+
+Park the agent before you park or remove the base, and wake the base before the agent.
+
+**If a step fails part way,** run the same command again; don't skip ahead. The scripts
+read the live state, say what is already gone and finish the rest
+([network drops](#remove)). Check each step with `Test-SreReadiness.ps1`
+(`Hibernated` or `Removed`, with the saved principal) before you go to the next.
+
+## Cost drivers
+
+Check current Azure pricing; this repo states no prices. What bills while it exists:
+
+| Driver | Owned by |
+| --- | --- |
+| The agent: 4 Azure Agent Units per hour from creation to deletion, plus active work | This repo; parking stops it |
+| The NAT gateway and its public IP, the key vault, VMs and disks if any | The arc-demo deployment |
+| Log Analytics ingestion into the base workspace | The arc-demo deployment |
+| The ticketing web app's App Service plan, and its own workspace ingestion (`T12`) | This repo's ticketing workload |
+
+The [lean base](standalone-base.md) has no VMs, so the NAT gateway, its public IP and
+ingestion are what remain of the base. The [cost reference](sre-cost-and-demo-fidelity.md)
+has the SRE layer's billing assumptions.

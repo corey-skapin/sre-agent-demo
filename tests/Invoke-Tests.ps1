@@ -331,7 +331,7 @@ try {
     $noEstate = Get-SreReadinessReport -SubscriptionId $subscription -TenantId $tenant -DesiredState Active
     $noEstateRow = @($noEstate.checks | Where-Object id -eq 'estate-required-by-scenarios')
     Assert-True ($noEstate.status -eq 'fail' -and $noEstateRow.Count -eq 1 -and $noEstateRow[0].required -and $noEstateRow[0].status -eq 'fail' -and
-        $noEstateRow[0].message -match 'need the Arc estate' -and $noEstateRow[0].message -match 'server-room, base-investigations' -and $noEstateRow[0].message -match 'never deploys the estate') 'A selected scenario that needs the Arc estate fails readiness clearly, naming the scenarios, when the Arc group is absent'
+        $noEstateRow[0].message -match 'need the Arc estate' -and $noEstateRow[0].message -match 'server-room, base-investigations' -and $noEstateRow[0].message -match 'never deploys the estate' -and $noEstateRow[0].message -match 'Deploy it with the arc-demo repo' -and $noEstateRow[0].message -match 'AGENTS\.md') 'A selected scenario that needs the Arc estate fails readiness clearly, naming the scenarios, when the Arc group is absent'
     & $readinessModule { $script:ReadinessFailure = '' }
     $sqlSkinPath = [IO.Path]::GetTempFileName()
     try {

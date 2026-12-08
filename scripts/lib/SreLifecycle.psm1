@@ -1,6 +1,74 @@
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'SreRuntime.psm1')
 
+$script:SreRetryPolicy = @{ maxAttempts = 4; baseDelaySeconds = 2; maxDelaySeconds = 30 }
+
+function Initialize-SreRetryPolicy {
+    <#
+    .SYNOPSIS
+    Sets how often a lifecycle call is retried after a transient network error, and the first backoff delay (it doubles, capped at 30 s).
+    #>
+    param([ValidateRange(1, 8)][int]$MaxAttempts = 4, [ValidateRange(0, 30)][int]$BaseDelaySeconds = 2)
+    $script:SreRetryPolicy = @{ maxAttempts = $MaxAttempts; baseDelaySeconds = $BaseDelaySeconds; maxDelaySeconds = 30 }
+}
+
+function Test-SreTransientAzError {
+    <#
+    .SYNOPSIS
+    True when an Azure CLI failure looks like a lost or flaky network, not an answer from Azure. A permission, validation or not-found error is never transient.
+    #>
+    param([AllowNull()][AllowEmptyString()][string]$Message)
+    if ([string]::IsNullOrWhiteSpace($Message)) { return $false }
+    return ($Message -match '(?i)Status_NoNetwork|NoNetwork|server or proxy was not found|ConnectionError|Connection aborted|Connection reset|ConnectionResetError|ProxyError|Failed to establish a new connection|Max retries exceeded|getaddrinfo failed|Name or service not known|Temporary failure in name resolution|Network is unreachable|ConnectTimeout|ReadTimeout|read operation timed out|Connection timed out')
+}
+
+function Invoke-SreTransientRetry {
+    <#
+    .SYNOPSIS
+    Runs an action and retries it, with exponential backoff, only when it fails with a transient network error.
+    .DESCRIPTION
+    A read is replayed freely. A write whose outcome is unknown after a lost connection is never replayed blindly: pass -ReadBack,
+    a script block that returns $true when the write already took effect (for a delete, the target is gone). It runs after each
+    transient failure and, when it says the write landed, the write is not repeated. Any other error is rethrown unchanged at once.
+    #>
+    param(
+        [Parameter(Mandatory)][scriptblock]$Action,
+        [Parameter(Mandatory)][string]$What,
+        [scriptblock]$ReadBack
+    )
+    $max = $script:SreRetryPolicy.maxAttempts
+    for ($attempt = 1; $attempt -le $max; $attempt++) {
+        try { return (& $Action) } catch {
+            $failure = $_
+            if (-not (Test-SreTransientAzError -Message $failure.Exception.Message)) { throw }
+            if ($attempt -ge $max) {
+                $unknown = if ($ReadBack) { ' Whether the last request took effect is not known: re-run the same command and it reads the current state first.' } else { '' }
+                throw "$What failed after $max attempts on network errors (is the machine online?).$unknown Last error: $($failure.Exception.Message)"
+            }
+            $delay = [Math]::Min($script:SreRetryPolicy.maxDelaySeconds, $script:SreRetryPolicy.baseDelaySeconds * [Math]::Pow(2, $attempt - 1))
+            Write-Warning "Network error during '$What' (attempt $attempt of $max). Retrying in $delay s."
+            if ($delay -gt 0) { Start-Sleep -Seconds $delay }
+            if ($ReadBack -and (& $ReadBack)) {
+                Write-Host "'$What' already took effect before the connection dropped; not repeating it."
+                return ''
+            }
+        }
+    }
+}
+
+function Invoke-SreAzRetry {
+    <#
+    .SYNOPSIS
+    Invoke-SreAz with the transient-network retry above. Add -ReadBack for a write.
+    #>
+    param([Parameter(Mandatory)][string[]]$Arguments, [Parameter(Mandatory)][string]$SubscriptionId, [scriptblock]$ReadBack)
+    $what = 'az ' + (($Arguments | Select-Object -First 3) -join ' ')
+    if ($ReadBack) {
+        return Invoke-SreTransientRetry -What $what -ReadBack $ReadBack -Action { Invoke-SreAz -SubscriptionId $SubscriptionId -Arguments $Arguments }.GetNewClosure()
+    }
+    return Invoke-SreTransientRetry -What $what -Action { Invoke-SreAz -SubscriptionId $SubscriptionId -Arguments $Arguments }.GetNewClosure()
+}
+
 function Test-SreAzMonitorPlatformGrant {
     param([object]$Assignment, [string]$SubscriptionId, [string]$PrincipalId)
     return (-not [string]::IsNullOrWhiteSpace($PrincipalId) -and
@@ -34,7 +102,7 @@ function Get-SreArmRoleAssignments {
             $uri.AbsolutePath -ine $path -or -not $seen.Add($url) -or $seen.Count -gt 20) {
             throw 'Unexpected, repeated or excessive ARM role-assignment pagination. Inspection incomplete.'
         }
-        $page = Invoke-SreAz -SubscriptionId $SubscriptionId -Arguments @('rest', '--method', 'get', '--url', $url, '-o', 'json') |
+        $page = Invoke-SreAzRetry -SubscriptionId $SubscriptionId -Arguments @('rest', '--method', 'get', '--url', $url, '-o', 'json') |
             ConvertFrom-Json -AsHashtable -Depth 100
         if (-not $page.ContainsKey('value') -or $page.value -isnot [array]) { throw 'ARM role-assignment response is incomplete.' }
         foreach ($assignment in $page.value) {
@@ -60,7 +128,7 @@ function Get-SreLifecycleInventory {
         [object[]]$KnownGrants = @()
     )
     function Read-AzJson([string[]]$Arguments) {
-        Invoke-SreAz -SubscriptionId $SubscriptionId -Arguments ($Arguments + @('-o', 'json')) | ConvertFrom-Json -Depth 100
+        Invoke-SreAzRetry -SubscriptionId $SubscriptionId -Arguments ($Arguments + @('-o', 'json')) | ConvertFrom-Json -Depth 100
     }
     $subscriptionScope = "/subscriptions/$SubscriptionId"
     if ($AdditionalOwnedRoleAssignmentIds.Count -and $DesiredState -ne 'Removed') {
@@ -129,6 +197,7 @@ function Get-SreLifecycleInventory {
     if ($DesiredState -eq 'Removed' -and $drift.Count) { throw ($drift -join ' ') }
     [pscustomobject]@{
         groupExists = $exists; groupId = $groupId; agentId = $agentId; identityId = $identityId
+        expectedResources = @($removableIds + $identityId)
         identity = $identity; principalId = $principalId; resources = $resources
         removableResources = @($removableIds | Where-Object { $_ -in @($resources | ForEach-Object { $_.id }) })
         externalAssignments = $externalAssignments; parentAssignments = $parentAssignments
@@ -136,4 +205,4 @@ function Get-SreLifecycleInventory {
     }
 }
 
-Export-ModuleMember -Function Get-SreArmRoleAssignments, Get-SreLifecycleInventory, Test-SreAzMonitorPlatformGrant, Test-SreKnownGrant
+Export-ModuleMember -Function Initialize-SreRetryPolicy, Test-SreTransientAzError, Invoke-SreTransientRetry, Invoke-SreAzRetry, Get-SreArmRoleAssignments, Get-SreLifecycleInventory, Test-SreAzMonitorPlatformGrant, Test-SreKnownGrant

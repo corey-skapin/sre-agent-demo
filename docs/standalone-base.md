@@ -1,120 +1,113 @@
-# A stand-alone base without Arc (design only)
+# Running without Arc servers: a lean arc-demo base
 
-This page is a proposal. Nothing here is built, and none of it has run against a real
-subscription: it was written offline, from the scripts, the Bicep and the
-[scenario catalog](../config/scenarios/catalog.json). Where a step depends on how Azure
-behaves, it says so under [what is unverified](#what-is-unverified) rather than guessing.
+This repo builds on top of the `arc-demo` repo and its deployments. It never creates a
+base of its own, and never copies one into resource groups named something else. If a
+scenario needs something from the base, you deploy it with the arc-demo repo.
 
-## The problem
+The base for the scenarios that don't touch an Arc server is a **lean arc-demo
+estate**: an arc-demo deployment with every workloads toggle off, so there are no VMs.
+It was built and used live in the window of 7/12/2026 to 8/12/2026. The build took
+about 7 minutes. The agent attached to it, and the Friday release (with its blind and
+prove runs), red-team and cross-layer all ran on it. Park and Remove both worked against
+it. The NAT gateway and the key vault in its infra group belong to arc-demo, so they
+stayed.
 
-Every scenario in the catalog needs the `arc-demo` estate today (`needs.arc.today`), even
-the ones that never touch an Arc server. The reason is not the servers. It is what the agent's
-own build reads from the estate:
+## What to deploy
 
-- `Deploy-SreAgent.ps1` looks up the estate's Log Analytics workspace `law-<prefix>` and
-  Action Group `ag-<prefix>` in the group `rg-<prefix>`, and `infra/main.bicep` takes both as
-  required parameters. The agent's Application Insights links to that workspace, and the
-  Action Group goes into the agent's knowledge graph as its Azure Monitor incident seam.
-- The agent's roles are granted on `rg-<prefix>` and `rg-<prefix>-infra`, and those groups are
-  its managed resources.
+1. **Deploy the base with the arc-demo repo.** Use its full estate, or its own lean
+   preset when you only need the scenarios under [Could run on the base](#could-run-on-the-base).
+   Ask your AI tool to read arc-demo's `AGENTS.md`: it says how to pick the preset and
+   what the deploy needs. This repo doesn't copy those settings, so there is nothing
+   here to keep in step with them.
+2. **Use the default prefix**, or whatever prefix that deployment used. The groups are
+   `rg-<prefix>` and `rg-<prefix>-infra`, the workspace `law-<prefix>` and the Action Group
+   `ag-<prefix>`.
+3. **Point your SRE skin at it.** In your private skin, set `azure.namePrefix` and
+   `azure.location` to the same values as the deployment. The schema still requires
+   `sre.targetArcMachine`, so give it any valid name (for example `win-app-01`); nothing
+   reads it unless you select a scenario that touches an Arc server, and a lean base has
+   none. Choose scenarios with `.\scripts\Select-SreScenarios.ps1 -Select <IDS> -SkinPath
+   <PRIVATE_LAB_FOLDER>\sre-skin.json`, then build as in
+   [build and lifecycle](build-and-lifecycle.md).
+4. **Check it.** `Test-SreReadiness.ps1 -DesiredState Active` adds the row
+   `estate-required-by-scenarios`. It fails, and says to deploy the estate with the
+   arc-demo repo, when the `rg-<prefix>` group isn't there. It only reads the group:
+   it can't tell a lean base from a full one, so don't select a scenario from
+   [the list that needs the full estate](#still-need-the-full-estate).
 
-The Friday release does not share the estate's workspace or Action Group: its ticketing
-workload builds its own (`law-<prefix>-ticketing`, `ag-<prefix>-ticketing`). So if you only want
-the Friday release, you still have to deploy, wake and wait for an Arc estate purely so the
-agent has somewhere to attach. Readiness now says so plainly: `estate-required-by-scenarios`
-fails when a scenario you chose needs the estate and its group is missing. A small base would
-let the scenarios that don't use Arc servers run on their own.
+## Why every scenario still needs a base
 
-## Which scenarios could use it
+`Deploy-SreAgent.ps1` looks up the estate's Log Analytics workspace `law-<prefix>` and
+Action Group `ag-<prefix>` in `rg-<prefix>`, and `infra/main.bicep` takes both as required
+parameters. The agent's Application Insights links to that workspace, and the Action
+Group goes into its knowledge graph as the Azure Monitor incident seam. Its roles are
+granted on `rg-<prefix>` and `rg-<prefix>-infra`. A lean base gives it all of that
+without any Arc server. The Friday release's ticketing workload brings its own workspace
+and Action Group (`law-<prefix>-ticketing`, `ag-<prefix>-ticketing`); the agent only
+needs the base to attach to.
 
-The catalog marks each scenario with `needs.arc.target`: whether the target design still
-needs the estate. These come straight from it.
+## Which scenarios
+
+The catalog marks each scenario with `needs.arc.target`: whether the target design needs
+the Arc servers. These lists come from it.
 
 ### Could run on the base
 
 - `friday-release`: brings its own workspace, Action Group and alert; it needs the base only for the agent's attachment points.
 - `it-remembers`: needs only a finished incident on the agent, so it follows whatever incident you ran.
 - `nothing-broken`: reads the ticketing web app from the Friday release.
-- `ask-anything`: the questions about Azure resources work; the questions about Arc servers need the estate awake, so on a base they answer "no Arc estate" and you leave them out of the room.
-- `cross-layer`, `front-door` and `red-team`: not built. They inherit the Friday release's dependency, so they could use the base once they exist.
+- `ask-anything`: the questions about Azure resources work; the questions about Arc servers need the full estate awake, so on a lean base leave them out of the room.
+- `cross-layer` and `red-team`: ran on a lean base. `front-door` is not built yet; it inherits the Friday release's dependency.
 
-### Still need the Arc estate
+### Still need the full estate
 
 - `server-room`: the Windows Arc server is the scenario.
-- `base-investigations`: the Container App, the SQL engine and their alerts come from the estate.
+- `base-investigations`: the Container App, the SQL engine and their alerts come from the full estate.
 
-## What the base would create
+## Cost drivers
 
-One resource group and two resources, owned by this repo and tagged so a script can tell them
-from anything else.
+No price is stated here: check current Azure pricing. A lean base is cheaper than the full
+estate because it has no VMs, but these still bill while they exist:
 
-| Resource | Proposed name | Why |
+| Driver | Owned by | Stops billing when |
 | --- | --- | --- |
-| Resource group | `rg-<prefix>-base` | Keeps the base apart from the Arc groups, so removing it can never touch the estate |
-| Log Analytics workspace | `law-<prefix>-base` | The agent's Application Insights and its diagnostics have something to link to |
-| Action Group | `ag-<prefix>-base` | The Azure Monitor incident seam in the agent's knowledge graph needs one to point at |
+| The agent: 4 Azure Agent Units per hour from creation to deletion, even when stopped | This repo | You park it (`Hibernate-SreAgent.ps1`) |
+| The NAT gateway and its public IP | The arc-demo deployment | arc-demo removes the base |
+| Log Analytics ingestion into `law-<prefix>` | The arc-demo deployment | The base is removed, or nothing is sending data |
+| The web app plan for the Friday release (`T12`) | This repo's ticketing workload | You run `Remove-TicketingWorkload.ps1` |
 
-It would not create an Arc machine, a data collection rule, a Container App or a SQL engine.
-Names end in `-base` so they never collide with an estate that exists beside them. No prices
-are stated here: Log Analytics bills for data ingested and the Action Group has no standing
-charge, but check current Azure pricing before you rely on either.
-
-## What changes in the scripts
-
-Nothing changes for a skin that doesn't ask for it. A new skin value, say `base.mode`
-(`arc`, the default, or `standalone`), would switch the lookups.
-
-- **A new script, `Deploy-StandaloneBase.ps1`,** with `-WhatIf` first, creating the group,
-  workspace and Action Group from a small Bicep file in `infra/base`. It would stamp ownership
-  tags the way the ticketing workload does, and refuse to touch a group it can't identify.
-  The ticketing workload needs no change: it already builds its own workspace and Action Group.
-- **Deploy.** `Deploy-SreAgent.ps1` would read the workspace and Action Group from the base
-  group, and `infra/main.bicep` would take the base group instead of the Arc group and the
-  infra group. Role assignments move to the base group and the ticketing group. This is the
-  largest change, because the template currently requires both Arc groups.
-- **Readiness.** `estate-required-by-scenarios` would read `needs.arc.target` in standalone
-  mode: a scenario with `target: false` passes without the estate, and one with
-  `target: true` (`server-room`, `base-investigations`) fails with a message that says the
-  base can't run it. The `rbac-` rows would check the base group instead of the two Arc groups.
-- **Selector.** `Select-SreScenarios.ps1` would refuse a standalone skin that names a scenario
-  the base can't run, with the same kind of message it gives for a scenario that isn't built.
-- **Presenter guide.** No change: it already holds only the scenarios you selected.
+The key vault in the infra group also belongs to arc-demo, so check its pricing with the
+rest. The billing assumptions for this repo's own layer are in the
+[cost reference](sre-cost-and-demo-fidelity.md).
 
 ## Park, wake and remove
 
-- **Park** is unchanged: it deletes only the paid parent and keeps the identity and grants. The
-  base stays, because the Friday release's web app and alert depend on it.
-- **Wake** reads the base the way it reads the estate today, and skips the "wake Arc first" step.
-- **Remove** would add the base group to what `Remove-SreAgent.ps1` deletes, but only when its
-  ownership tag matches, and only after you preview it. The order stays: park, remove the
-  ticketing workload, then remove the agent and the base.
+This repo's scripts only ever remove what this repo owns: the agent, the ticketing
+workload, and the agent's identity and diagnostics. They never remove the base.
+
+- **Park** deletes only the paid parent and keeps its identity and grants. The base stays.
+- **Wake** the base first if it is parked, then run the same build command again.
+- **Remove the base** only with arc-demo's own `Remove-ArcDemo`, and only if you built it
+  solely for this demo. Never remove a base that is shared or already in use. Park or
+  remove the agent first. The full order is in
+  [teardown order](build-and-lifecycle.md#teardown-order).
 
 ## What is unverified
 
-You need a live subscription to answer these, and none of them has been tried:
+1. **Other regions and subscriptions.** The lean base was proven in one live window.
+2. **`ask-anything` on a lean base.** It should say there are no Arc servers when asked
+   about them; that was not tested.
+3. **`front-door`.** It isn't built, so it has not run on a lean base.
+4. **The lean preset's exact name and settings.** arc-demo owns them and they can change,
+   which is why this repo doesn't pin them.
+5. **Cost per day.** It isn't measured here. The table names the drivers, not amounts.
+6. **A full estate and a lean one in one subscription.** Not tried; use one prefix per base.
 
-1. **Does the agent need the estate's Action Group at all, or only some Action Group, to be
-   attached?** The estate's group is the one it has always seen; a bare group with no receivers
-   would be the first built for this purpose.
-2. **Can the agent's Application Insights component link to a workspace that isn't the
-   estate's?** Today it links to `law-<prefix>`. The region and the access it needs are unknown.
-3. **Is Reader plus Log Analytics Reader on the base group enough for `ask-anything`, and is
-   Contributor on it enough for the Friday release's Review-mode fix?** The roles today are
-   granted on the Arc groups.
-4. **Does the Friday release behave the same, in the times the catalog records (card about 4 to
-   6 minutes after the release), when the agent is attached to a base and not an estate?**
-   Its alert and workspace are its own, so it should, but that has not been run.
-5. **Do the template and the ticketing Bicep accept a base group in place of the Arc group
-   without other changes?** This was read from the code, not compiled or deployed.
-6. **What does `ask-anything` do when it asks about Arc servers that don't exist?** It should
-   say there are none; that is not tested.
-7. **Does having both an estate and a base in one subscription cause any name or ownership
-   confusion in `Remove-SreAgent.ps1` or readiness?**
+## The stand-alone base design: not pursued
 
-## How you would prove it
-
-Build the base and the Friday release on a fresh subscription, with no Arc estate at all. Run
-readiness, run the incident once, park, wake, then remove everything and check that nothing is
-left. Record the times next to the catalog's measured ones. Until that has been done, the
-catalog keeps `needs.arc.today: true` for every scenario and `Select-SreScenarios.ps1` keeps
-telling you so.
+An earlier proposal had this repo create its own small base (`rg-<prefix>-base` with a
+workspace and an Action Group, a `Deploy-StandaloneBase.ps1` script and a `base.mode`
+skin value). It is rejected, and none of it was built. This repo exists to sit on top of
+arc-demo. A second base would copy resources arc-demo already deploys under other names,
+drift from it, and put a removal path for shared infrastructure in this repo. The lean
+preset in arc-demo gives the same result with one owner.

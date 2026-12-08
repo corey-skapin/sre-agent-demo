@@ -192,6 +192,48 @@ try {
     $second = Invoke-SreReleaseExtras -Context $context -Desired $desired -Stage After -BackupPath (New-BackupBase) -GitHubSignIn -NoOpen 6>$null
     Check (-not $second.changed -and @(Get-FakeAgentWrites -Agent $agent -Since $mark).Count -eq 0 -and @($agent.state.log | Select-Object -Skip $mark | Where-Object { $_.path -like '*oauth*' }).Count -eq 0) 'Signed in and connected already: a second apply writes nothing and asks for no second sign-in'
 
+    # --- -SignInLinkOnly: for an owner who is not at this console ---------------------------------------------------------------------
+    $releaseModule = Get-Module SreReleaseExtras
+    & $releaseModule { $script:OpenCalls = 0; function script:Open-SreSignInLink { param($Url) $script:OpenCalls++; @('opened') } }
+    $linkToken = "linkonly-$([guid]::NewGuid())"
+    $agent = New-Agent
+    $context = New-TestDataContext -Agent $agent -SubscriptionId $subscription -TenantId $tenant
+    $agent.state.oauthUrl = "https://$githubHost/login/oauth/authorize?client_id=$linkToken"
+    $null = Invoke-SreReleaseExtras -Context $context -Desired $desired -Stage Before -BackupPath (New-BackupBase) 6>$null
+    $startedAt = [DateTime]::Now.AddSeconds(-2)
+    $previousVerbose = $VerbosePreference; $VerbosePreference = 'Continue'
+    try { $records = @(Invoke-SreReleaseExtras -Context $context -Desired $desired -Stage After -BackupPath (New-BackupBase) -GitHubSignIn -SignInLinkOnly *>&1) } finally { $VerbosePreference = $previousVerbose }
+    $shown = @($records | Where-Object { $_ -is [Management.Automation.InformationRecord] } | ForEach-Object { [string]$_.MessageData })
+    $linkLines = @($shown | Where-Object { $_.Contains($linkToken) })
+    Check ($linkLines.Count -eq 1 -and $linkLines[0].Trim() -ceq $agent.state.oauthUrl) 'Link only: the link is printed once, as plain text on a line of its own'
+    $rules = @($shown | Where-Object { $_ -match '^={72}$' })
+    Check ($rules.Count -eq 2 -and [Array]::IndexOf($shown, $rules[0]) -lt [Array]::IndexOf($shown, $linkLines[0]) -and [Array]::LastIndexOf($shown, $rules[1]) -gt [Array]::IndexOf($shown, $linkLines[0])) 'Link only: the link sits inside a clearly delimited block'
+    $expiryLine = @($shown | Where-Object { $_ -match 'Expires at (\d{1,2}/\d{1,2}/\d{4} \d{2}:\d{2}) \(local time\)' })
+    Check ($expiryLine.Count -eq 1) 'Link only: the expiry time is shown in d/M/yyyy HH:mm local time'
+    $expiry = [DateTime]::ParseExact(([regex]::Match($expiryLine[0], 'Expires at (\d{1,2}/\d{1,2}/\d{4} \d{2}:\d{2})').Groups[1].Value), 'd/M/yyyy HH:mm', [Globalization.CultureInfo]::InvariantCulture)
+    Check ([Math]::Abs(($expiry - [DateTime]::Now.AddSeconds(300)).TotalSeconds) -le 90) 'Link only: the expiry is 300 s from when the link was issued (to the minute)'
+    Check ((& $releaseModule { $script:OpenCalls }) -eq 0) 'Link only: no browser is opened and the clipboard is not touched'
+    $result = $records | Where-Object { $_ -is [hashtable] } | Select-Object -First 1
+    Check ($result.changed -and $result.verified -and @($agent.state.log | Where-Object { $_.path -eq '/api/v2/github/domains' }).Count -ge 1) 'Link only: it still polls for the sign-in and then connects the repository'
+    $leaks = @($records | Where-Object { $_ -isnot [Management.Automation.InformationRecord] -and ($_ | Out-String).Contains($linkToken) })
+    Check ($leaks.Count -eq 0) 'Link only: the link is in no warning, verbose, debug or error stream, and not in the result'
+    $written = [Collections.Generic.List[string]]::new()
+    foreach ($place in @($root, [IO.Path]::GetTempPath())) {
+        foreach ($file in (Get-ChildItem -LiteralPath $place -Recurse:($place -eq $root) -File -Force -ErrorAction SilentlyContinue | Where-Object { ($place -eq $root -or $_.LastWriteTime -ge $startedAt) -and $_.Length -gt 0 -and $_.Length -lt 5MB -and $_.FullName -notmatch '[\\/]\.git[\\/]' })) {
+            if (Select-String -LiteralPath $file.FullName -SimpleMatch $linkToken -Quiet -ErrorAction SilentlyContinue) { $written.Add($file.FullName) }
+        }
+    }
+    Check ($written.Count -eq 0) "Link only: the link is written to no file under the repository or in the temp folder: $($written -join ', ')"
+    $agent = New-Agent
+    $context = New-TestDataContext -Agent $agent -SubscriptionId $subscription -TenantId $tenant
+    $null = Invoke-SreReleaseExtras -Context $context -Desired $desired -Stage Before -BackupPath (New-BackupBase) 6>$null
+    $null = @(Invoke-SreReleaseExtras -Context $context -Desired $desired -Stage After -BackupPath (New-BackupBase) -GitHubSignIn 6>&1)
+    Check ((& $releaseModule { $script:OpenCalls }) -eq 1) 'Without -SignInLinkOnly the link is still opened as before'
+    Import-Module (Join-Path $root 'scripts\lib\SreReleaseExtras.psm1') -Force
+    $initializeParameters = (Get-Command (Join-Path $root 'scripts\Initialize-SreConfiguration.ps1')).Parameters
+    Check ($initializeParameters.ContainsKey('SignInLinkOnly') -and $initializeParameters.ContainsKey('NoOpen')) 'Initialize-SreConfiguration.ps1 offers -SignInLinkOnly beside -NoOpen'
+    Throws { & (Join-Path $root 'scripts\Initialize-SreConfiguration.ps1') -SubscriptionId $subscription -TenantId $tenant -SignInLinkOnly } 'add -GitHubSignIn'
+
     # --- The guard order: no repository without the guard -----------------------------------------------------------------------------
     $agent = New-Agent
     $context = New-TestDataContext -Agent $agent -SubscriptionId $subscription -TenantId $tenant
