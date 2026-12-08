@@ -87,7 +87,7 @@ try {
     try {
         Reject { Get-SreDesiredConfiguration -SubscriptionId $subscription -TenantId $tenant -SkinPath $unbuiltSkin } 'Not built yet: FRONTDOOR' 'The desired configuration refuses an unbuilt scenario'
         $preview = Get-SreDesiredConfiguration -SubscriptionId $subscription -TenantId $tenant -SkinPath $unbuiltSkin -AllowUnbuilt
-        Check ((@($preview['slots']) -join ',') -ceq 'front-door' -and @($preview.acts.skills).Count -eq 0) 'With -AllowUnbuilt the preview renders the slot, and an empty slot folder adds nothing'
+        Check ((@($preview['slots']) -join ',') -ceq 'front-door' -and (@($preview.acts.skills | ForEach-Object { $_.name }) -join ',') -ceq 'front-door-triage') 'With -AllowUnbuilt the preview renders the slot and its one skill'
     } finally { Remove-Item -LiteralPath $unbuiltSkin -Force }
     $plainSkin = New-SkinFile $root @('T09', 'T11', 'T12')
     try { Check (-not (Get-SreDesiredConfiguration -SubscriptionId $subscription -TenantId $tenant -SkinPath $plainSkin).ContainsKey('slots')) 'A skin with no slot renders exactly as before, with no slots key' } finally { Remove-Item -LiteralPath $plainSkin -Force }
