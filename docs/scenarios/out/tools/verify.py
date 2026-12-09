@@ -190,7 +190,7 @@ def run():
         pg.on("pageerror", lambda e: errs.append(str(e)))
         pg.goto(url("index"))
         pg.wait_for_timeout(200)
-        rec("gallery", "9 cards", pg.locator(".sc").count() == 9)
+        rec("gallery", "10 cards", pg.locator(".sc").count() == 10)
         def cards():
             return pg.locator(".sc").count()
         pg.click('[data-status="to-build"]'); n1 = cards()
@@ -256,7 +256,7 @@ def run():
         s_off = score_of("The front door")
         rec("gallery", "unticking 'comfortable with preview' lowers the preview scenario (front door) by 3", s_on is not None and s_off == s_on - 3, "%s -> %s" % (s_on, s_off))
         pg.screenshot(path=os.path.join(SCREENS, "help-me-choose-1440x900.png"))
-        rec("gallery", "go-together section lists requires/worksBestWith", pg.locator("#together .tg").count() == 9 and "is the base" in pg.inner_text("#together"))
+        rec("gallery", "go-together section lists requires/worksBestWith", pg.locator("#together .tg").count() == 10 and "is the base" in pg.inner_text("#together"))
         rec("gallery", "no page errors", not errs, errs)
         pg.close()
 

@@ -170,6 +170,7 @@ the parameters it declares. All are optional. Shared code loads your module itse
 | `Get-Sre<Name>ActsSettings` | Rendering `config/acts/<id>` | `-Skin`, `-SubscriptionId` | `@{ tokens = @{ name = 'value' }; flags = @{ NAME = $true } }` for `{name}` tokens and `<!-- NAME -->` blocks in your files |
 | `Get-Sre<Name>TicketingSettings` | `Deploy-TicketingWorkload.ps1` | `-Skin`, `-SubscriptionId` | A hashtable (empty is fine). Returning one turns your Bicep module on and passes it as `settings`; returning nothing leaves the module out |
 | `Get-Sre<Name>Plan` | `Initialize-SreConfiguration.ps1 -Inspect` | `-Context`, `-Desired` | What your Apply would write, from reads only |
+| `Get-Sre<Name>ResponsePlan` | `Get-SreDesiredConfiguration`, so Apply, `-Inspect` and readiness | `-Skin`, `-SubscriptionId`, `-HandlerName` (the Friday release handler's name) | Response plans for the slot's own alert: hashtables shaped like the T12 plan (`scenario`, `name`, `type`, `tags`, `properties`), Review mode only, with a title keyword that overlaps no other plan. They join the desired configuration, so the core reconcile writes them with its backup and read-back and the routing-conflict check treats them as owned. A plan made in an `Apply` hook is reported as an unowned enabled plan by the next apply |
 | `Invoke-Sre<Name>Apply` | `Initialize-SreConfiguration.ps1 -Apply`, after the acts stage | `-Context`, `-Desired`, `-BackupPath`, `-WhatIf` | A hashtable of what changed |
 | `Get-Sre<Name>ReadinessCheck` | `Test-SreReadiness.ps1 -DesiredState Active` | `-Skin`, `-SubscriptionId`, `-DataContext` | Readiness rows (below) |
 | `Invoke-Sre<Name>PreRemove` | `Remove-TicketingWorkload.ps1`, before it deletes the group | `-Skin`, `-SubscriptionId`, `-ResourceGroup`, `-WhatIf` | Anything. Use it for what would block the delete, such as a lock |
@@ -185,7 +186,7 @@ Put files in `config/acts/<id>/` and the apply picks them up, in the same stages
 | `agents/<name>.md` | A custom agent | Front matter `name`, `description` and `tools`. It may not hold `RunAzCliWriteCommands` or a GitHub tool |
 | `tasks/<name>.md` | A scheduled task | Front matter `name`, `description`, `cron` (five fields) and `agent` (one of your agents, or the Friday release handler). Review mode, created paused |
 | `instructions.txt` | The end of the Friday release handler's instructions | Plain text. Nothing is removed from the handler |
-| `tool-policy.json` | The T12 tool policy | Only `ask` and `deny` lists. An `allow` list is refused, and nothing is removed |
+| `tool-policy.json` | The T12 tool policy | Only `ask` and `deny` lists. An `allow` list is refused, and nothing is removed from the T12 policy. One exception: a `narrow` list of `{ "rule": ..., "to": [...] }` entries replaces a broad `deny` rule another slot added (when both slots are on) with specific ones that start with the same command prefix, and does nothing when that rule is absent |
 
 Your files can use `{customerName}`, `{appName}`, `{appGroup}`, `{workspaceId}` and the other tokens that `Get-SreActsSettings` in
 `scripts/lib/SreActs.psm1` builds, plus the ones your `ActsSettings` hook adds. A name has to be unique across every module and slot you turn

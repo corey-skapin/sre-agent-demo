@@ -107,8 +107,10 @@ $guids = @([regex]::Matches($text, '(?i)\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f
 #   de139f84-1756-47ae-9be6-808fbbe84772  Website Contributor           T12, the agent identity, on the web app
 #   ba92f5b4-2d11-453d-a403-e96b0029c9fe  Storage Blob Data Contributor T13 cross-layer, the web app's own identity, on the one orders container
 #   b12aa53e-6015-4669-85d0-8515ebb3ae7f  Private DNS Zone Contributor  T13 cross-layer, the agent identity, on the one private DNS zone and the one virtual network (owner decision)
-$knownRoles = @('de139f84-1756-47ae-9be6-808fbbe84772', 'ba92f5b4-2d11-453d-a403-e96b0029c9fe', 'b12aa53e-6015-4669-85d0-8515ebb3ae7f')
-Check (@($guids | Where-Object { $_ -notin $knownRoles }).Count -eq 0 -and @($knownRoles | Where-Object { $_ -notin $guids }).Count -eq 0) 'The only roles the template knows are Website Contributor and the two cross-layer roles: no Reader, Contributor, Owner, Network Contributor or subscription Monitoring Contributor grant is created'
+#   21090545-7ca7-4776-b22c-e363652d74d2  Key Vault Reader             CERTEXP cert-expiry, the agent identity, on the one vault (owner decision)
+#   4633458b-17de-408a-b874-0445c86b69e6  Key Vault Secrets User        CERTEXP cert-expiry, the web app's own identity, on the same one vault (owner decision)
+$knownRoles = @('de139f84-1756-47ae-9be6-808fbbe84772', 'ba92f5b4-2d11-453d-a403-e96b0029c9fe', 'b12aa53e-6015-4669-85d0-8515ebb3ae7f', '21090545-7ca7-4776-b22c-e363652d74d2', '4633458b-17de-408a-b874-0445c86b69e6')
+Check (@($guids | Where-Object { $_ -notin $knownRoles }).Count -eq 0 -and @($knownRoles | Where-Object { $_ -notin $guids }).Count -eq 0) 'The only roles the template knows are Website Contributor, the two cross-layer roles and the two certificate expiry roles: no Reader, Contributor, Owner, Network Contributor or subscription Monitoring Contributor grant is created'
 
 # Cross-layer (T13): the module is a nested template with its own resources, and its grants are pinned to exactly what the owner approved.
 $crossModule = @($template.resources | Where-Object name -EQ 'ticketing-cross-layer')[0]
@@ -146,6 +148,25 @@ $integration = @($networkResource.properties.subnets | Where-Object { $_.name -c
 Check ($subnets.Count -eq 2 -and $cross.variables.integrationSubnetName -ceq 'snet-appsvc-integration' -and $cross.variables.privateEndpointSubnetName -ceq 'snet-private-endpoints' -and $integration.properties.delegations[0].properties.serviceName -eq 'Microsoft.Web/serverFarms' -and $integration.properties.addressPrefix -match ', 26, 0\)') 'The integration subnet is delegated to Microsoft.Web/serverFarms and is a /26'
 Check ($cross.variables.privateDnsZoneName -ceq "[format('privatelink.blob.{0}', environment().suffixes.storage)]" -and $cross.variables.storageAccountName -ceq "[format('st{0}{1}', take(toLower(replace(parameters('context').namePrefix, '-', '')), 12), parameters('context').siteSuffix)]") 'The zone and storage names are the ones scripts/lib/SreCrossLayer.psm1 derives'
 Check ($cross.variables.virtualNetworkName -ceq "[format('vnet-{0}-ticketing', parameters('context').namePrefix)]" -and $cross.variables.linkName -ceq "[format('link-{0}', variables('virtualNetworkName'))]" -and $cross.variables.orderIdentityName -ceq "[format('id-{0}-ticketing-orders', parameters('context').namePrefix)]" -and $cross.variables.privateEndpointName -ceq "[format('pe-{0}-ticketing-orders-blob', parameters('context').namePrefix)]") 'The network, link, identity and endpoint names are the ones the runner derives'
+
+# Certificate expiry (CERTEXP): the module is a nested template of exactly seven resources, and its two grants are pinned to what the owner approved.
+$certModule = @($template.resources | Where-Object name -EQ 'ticketing-cert-expiry')[0]
+$cert = $certModule.properties.template
+$certResources = @($cert.resources.Values)
+$certTypes = @($certResources | ForEach-Object { $_.type } | Sort-Object)
+$expectedCertTypes = @('Microsoft.Authorization/roleAssignments', 'Microsoft.Authorization/roleAssignments', 'Microsoft.Insights/diagnosticSettings', 'Microsoft.Insights/scheduledQueryRules', 'Microsoft.Insights/scheduledQueryRules', 'Microsoft.KeyVault/vaults', 'Microsoft.ManagedIdentity/userAssignedIdentities') | Sort-Object
+Check (($certTypes -join ',') -ceq ($expectedCertTypes -join ',')) "With the cert-expiry slot on, it adds exactly the vault, its diagnostic setting, two alert rules, the identity and two role assignments: $($certTypes -join ', ')"
+Check ($certResources.Count -eq 7 -and @($certResources | Where-Object { $_.type -in 'Microsoft.Web/sites', 'Microsoft.Web/sites/config' }).Count -eq 0) "The module does not touch the web app or its settings (the runner wires the Key Vault reference)"
+$certRoles = @($certResources | Where-Object type -EQ 'Microsoft.Authorization/roleAssignments')
+Check ($certRoles.Count -eq 2 -and @($certRoles | Where-Object { $_.properties.principalType -ne 'ServicePrincipal' -or $_.scope -notmatch "Microsoft\.KeyVault/vaults" }).Count -eq 0) 'Exactly two role assignments, for service principals, each scoped to the one vault and nowhere wider'
+$certAgentRole = @($certRoles | Where-Object { $_.properties.principalId -ceq "[parameters('context').agentPrincipalId]" })
+$certAppRole = @($certRoles | Where-Object { $_.properties.principalId -cne "[parameters('context').agentPrincipalId]" })
+Check ($certAgentRole.Count -eq 1 -and $cert.variables.keyVaultReaderRoleId -ceq '21090545-7ca7-4776-b22c-e363652d74d2' -and $certAgentRole[0].properties.roleDefinitionId -match 'keyVaultReaderRoleId') 'The agent gets Key Vault Reader on the vault'
+Check ($certAppRole.Count -eq 1 -and $cert.variables.keyVaultSecretsUserRoleId -ceq '4633458b-17de-408a-b874-0445c86b69e6' -and $certAppRole[0].properties.roleDefinitionId -match 'keyVaultSecretsUserRoleId' -and $certAppRole[0].properties.principalId -match 'dependentIdentity') "The web app's own identity gets Key Vault Secrets User on the vault"
+$certVault = @($certResources | Where-Object type -EQ 'Microsoft.KeyVault/vaults')[0]
+Check ($certVault.properties.enableRbacAuthorization -eq $true -and $certVault.properties.enableSoftDelete -eq $true -and -not $certVault.properties.ContainsKey('enablePurgeProtection') -and $certVault.properties.sku.name -eq 'standard' -and $certVault.tags -ceq "[variables('slotTags')]" -and [string]$cert.variables.slotTags -match 'sreSlot') 'The vault is Standard with RBAC and soft delete, purge protection is not set (teardown purges it) and it carries the slot tag'
+$certRules = @($certResources | Where-Object type -EQ 'Microsoft.Insights/scheduledQueryRules')
+Check ($certRules.Count -eq 2 -and $certRules[0].properties.enabled -eq $true -and $certRules[1].properties.enabled -eq $false -and $cert.variables.operationNames -match 'CertificateNearExpiryEventGridNotification' -and $cert.variables.operationNames -match 'CertificateNewVersionCreatedEventGridNotification' -and $cert.variables.alertName -match 'certificate-expiry') 'Two alert rules, the first on and its spare off, reading both audit operation names, named for the plan keyword certificate-expiry'
 
 if ($ProbeTemplatePath) {
     $probe = Get-Content -LiteralPath $ProbeTemplatePath -Raw | ConvertFrom-Json -AsHashtable -Depth 100

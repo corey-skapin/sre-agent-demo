@@ -35,10 +35,10 @@ function Get-Scenario([object]$Cat, [string]$Id) { @($Cat.scenarios | Where-Obje
 try {
     # ---- the reader and its checks ----
     Check (@(Test-SreScenarioCatalog -Catalog $catalog -RepoRoot $root).Count -eq 0) 'The shipped catalog passes every structural check'
-    Check ($catalog.scenarios.Count -eq 9) 'All nine scenarios are in the catalog'
+    Check ($catalog.scenarios.Count -eq 10) 'All ten scenarios are in the catalog'
     Check ((@(Get-SreScenarioDefaultSwitch) -join ',') -ceq 'T09,T11') 'The default is T09 and T11, as a skin with no scenarios always built'
     $byId = @{}; foreach ($s in $catalog.scenarios) { $byId[$s.id] = $s }
-    $expectedSwitches = @{ 'friday-release' = 'T12'; 'cross-layer' = 'T13'; 'front-door' = 'FRONTDOOR'; 'red-team' = 'REDTEAM'; 'server-room' = 'T11,ARC'; 'ask-anything' = 'ASK'; 'it-remembers' = 'MEMORY'; 'nothing-broken' = 'PROACTIVE'; 'base-investigations' = 'T09,SQL' }
+    $expectedSwitches = @{ 'friday-release' = 'T12'; 'cross-layer' = 'T13'; 'front-door' = 'FRONTDOOR'; 'red-team' = 'REDTEAM'; 'cert-expiry' = 'CERTEXP'; 'server-room' = 'T11,ARC'; 'ask-anything' = 'ASK'; 'it-remembers' = 'MEMORY'; 'nothing-broken' = 'PROACTIVE'; 'base-investigations' = 'T09,SQL' }
     foreach ($id in $expectedSwitches.Keys) { Check (($byId[$id].switches -join ',') -ceq $expectedSwitches[$id]) "Switches for $id" }
     Check ((Get-SreScenarioForSwitch -Switch 'SQL').id -ceq 'base-investigations' -and (Get-SreScenarioForSwitch -Switch 'ARC').id -ceq 'server-room' -and $null -eq (Get-SreScenarioForSwitch -Switch 'T10')) 'A switch maps to its scenario, and the legacy T10 belongs to none'
 
@@ -148,7 +148,7 @@ try {
 
     # ---- signals ----
     $ranking = @(Get-SreScenarioRanking -Tokens @('infra', 'servers-arc'))
-    Check ($ranking[0].Id -ceq 'server-room' -and $ranking.Count -eq 9) 'Infrastructure with Arc servers puts the server room first'
+    Check ($ranking[0].Id -ceq 'server-room' -and $ranking.Count -eq 10) 'Infrastructure with Arc servers puts the server room first'
     $none = @(Get-SreScenarioRanking -Tokens @())
     Check ((@($none | Select-Object -First 3 | ForEach-Object { $_.Id }) -join ',') -ceq 'friday-release,cross-layer,red-team' -and ($none | Where-Object { $_.State -eq 'to-build' } | ForEach-Object { $_.Total } | Sort-Object -Unique) -contains -1) 'With no answers only readiness scores, ties keep catalog order and unbuilt scenarios lose a point'
     Check ((@(Get-SreScenarioRanking -Tokens @('no-preview', 'github-no')) | Where-Object Id -eq 'front-door').Total -le -4) 'No preview and no GitHub both count against the front door'
@@ -158,11 +158,11 @@ try {
     # ---- the selector script ----
     $list = @(& $select -List)
     $blocks = @(for ($i = 0; $i + 7 -lt $list.Count; $i += 8) { , @($list[$i..($i + 6)]) })
-    Check ($blocks.Count -eq 9 -and $list.Count -eq 72) '-List prints a short block of seven lines and a blank line for each of the nine scenarios'
+    Check ($blocks.Count -eq 10 -and $list.Count -eq 80) '-List prints a short block of seven lines and a blank line for each of the ten scenarios'
     Check ($blocks[0][0] -ceq 'The Friday release (friday-release)' -and $blocks[0][1] -match '^  A release that looks routine' -and $blocks[0][2] -ceq '  State: Existing' -and $blocks[0][3] -match '^  Needs: the Arc estate, a GitHub account' -and
         $blocks[0][4] -match '^  Build: ' -and $blocks[0][5] -match '^  Run: ' -and $blocks[0][6] -match '^  Approve clicks: 1') '-List shows name, id, pitch, state, needs, build and run time and clicks'
     Check (@($list | Where-Object { $_.Length -gt 330 }).Count -eq 0) '-List has no very long lines'
-    Check ((@(& $select) | Measure-Object).Count -eq 72) 'No parameters lists too'
+    Check ((@(& $select) | Measure-Object).Count -eq 80) 'No parameters lists too'
     $listText = $list -join "`n"
     Check ($listText -match 'The front door \(front-door\)\s+\S[^\n]*\n  State: To build, preview feature' -and $listText -match 'Data and containers \(base-investigations\)[\s\S]*?Run: Container App: [^\n]*SQL: ') '-List says which scenarios are to build and use a preview feature, and the base investigations run time names both the Container App and SQL'
     $described = (& $select -Describe server-room) -join "`n"

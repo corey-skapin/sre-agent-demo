@@ -177,6 +177,21 @@ module fridayProve 'modules/friday-prove.bicep' = if (deployFridayProve) {
   }
 }
 
+@description('Deploys infra/ticketing/modules/cert-expiry.bicep.')
+param deployCertExpiry bool = false
+
+@description('Settings for the cert-expiry slot, from its module.')
+param certExpirySettings object = {}
+
+module certExpiry 'modules/cert-expiry.bicep' = if (deployCertExpiry) {
+  name: 'ticketing-cert-expiry'
+  scope: workloadRg
+  params: {
+    context: slotContext
+    settings: certExpirySettings
+  }
+}
+
 output workloadResourceGroupName string = workloadRg.name
 output siteName string = workload.outputs.siteName
 output siteId string = workload.outputs.siteId

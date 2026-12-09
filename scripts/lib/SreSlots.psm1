@@ -19,6 +19,7 @@ $script:Hooks = [ordered]@{
     ActsSettings = 'Get'        # tokens and flags for the slot's files in config/acts: @{ tokens = @{}; flags = @{} }
     TicketingSettings = 'Get'   # the slot's Bicep settings object; returning a hashtable (even empty) turns the slot's module on
     Plan = 'Get'                # read-only: what the slot's own Apply would write (Initialize-SreConfiguration.ps1 -Inspect)
+    ResponsePlan = 'Get'        # response plans (incident filters) the slot adds to the desired configuration; the core reconcile writes and checks them
     Apply = 'Invoke'            # the slot's own agent writes, after the acts stage; follow the stage rules in docs/contributing.md
     ReadinessCheck = 'Get'      # readiness rows, from reads only
     PreRemove = 'Invoke'        # before Remove-TicketingWorkload.ps1 deletes the group (for example, take off a lock)
@@ -57,10 +58,23 @@ function Invoke-SreSlotHook {
 }
 
 function Test-SreSlotPolicyFragment {
-    # Throws unless the fragment only adds ask and deny rules, each a plain non-empty string.
+    # Throws unless the fragment only adds ask and deny rules, each a plain non-empty string. The one other key, narrow, lets a slot replace a broad deny
+    # rule that another slot added with specific ones when both slots are on; each replacement must stay inside the rule's own command prefix.
     param([Parameter(Mandatory)][string]$SlotId, [Parameter(Mandatory)][Collections.IDictionary]$Fragment)
     foreach ($key in $Fragment.Keys) {
         if ($key -eq '_comment') { continue }
+        if ($key -ceq 'narrow') {
+            foreach ($entry in @($Fragment[$key])) {
+                $rule = if ($entry -is [Collections.IDictionary] -and $entry.Contains('rule')) { $entry['rule'] } else { $null }
+                $to = @(if ($entry -is [Collections.IDictionary] -and $entry.Contains('to')) { $entry['to'] })
+                if ($rule -isnot [string] -or $rule -cnotmatch '^[^*]+\*\)$' -or -not $to.Count) { throw "config/acts/$SlotId/tool-policy.json: every 'narrow' entry needs a 'rule' that ends in a single trailing * and a non-empty 'to' list." }
+                $prefix = $rule.Substring(0, $rule.Length - 2)
+                foreach ($replacement in $to) {
+                    if ($replacement -isnot [string] -or -not $replacement.StartsWith($prefix, [StringComparison]::Ordinal) -or $replacement -ceq $rule) { throw "config/acts/$SlotId/tool-policy.json: 'narrow' may only replace '$rule' with rules that start with '$prefix' and are more specific." }
+                }
+            }
+            continue
+        }
         if ($key -notin $script:PolicyKinds) {
             throw "config/acts/$SlotId/tool-policy.json has '$key'. A slot may only add 'ask' and 'deny' rules; the allow list stays in config/t12/tool-policy.json, and nothing is ever removed."
         }
@@ -88,6 +102,7 @@ function Get-SreSlotConfiguration {
     $tasks = [Collections.Generic.List[object]]::new()
     $instructions = [ordered]@{}
     $policy = @{ ask = [Collections.Generic.List[string]]::new(); deny = [Collections.Generic.List[string]]::new() }
+    $narrowings = [Collections.Generic.List[object]]::new()
     foreach ($slot in $slots) {
         $settings = @{ tokens = @{} + $baseSettings.tokens; flags = @{} + $baseSettings.flags }
         $extra = Invoke-SreSlotHook -Slot $slot -Hook ActsSettings -Arguments @{ Skin = $Skin; SubscriptionId = $SubscriptionId } -RepoRoot $RepoRoot
@@ -114,7 +129,14 @@ function Get-SreSlotConfiguration {
             $fragment = (Read-SreActsText -RelativePath "$($slot.Id)/tool-policy.json" -Settings $settings) | ConvertFrom-Json -AsHashtable
             Test-SreSlotPolicyFragment -SlotId $slot.Id -Fragment $fragment
             foreach ($kind in $script:PolicyKinds) { foreach ($rule in @($fragment[$kind])) { if ($rule -notin $policy[$kind]) { $policy[$kind].Add([string]$rule) } } }
+            foreach ($entry in @($fragment['narrow'] | Where-Object { $_ })) { $narrowings.Add($entry) }
         }
+    }
+    # Applied after every slot has added its rules, so the result does not depend on the order of the slots. It only touches deny rules slots added.
+    foreach ($entry in $narrowings) {
+        if ([string]$entry.rule -notin $policy.deny) { continue }
+        $null = $policy.deny.Remove([string]$entry.rule)
+        foreach ($replacement in @($entry.to)) { if ($replacement -notin $policy.deny) { $policy.deny.Add([string]$replacement) } }
     }
     foreach ($group in @(@{ Kind = 'skill'; Items = $skills }, @{ Kind = 'agent'; Items = $agents }, @{ Kind = 'task'; Items = $tasks })) {
         $duplicate = @($group.Items | Group-Object { $_.name } | Where-Object Count -GT 1 | ForEach-Object { $_.Name })
@@ -171,6 +193,26 @@ function Get-SreSlotDeploymentParameter {
         $parameters[$slot.SettingsParameter] = $hook.Result
     }
     return $parameters
+}
+
+function Get-SreSlotResponsePlan {
+    <#
+    .SYNOPSIS
+    The response plans (incident filters) the skin's active slots add, from each slot's ResponsePlan hook. They join the desired configuration, so the
+    core reconcile writes them with its backup and read-back, and the routing-conflict check treats them as owned. Each plan is a hashtable shaped like
+    the T12 plan: scenario, name, type, tags and properties. Without a hook a slot adds none.
+    #>
+    param([Parameter(Mandatory)][object]$Skin, [Parameter(Mandatory)][string]$SubscriptionId, [Parameter(Mandatory)][string]$ReleaseHandlerName, [string]$RepoRoot = $script:RepoRoot)
+    foreach ($slot in @(Get-SreSkinSlot -Skin $Skin)) {
+        $hook = Invoke-SreSlotHook -Slot $slot -Hook ResponsePlan -Arguments @{ Skin = $Skin; SubscriptionId = $SubscriptionId; HandlerName = $ReleaseHandlerName } -RepoRoot $RepoRoot
+        if (-not $hook.Ran) { continue }
+        foreach ($plan in @($hook.Result | Where-Object { $null -ne $_ })) {
+            if ($plan -isnot [Collections.IDictionary] -or -not $plan.Contains('name') -or -not $plan.Contains('properties') -or $plan.properties.agentMode -cne 'Review') {
+                throw "$($slot.Module): every response plan needs a name and properties, and runs in Review mode."
+            }
+            $plan
+        }
+    }
 }
 
 function Get-SreSlotKnownGrant {
@@ -265,4 +307,4 @@ function Write-SreSlotBackup {
 }
 
 Export-ModuleMember -Function Get-SreSlotModule, Invoke-SreSlotHook, Get-SreSlotConfiguration, Merge-SreSlotConfiguration, Get-SreSlotDeploymentParameter,
-Get-SreSlotKnownGrant, Get-SreSlotReadinessCheck, Get-SreSlotPlan, Invoke-SreSlotStage, Write-SreSlotBackup
+Get-SreSlotResponsePlan, Get-SreSlotKnownGrant, Get-SreSlotReadinessCheck, Get-SreSlotPlan, Invoke-SreSlotStage, Write-SreSlotBackup

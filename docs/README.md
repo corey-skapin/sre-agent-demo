@@ -39,6 +39,7 @@ presenter guide.
 | **It remembers** | `MEMORY` | A later investigation cites an earlier one: ask 'have we had an incident like this before?' and the agent recalls the cause and the fix, with sources. | Existing | [Page](it-remembers.md), [Diagram](scenarios/out/it-remembers.html) |
 | **It works when nothing is broken** | `PROACTIVE` | Three jobs you run on demand: an estate health check, a Bicep drift scan that grades three planted drifts, and a six-slide governance deck. | Existing | [Page](proactive-checks.md), [Diagram](scenarios/out/nothing-broken.html) |
 | **Data and containers** | `T09`, `SQL` | Two alert-driven investigations that start with no one prompting: a real SQL lock timeout the agent explains read-only, and a crashing Container App the agent fixes after one click. | Existing | [Page](t09-native-containerapp-closed-loop.md), [Diagram](scenarios/out/base-investigations.html) |
+| **A certificate is a week from expiring** | `CERTEXP` | A certificate is a week from expiring and nobody has noticed. The agent finds it, finds what depends on it, picks the right procedure from your SOP and hands the operator the exact steps. | To build | [Page](cert-expiry.md), [Diagram](scenarios/out/cert-expiry.html) |
 <!-- scenarios:demos:end -->
 
 ## Presenting
@@ -70,4 +71,4 @@ workshop or PoC around the demo.
 | [scenarios/out/README.md](scenarios/out/README.md) | The interactive diagrams: how to open, rebuild and verify them |
 | The demo pages | [T09](t09-native-containerapp-closed-loop.md), [T11](t11-lob-app-on-arc-bridge.md), [T12](t12-friday-release.md), [Act 1](ask-anything.md), [Act 3](it-remembers.md), [Act 4](proactive-checks.md), [Act 6](arc-server-room.md) |
 | Scenario pages not built yet (placeholders, nothing to run) | [Front door](front-door.md), [Friday blind depth](friday-blind.md), [Friday prove depth](friday-prove.md) |
-| Scenario pages built and tested offline, not yet run live | [Red team](red-team.md), [Cross-layer (T13)](t13-cross-layer.md) and [the dependency's Bicep to copy into the app repository](t13-app-repo-additions/README.md) |
+| Scenario pages built and tested offline, not yet run live | [Red team](red-team.md), [Cross-layer (T13)](t13-cross-layer.md), [Certificate expiry (CERTEXP)](cert-expiry.md) and [the dependency's Bicep to copy into the app repository](t13-app-repo-additions/README.md) |

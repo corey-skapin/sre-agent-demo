@@ -1,4 +1,4 @@
-"""Bundle the 10 generated pages into one self-contained file, out/gallery-bundle.html.
+"""Bundle the 11 generated pages into one self-contained file, out/gallery-bundle.html.
 
 Why: a single published or e-mailed copy of index.html has no sibling files, so its links 404.
 The bundle holds every page inside one file and swaps them into an iframe when a link is clicked.
@@ -14,7 +14,7 @@ for p in sorted(glob.glob(os.path.join(HERE, "*.html"))):
     if name == "gallery-bundle.html":
         continue
     pages[name] = open(p, encoding="utf-8").read()
-assert "index.html" in pages and len(pages) == 10, sorted(pages)
+assert "index.html" in pages and len(pages) == 11, sorted(pages)
 
 BRIDGE = """<script>(function(){document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href]');if(!a)return;var h=a.getAttribute('href');if(/^[a-z0-9-]+\\.html$/.test(h)){e.preventDefault();parent.postMessage({sreGo:h},'*');}});})();</script>"""
 

@@ -13,7 +13,8 @@ $publicRoleIds = @(
     '73c42c96-874c-492b-b04d-ab87d138a893', '749f88d5-cbae-40b8-bcfc-e573ddc772fa',
     '92aaf0da-9dab-42b6-94a3-d43ce8d16293', 'acdd72a7-3385-48ef-bd42-f606fba81ae7',
     'b24988ac-6180-42a0-ab88-20f7382dd24c', 'de139f84-1756-47ae-9be6-808fbbe84772', 'e79298df-d852-4c6d-84f9-5d13249d1e55',
-    'ba92f5b4-2d11-453d-a403-e96b0029c9fe', 'b12aa53e-6015-4669-85d0-8515ebb3ae7f' # Storage Blob Data Contributor and Private DNS Zone Contributor (T13)
+    'ba92f5b4-2d11-453d-a403-e96b0029c9fe', 'b12aa53e-6015-4669-85d0-8515ebb3ae7f', # Storage Blob Data Contributor and Private DNS Zone Contributor (T13)
+    '21090545-7ca7-4776-b22c-e363652d74d2', '4633458b-17de-408a-b874-0445c86b69e6', 'a4417e6f-fecd-4de8-b567-7b0420556985' # Key Vault Reader, Key Vault Secrets User and Key Vault Certificates Officer (CERTEXP)
 )
 foreach ($file in $files) {
     $text = Get-Content -LiteralPath (Join-Path $root $file) -Raw
