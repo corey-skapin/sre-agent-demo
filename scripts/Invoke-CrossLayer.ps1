@@ -5,9 +5,13 @@
 
 .DESCRIPTION
     Prepare  Checks the dependency Deploy-TicketingWorkload.ps1 built (the network, the storage account behind its private endpoint, the zone), puts the DNS
-             link back if it is missing, attaches the order identity to the web app, sets the order-store settings, points the app at a release that has the
-             order store (-AppVersion) and proves checkouts succeed, then a warm-up of -WarmUpCount consecutive healthy checkouts over about -WarmUpSeconds, so the
-             app is past its cold start before Start. Nothing is created that the deploy did not already create.
+             link back if it is missing, then makes the changes that restart the app without sending a checkout that could fail: it first waits until the order
+             identity's storage role has existed for -RoleSettleMinutes, then attaches the identity, sets the order-store settings and points the app at a release
+             that has the order store (-AppVersion), waits -PostRestartSettleSeconds, and probes /healthz (which the checkout-failure alert does not count)
+             -HealthProbeCount times in a row. Only then does it send checkouts: proof of 5 in a row, then a warm-up of -WarmUpCount consecutive healthy checkouts over
+             about -WarmUpSeconds. It ends by reading the checkout-failure alert: if it is Fired it says so, says how long until it resolves and deletes the stale
+             thread the alert opened since Prepare began. A second Prepare changes nothing and restarts nothing; if the alert is Fired it sends no checkout at all.
+             Nothing is created that the deploy did not already create.
     Start    Checks the app, the link, the agent and that the checkout-failure alert is not still Fired (a Fired alert opens no thread for the real fault, so Start
              refuses, or with -WaitForAlertResolve waits up to 25 min for it to resolve). Then starts background checkout traffic, waits a baseline and deletes the
              link: the one planted fault. Every resource stays Succeeded and checkout starts failing.
@@ -19,7 +23,7 @@
              the next Start would be clean.
 
     Use -WhatIf on Prepare, Start or Reset to see what would happen without changing anything. A write that times out is read back, never replayed.
-    The scenario has run live once; the start-race guards (warm-up, alert check) have not. See docs/t13-cross-layer.md for what is and is not proven.
+    The scenario has run live once; the start-race guards and the Prepare guards (role settle, health probe, alert check) have not. See docs/t13-cross-layer.md for what is and is not proven.
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
@@ -58,6 +62,18 @@ param(
 
     [ValidateRange(0, 600)]
     [int]$WarmUpSeconds = 60,
+
+    [ValidateRange(0, 60)]
+    [int]$RoleSettleMinutes = 10,
+
+    [ValidateRange(0, 900)]
+    [int]$PostRestartSettleSeconds = 120,
+
+    [ValidateRange(1, 30)]
+    [int]$HealthProbeCount = 5,
+
+    [ValidateRange(0, 30)]
+    [int]$AlertSettleMinutes = 8,
 
     [switch]$DeleteThreads,
 
@@ -191,46 +207,112 @@ switch ($Action) {
         $state = Get-CrossLayerAppSettingState -SubscriptionId $SubscriptionId -Names $names -ClientId $identity.clientId -PackageUrl $packageUrl
         $links = Get-CrossLayerLink -SubscriptionId $SubscriptionId -Names $names
         $linkPresent = [bool](@(Get-CrossLayerLinkToNetwork -Links $links -Names $names).Count)
+        $role = Get-CrossLayerOrderRole -SubscriptionId $SubscriptionId -Names $names
+        # Attaching the identity and setting the app settings each restart the app. With neither to do, Prepare restarts nothing.
+        $restartNeeded = (-not $identity.attached) -or $state.differ.Count -gt 0
         if ($state.sasPresent) { Write-Warning 'The app has ORDER_STORE_SAS_TOKEN set. This scenario uses the managed identity: remove the SAS setting, or the app signs in with the token and ignores the identity.' }
+        $roleLine = if (-not $role.present) { 'NOT FOUND -> Prepare stops before it changes anything (run Deploy-TicketingWorkload.ps1)' }
+        elseif ($null -eq $role.ageMinutes) { 'present (its age is not shown, so no wait)' }
+        elseif ($role.ageMinutes -ge $RoleSettleMinutes) { "present for $([int][Math]::Floor($role.ageMinutes)) min, in effect" }
+        else { "present for $([int][Math]::Floor($role.ageMinutes)) min -> wait until it has existed for $RoleSettleMinutes min, before the app restarts" }
         @(
             'dependency: network, storage account, private endpoint and order identity are deployed'
             "DNS link: $(if ($linkPresent) { 'present' } else { 'ABSENT -> create it' })"
+            "order identity storage role: $roleLine"
             "web app identity: $(if ($identity.attached) { 'order identity attached' } else { 'attach the order identity' })"
             "app settings that differ: $(if ($state.differ.Count) { $state.differ -join ', ' } else { 'none' }) (release $AppVersion)"
-            "checkout: prove 5 consecutive successes (up to $HealthyTimeoutMinutes min while the app's role starts to work)"
-            "warm-up: prove $WarmUpCount consecutive healthy checkouts over about $WarmUpSeconds s after the last restart, so a cold-start failure cannot fire the alert before the real fault"
+            "app restart: $(if ($restartNeeded) { "yes; then wait $PostRestartSettleSeconds s" } else { 'no (the identity and settings are already right, so nothing is changed)' })"
+            "health probe: GET /healthz $HealthProbeCount times in a row before any checkout (the alert counts only POST /checkout)"
+            "checkout: prove 5 consecutive successes, the first one alone (up to $HealthyTimeoutMinutes min, one try a minute while it fails)"
+            "warm-up: prove $WarmUpCount consecutive healthy checkouts over about $WarmUpSeconds s"
+            'alert: read at the end; if it is Fired, say how long until it resolves and delete the stale thread it opened'
         ) | ForEach-Object { Write-Line "  $_" }
         if (-not $PSCmdlet.ShouldProcess($names.appName, 'Prepare the cross-layer scenario (link, identity, settings, release) and prove checkout')) { return }
+        $prepareStart = [DateTimeOffset]::UtcNow
+        $null = Wait-CrossLayerOrderRole -SubscriptionId $SubscriptionId -Names $names -SettleMinutes $RoleSettleMinutes -Log { param($text) Write-Line $text }
         if (-not $linkPresent) { Restore-CrossLayerLink -SubscriptionId $SubscriptionId -Names $names | ForEach-Object { Write-Line "DNS link: $($_.detail)" } }
         if (-not $identity.attached) { $null = Add-CrossLayerIdentity -SubscriptionId $SubscriptionId -Names $names; Write-Line "Attached $($names.orderIdentityName) to the web app." }
         $changed = @(Set-CrossLayerAppSetting -SubscriptionId $SubscriptionId -Names $names -State $state -ClientId $identity.clientId -PackageUrl $packageUrl)
         if ($changed.Count) { Write-Line "Set $($changed -join ', ')." } else { Write-Line 'The app settings are already as wanted.' }
-        $null = Wait-SreReleaseHealthy -HostName $hostName -Version $AppVersion -TimeoutSeconds 600
-        Write-Line "The app serves $AppVersion."
-        $deadline = [DateTime]::UtcNow.AddMinutes($HealthyTimeoutMinutes)
-        do {
-            $statuses = @(Invoke-CrossLayerCheckout -HostName $hostName -Count 5)
-            $healthy = @($statuses | Where-Object { $_ -ne 200 }).Count -eq 0
-            if ($healthy) { break }
-            Write-Line ("  checkouts returned {0}; waiting (a new role can take many minutes to work)..." -f ($statuses -join ','))
-            Start-Sleep -Seconds 20
-        } while ([DateTime]::UtcNow -lt $deadline)
-        if (-not $healthy) {
-            throw "Checkout is not healthy after $HealthyTimeoutMinutes min (last statuses: $($statuses -join ',')). Look at the exceptions' dependency, failureKind, target and errorCode in Application Insights. A 403 or 500 right after Prepare is usually the web app's storage role not working yet; do not Start until it passes."
+        if ($restartNeeded -and $PostRestartSettleSeconds) {
+            Write-Line "The app restarts after that change. Waiting $PostRestartSettleSeconds s before anything is sent to it..."
+            Start-Sleep -Seconds $PostRestartSettleSeconds
         }
-        Write-Line 'Checkout is healthy: 5 of 5 returned 200.'
-        Write-Line "Warm-up: $WarmUpCount consecutive healthy checkouts over about $WarmUpSeconds s (the app is not restarted again after this)..."
-        $warm = Invoke-CrossLayerWarmUp -HostName $hostName -Count $WarmUpCount -Seconds $WarmUpSeconds
-        if (-not $warm.ok) {
-            throw "Warm-up failed: checkout $($warm.statuses.Count) of $WarmUpCount returned $($warm.statuses[-1]) after $($warm.healthy) healthy (statuses: $($warm.statuses -join ',')). The app is not ready, and a failure now can fire the checkout-failure alert before the real fault does. Do not Start: run -Action Prepare again, and read the alert with -Action Status."
+        $null = Wait-CrossLayerAppHealthy -HostName $hostName -Version $AppVersion -Consecutive $HealthProbeCount -TimeoutSeconds 600 -Log { param($text) Write-Line $text }
+        Write-Line "The app serves $AppVersion and answered /healthz $HealthProbeCount times in a row. No checkout has been sent yet."
+        $alert = $null
+        try { $alert = Get-CrossLayerAlertState -SubscriptionId $SubscriptionId -Settings $release }
+        catch { Write-Warning "The alert state could not be read ($($_.Exception.Message)); it is read again at the end." }
+        $skipCheckouts = (-not $restartNeeded) -and $alert -and $alert.fired
+        $tally = @{ failed = 0; lastFailureUtc = $null }
+        $noteStatuses = {
+            param($statuses)
+            $bad = @(@($statuses) | Where-Object { $_ -ne 200 })
+            if ($bad.Count) { $tally.failed += $bad.Count; $tally.lastFailureUtc = [DateTimeOffset]::UtcNow }
         }
-        Write-Line "Warm-up passed: $($warm.healthy) of $($warm.requested) returned 200."
+        $checkoutProblem = $null
+        if ($skipCheckouts) {
+            Write-Line 'Nothing was changed and the checkout-failure alert is Fired, so no checkout is sent: it could only add to the alert. The warm-up did not run.'
+        } else {
+            try {
+                $deadline = [DateTime]::UtcNow.AddMinutes($HealthyTimeoutMinutes)
+                do {
+                    # One checkout first: if the role or the identity is not ready it is one failed request, not five.
+                    $statuses = @(Invoke-CrossLayerCheckout -HostName $hostName -Count 1)
+                    if ($statuses[0] -eq 200) { $statuses += @(Invoke-CrossLayerCheckout -HostName $hostName -Count 4) }
+                    & $noteStatuses $statuses
+                    $healthy = $statuses.Count -eq 5 -and @($statuses | Where-Object { $_ -ne 200 }).Count -eq 0
+                    if ($healthy) { break }
+                    Write-Line ("  checkouts returned {0}; waiting 60 s before one more try (a new role can take many minutes to work, and each failed checkout keeps the alert Fired longer)..." -f ($statuses -join ','))
+                    Start-Sleep -Seconds 60
+                } while ([DateTime]::UtcNow -lt $deadline)
+                if (-not $healthy) {
+                    throw "Checkout is not healthy after $HealthyTimeoutMinutes min (last statuses: $($statuses -join ',')). Look at the exceptions' dependency, failureKind, target and errorCode in Application Insights. A 403 or 500 right after Prepare is usually the web app's storage role not working yet; do not Start until it passes."
+                }
+                Write-Line 'Checkout is healthy: 5 of 5 returned 200.'
+                Write-Line "Warm-up: $WarmUpCount consecutive healthy checkouts over about $WarmUpSeconds s (the app is not restarted again after this)..."
+                $warm = Invoke-CrossLayerWarmUp -HostName $hostName -Count $WarmUpCount -Seconds $WarmUpSeconds
+                & $noteStatuses $warm.statuses
+                if (-not $warm.ok) {
+                    throw "Warm-up failed: checkout $($warm.statuses.Count) of $WarmUpCount returned $($warm.statuses[-1]) after $($warm.healthy) healthy (statuses: $($warm.statuses -join ',')). The app is not ready, and a failure now can fire the checkout-failure alert before the real fault does. Do not Start: run -Action Prepare again, and read the alert with -Action Status."
+                }
+                Write-Line "Warm-up passed: $($warm.healthy) of $($warm.requested) returned 200."
+            } catch { $checkoutProblem = $_.Exception.Message }
+        }
+        # Whatever happened above, say what the checkout-failure alert looks like now. A failed checkout shows in the telemetry a few minutes later.
+        try {
+            $alert = Get-CrossLayerAlertState -SubscriptionId $SubscriptionId -Settings $release
+            if (-not $alert.fired -and $tally.failed -gt 0 -and $AlertSettleMinutes -gt 0) {
+                Write-Line "$($tally.failed) checkout(s) failed during Prepare. The telemetry lags a few minutes, so the alert is watched for up to $AlertSettleMinutes min..."
+                $alert = Wait-CrossLayerAlertFired -SubscriptionId $SubscriptionId -Settings $release -TimeoutMinutes $AlertSettleMinutes -Log { param($text) Write-Line $text }
+            }
+        } catch { Write-Warning "The alert state could not be read ($($_.Exception.Message)); run -Action Status before you Start."; $alert = $null }
+        if ($alert -and $alert.fired) {
+            $whenResolved = if ($tally.lastFailureUtc) {
+                $resolveAt = $tally.lastFailureUtc.AddMinutes($alert.estimateMinutes)
+                "It should resolve at about $($resolveAt.ToString('HH:mm'))Z, $([int][Math]::Max(0, [Math]::Ceiling(($resolveAt - [DateTimeOffset]::UtcNow).TotalMinutes))) min from now ($($alert.estimateMinutes) min after the last failed checkout Prepare sent)."
+            } else { "Expect up to about $($alert.estimateMinutes) min from now if checkouts are healthy." }
+            Write-Warning "The checkout-failure alert is FIRED after Prepare$(if ($tally.failed) { ", because $($tally.failed) checkout(s) failed during it" }). $($alert.message) $whenResolved Do not Start yet: wait, then run -Action Status until it says the alert is not Fired."
+            $context = Get-OptionalContext
+            if ($context) {
+                try {
+                    $cleanup = Remove-CrossLayerStaleThread -Context $context -Since $prepareStart.AddMinutes(-1).ToString('o') -AlertTitle $release.alertTitle -WaitSeconds $(if ($tally.failed) { 180 } else { 0 }) -Log { param($text) Write-Line $text }
+                    if ($cleanup.deleted.Count) { Write-Line "Deleted $($cleanup.deleted.Count) stale thread(s) the alert opened since Prepare began (they hold no Approve card for the real fault). The welcome thread and every other thread were left alone." }
+                    elseif (-not $cleanup.found) { Write-Line 'The alert has opened no thread since Prepare began, so there is nothing to delete.' }
+                    if ($cleanup.failed.Count) { Write-Warning "Not deleted: $($cleanup.failed -join ', '). Delete the thread in the SRE portal; never approve a card in it." }
+                } catch { Write-Warning "The stale thread could not be checked or deleted ($($_.Exception.Message)). Delete it in the SRE portal if the alert opened one; never approve a card in it." }
+            } else { Write-Warning 'The stale thread, if the alert opened one, was not deleted because the agent''s data plane is not reachable. Delete it in the SRE portal; never approve a card in it.' }
+        }
+        if ($checkoutProblem) { throw $checkoutProblem }
+        if ($skipCheckouts) { Write-Line 'Next: wait until -Action Status says the alert is not Fired, run Prepare again (it restarts nothing) so the warm-up runs, then Start.'; return }
         $telemetry = Get-CrossLayerTelemetry -SubscriptionId $SubscriptionId -Names $names -Minutes 15
         if ($telemetry.available -and $telemetry.dependency) { Write-Line "Telemetry (lags a few minutes): order-store calls $($telemetry.dependency.total), failed $($telemetry.dependency.failed)." }
         else { Write-Line "Telemetry for the order store is not visible yet$(if ($telemetry.detail) { " ($($telemetry.detail))" }). It lags a few minutes: check again with -Action Status before you Start." }
-        try { Write-StartReadiness -AlertState (Get-CrossLayerAlertState -SubscriptionId $SubscriptionId -Settings $release) }
-        catch { Write-Warning "The alert state could not be read ($($_.Exception.Message)); Start reads it again and refuses if it cannot." }
-        Write-Line 'Next: Invoke-CrossLayer.ps1 -Action Start (the agent must be Active and the Friday alert rule enabled).'
+        if ($alert -and $alert.fired) { Write-Line 'Next: wait until -Action Status says the alert is not Fired, then Invoke-CrossLayer.ps1 -Action Start.' }
+        else {
+            if ($alert) { Write-StartReadiness -AlertState $alert }
+            Write-Line 'Run Prepare at least 20 min before you present. Next: Invoke-CrossLayer.ps1 -Action Status (it must say the alert is not Fired), then -Action Start (the agent must be Active and the Friday alert rule enabled).'
+        }
     }
     'Start' {
         $existing = Read-RunRecord

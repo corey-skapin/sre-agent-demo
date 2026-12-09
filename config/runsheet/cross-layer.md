@@ -1,6 +1,6 @@
 ### Cross-layer: everything is Succeeded and checkout still fails (T13)
 
-**Status.** The catalog says this scenario exists: the fault, the one Review card and the recovery were tested live. The code half (the agent reading the code, and the follow-up GitHub issue and pull request) was not, because GitHub was not signed in. The start-race refusal and warm-up added since are built, not yet re-run live. [The diagram]({{diagram:cross-layer}}) shows what it does and what is unproven.
+**Status.** The catalog says this scenario exists: the fault, the one Review card and the recovery were tested live. The code half (the agent reading the code, and the follow-up GitHub issue and pull request) was not, because GitHub was not signed in. The start-race refusal, the warm-up and the guards that keep Prepare from firing the alert are built, not yet re-run live. [The diagram]({{diagram:cross-layer}}) shows what it does and what is unproven.
 
 Use this after the Friday release, or instead of it, for a technical room that keeps infrastructure in code.
 The same ticketing web app ([{{releaseAppName}}]({{releaseAppResourceIdUrl}})) now stores each order in a
@@ -9,16 +9,18 @@ resource is green and checkout fails. The agent has to find a cause two layers a
 proposes one change: create the missing link. Your AI tool can run every command here; `docs/t13-cross-layer.md`
 has the setup, the limits and what is proven. The only thing you do is the **Approve** click.
 
-**The card came about 3 minutes 24 seconds after the fault and recovery was immediate after the click, in one live sample.** Rehearse it before you present, and don't promise either time. A transient 500 can fire the alert early and swallow the real fault's thread, so wait for the alert to resolve before you start.
+**The card came about 3 minutes 24 seconds after the fault and recovery was immediate after the click, in one live sample.** Rehearse it before you present, and don't promise either time. A failed checkout can fire the alert early and swallow the real fault's thread, so run Prepare well ahead and check the alert before you start.
 
 **Before you present.** `Test-SreReadiness.ps1 -DesiredState Active` passes, including its `T13-` rows
 (the `T13-agent-grant` row needs the grant to have had time to work), and you ran
 `Invoke-CrossLayer.ps1 -Action Prepare` so [the app]({{releaseAppUrl}}) takes orders from the private
-store. Open the agent once and let its welcome thread finish. Sign in the agent to GitHub first: without it
+store. Run Prepare at least 20 minutes before you present, and run `Invoke-CrossLayer.ps1 -Action Status` before
+you Start: it must say the checkout-failure alert is not Fired. If Prepare says the alert is Fired, wait as
+it says and check again. Open the agent once and let its welcome thread finish. Sign in the agent to GitHub first: without it
 the agent can't read the app's code or the dependency's Bicep, and you lose the "code plus network plus DNS" story.
 
 **Before the beat**, ask your AI tool to run `Invoke-CrossLayer.ps1 -Action Start`. It refuses if an earlier
-failure left the checkout-failure alert Fired, because the real fault would then open no thread: wait for the
+failure (or Prepare) left the checkout-failure alert Fired, because the real fault would then open no thread: wait for the
 alert to resolve (about 16 minutes), or add `-WaitForAlertResolve`. Otherwise it sends checkout
 traffic, waits a baseline, then deletes the link. Keep `Invoke-CrossLayer.ps1 -Action Status -Wait`
 running: it says when the card is waiting and whether it is exactly the one allowed action.
