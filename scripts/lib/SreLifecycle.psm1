@@ -63,10 +63,12 @@ function Invoke-SreAzRetry {
     #>
     param([Parameter(Mandatory)][string[]]$Arguments, [Parameter(Mandatory)][string]$SubscriptionId, [scriptblock]$ReadBack)
     $what = 'az ' + (($Arguments | Select-Object -First 3) -join ' ')
+    # A closure runs in a dynamic module that cannot see this module's imports on PowerShell 7.7, so capture the command itself.
+    $az = Get-Command Invoke-SreAz -CommandType Function
     if ($ReadBack) {
-        return Invoke-SreTransientRetry -What $what -ReadBack $ReadBack -Action { Invoke-SreAz -SubscriptionId $SubscriptionId -Arguments $Arguments }.GetNewClosure()
+        return Invoke-SreTransientRetry -What $what -ReadBack $ReadBack -Action { & $az -SubscriptionId $SubscriptionId -Arguments $Arguments }.GetNewClosure()
     }
-    return Invoke-SreTransientRetry -What $what -Action { Invoke-SreAz -SubscriptionId $SubscriptionId -Arguments $Arguments }.GetNewClosure()
+    return Invoke-SreTransientRetry -What $what -Action { & $az -SubscriptionId $SubscriptionId -Arguments $Arguments }.GetNewClosure()
 }
 
 function Test-SreAzMonitorPlatformGrant {
