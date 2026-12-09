@@ -54,6 +54,7 @@ try {
     foreach ($heading in 'What you will show', 'What is proven', 'Seen in the live run', 'Not measured', 'The start race', 'The code layer needs the GitHub sign-in', 'New grant') { Check ($page -match [regex]::Escape($heading)) "The page has the section '$heading'" }
     Check ($page -match 'Private DNS Zone Contributor' -and $page -notmatch '\u2014') 'The page names the role of the new grant and uses no em dash'
     Check ($page -match 'It sets no payment setting' -and $page -match 'default v1\.4\.0 checkout is healthy' -and $page -match 'only part of checkout that fails is the order-store write') 'The page says Prepare sets no payment setting and that, with the link missing, the order-store write is what fails'
+    Check ($page -match 'Before you show this' -and $page -match 'Prepare at least 20 minutes before you present' -and $page -match 'must say the checkout-failure alert is not Fired' -and $page -match 'Prepare must not fire the alert' -and $fragment -match 'at least 20 minutes before you present' -and $fragment -match 'must say the checkout-failure alert is not Fired') 'The page and the runsheet say to run Prepare 20 minutes ahead and that Status must say the alert is not Fired before Start'
     Check (@(@('scripts\Invoke-CrossLayer.ps1', 'scripts\lib\SreCrossLayer.psm1', 'docs\t13-cross-layer.md', 'tests\Test-CrossLayer.ps1') | Where-Object { (Read-Lf $_) -match ('PAYMENT_GATEWAY_SIM' + 'ULATE') }).Count -eq 0) 'Nothing in the T13 runner, module, page or tests uses the payment flag that v1.4.0 removed'
     foreach ($path in 'config\acts\cross-layer\skills\cross-layer-rca.md', 'config\acts\cross-layer\instructions.txt', 'config\acts\cross-layer\tool-policy.json', 'docs\t13-app-repo-additions\README.md', 'docs\t13-app-repo-additions\infra\orders-store\main.bicep') {
         Check ((Test-Path -LiteralPath (Join-Path $root $path) -PathType Leaf) -and (Read-Lf $path) -notmatch '\u2014') "$path exists and uses no em dash"
@@ -161,12 +162,16 @@ try {
     $global:CrossWeb = [Collections.Generic.List[string]]::new()
     $linkJson = { param($name) @{ name = $name; virtualNetwork = @{ id = $names.virtualNetworkId }; virtualNetworkLinkState = 'Completed'; provisioningState = 'Succeeded' } }
     $baseSettings = [ordered]@{ APPLICATIONINSIGHTS_CONNECTION_STRING = 'InstrumentationKey=00000000-secret'; NODE_OPTIONS = '--enable-source-maps'; WEBSITE_RUN_FROM_PACKAGE = "https://$githubHost/example-owner/ticketing-app/releases/download/v1.2.0/ticketing-app-v1.2.0.zip" }
+    $containerScope = "$($names.storageAccountId)/blobServices/default/containers/$($names.containerName)"
+    $storageRole = 'ba92f5b4-2d11-453d-a403-e96b0029c9fe'
+    $orderPrincipal = '00000000-0000-0000-0000-000000000013'
     function New-CrossState {
         $state = @{
             links = [Collections.Generic.List[object]]::new(); groupTags = @{ sreScenario = 'T12' }; zoneTags = @{ sreSlot = 'cross-layer' }
             settings = [ordered]@{}; attached = $false; serving = '1.2.0'; checkout = [Collections.Generic.Queue[int]]::new(); deleteMode = 'ok'; createMode = 'ok'
             deleted = $false; alerts = @(); sleeps = 0; missing = @(); packageOk = $true; agentReady = $true; rules = @{ primary = $true; spare = $false }; hostName = 'app-arc-demo-ticketing-1a2b3c4d.azurewebsites.net'
-            setMode = 'ok'; assignMode = 'ok'; grants = @{}; storage = @{ publicNetworkAccess = 'Disabled'; allowBlobPublicAccess = $false; allowSharedKeyAccess = $false }; integrated = $true; telemetryOk = $true
+            setMode = 'ok'; assignMode = 'ok'; grants = @{ $containerScope = $storageRole }; roleCreatedOn = [DateTimeOffset]::UtcNow.AddMinutes(-60).ToString('o'); healthz = [Collections.Generic.Queue[int]]::new()
+            threads = [Collections.Generic.List[object]]::new(); alertOnFailure = $null; failedSeen = $false; readsAfterFailure = 0; sleepsAtAssign = -1; storage = @{ publicNetworkAccess = 'Disabled'; allowBlobPublicAccess = $false; allowSharedKeyAccess = $false }; integrated = $true; telemetryOk = $true
         }
         foreach ($key in $baseSettings.Keys) { $state.settings[$key] = $baseSettings[$key] }
         $state.links.Add((& $linkJson $names.linkName))
@@ -218,6 +223,7 @@ try {
         }
         if ($joined -like 'webapp identity show*') { return (& $json $(if ($s.attached) { @{ userAssignedIdentities = @{ $names.orderIdentityId = @{ clientId = $orderClient } } } } else { @{} })) }
         if ($joined -like 'webapp identity assign*') {
+            $s.sleepsAtAssign = $s.sleeps
             if ($s.assignMode -ne 'error-noeffect') { $s.attached = $true }
             if ($s.assignMode -like 'error*') { & $fail 'Operation timed out'; return }
             return ''
@@ -225,15 +231,23 @@ try {
         if ($joined -like 'webapp vnet-integration remove*') { $s.integrated = $false; return '' }
         if ($joined -like 'webapp restart*') { return '' }
         if ($joined -like "identity show --ids $($names.orderIdentityId) --query clientId*") { return $orderClient }
+        if ($joined -like "identity show --ids $($names.orderIdentityId) --query principalId*") { return $orderPrincipal }
         if ($joined -like 'identity show --ids *-uami --query principalId*') { return $principal }
         if ($joined -like 'monitor log-analytics workspace show*') { return $(if ($s.telemetryOk) { '00000000-0000-0000-0000-000000000012' } else { & $fail 'workspace not readable'; '' }) }
         if ($joined -like 'monitor log-analytics query*') { return $(if ($joined -match 'AppDependencies') { (& $json @(@{ total = 12; failed = 0 })) } else { (& $json @(@{ failureKind = 'http'; target = $names.storageHost; code = '403'; n = 4 })) }) }
         if ($joined -like 'rest --method get --url *roleAssignments*') {
             $scope = [regex]::Match($joined, 'management\.azure\.com(?<scope>/\S+?)/providers/Microsoft\.Authorization/roleAssignments').Groups['scope'].Value
-            $items = @(if ($s.grants[$scope]) { @{ id = "$scope/providers/Microsoft.Authorization/roleAssignments/g1"; name = 'g1'; properties = @{ principalId = $principal; scope = $scope; roleDefinitionId = "/providers/Microsoft.Authorization/roleDefinitions/$zoneRole" } } })
+            $items = @(foreach ($key in $s.grants.Keys) {
+                if (-not $s.grants[$key] -or -not ($scope -ieq $key -or $scope.StartsWith("$key/", [StringComparison]::OrdinalIgnoreCase))) { continue }
+                @{ id = "$key/providers/Microsoft.Authorization/roleAssignments/g1"; name = 'g1'; properties = @{ principalId = $principal; scope = $key; roleDefinitionId = "/providers/Microsoft.Authorization/roleDefinitions/$(if ($s.grants[$key] -is [string]) { $s.grants[$key] } else { $zoneRole })"; createdOn = $s.roleCreatedOn } }
+            })
             return (& $json @{ value = $items })
         }
-        if ($joined -like 'rest --method get --url *AlertsManagement*') { return (& $json @{ value = @($s.alerts) }) }
+        if ($joined -like 'rest --method get --url *AlertsManagement*') {
+            # The telemetry lags: the alert shows as Fired from the second read after the first failed checkout.
+            if ($s.failedSeen -and $s.alertOnFailure) { $s.readsAfterFailure++; if ($s.readsAfterFailure -ge 2) { $s.alerts = @($s.alertOnFailure) } }
+            return (& $json @{ value = @($s.alerts) })
+        }
         if ($joined -like 'resource show --ids */scheduledQueryRules/*') { return (& $json @{ properties = @{ enabled = [bool]$(if ($args[3] -like "*$($release.spareAlertName)") { $s.rules.spare } else { $s.rules.primary }) } }) }
         if ($s.agentReady -and $joined -like 'resource show --ids */providers/Microsoft.App/agents/*') { return '{"properties":{"provisioningState":"Succeeded","runningState":"Running","actionConfiguration":{"mode":"Review"},"agentEndpoint":"https://example.azuresre.ai"}}' }
         if ($joined -like 'resource show --ids */providers/Microsoft.App/agents/*') { & $fail 'ResourceNotFound agent'; return }
@@ -255,8 +269,9 @@ try {
     $global:CrossWebResponder = {
         param([string]$text)
         $s = $global:CrossState
+        if ($text -match '/healthz' -and $s.healthz.Count) { $probe = $s.healthz.Dequeue(); if ($probe -ne 200) { return [pscustomobject]@{ StatusCode = $probe; Content = '' } } }
         if ($text -match '/healthz') { return [pscustomobject]@{ StatusCode = 200; Content = (@{ status = 'healthy'; version = $s.serving; release = 'abc1234' } | ConvertTo-Json -Compress) } }
-        if ($text -match '/checkout') { $status = if ($s.checkout.Count) { $s.checkout.Dequeue() } else { 200 }; return [pscustomobject]@{ StatusCode = $status; Content = '{}' } }
+        if ($text -match '/checkout') { $status = if ($s.checkout.Count) { $s.checkout.Dequeue() } else { 200 }; if ($status -ge 500) { $s.failedSeen = $true }; return [pscustomobject]@{ StatusCode = $status; Content = '{}' } }
         if ($text -match '\.zip') { return [pscustomobject]@{ StatusCode = $(if ($s.packageOk) { 200 } else { 404 }); Content = '' } }
         throw "Unexpected mocked web call: $text"
     }
@@ -449,6 +464,17 @@ try {
         Check (@(Get-CrossLayerPendingCard -Run $contradicted).Count -eq 1) 'A record that says the card is decided does not hide a card the live thread shows as Pending'
         $unrelated = Get-CrossLayerLiveThread -Threads (Get-SreThreads -Context $dataContext -Top 30) -Since $stale.startedUtc -AlertTitle 'some-other-alert' -ReadMessages $reader
         Check ($unrelated.threadCount -eq 0 -and $unrelated.liveMessages.Count -eq 0) 'Threads of another alert are never read'
+        # The stale-thread delete over real HTTP: only this alert's thread created since the cutoff goes.
+        $agent.state.threads = @(
+            @{ id = 'thread-welcome'; title = 'Welcome to your SRE agent'; createdTimestamp = (& $minutesAgo 1) }
+            @{ id = 'thread-before'; title = "$($release.alertTitle) fired"; createdTimestamp = (& $minutesAgo 14) }
+            @{ id = 'thread-after'; title = "$($release.alertTitle) fired"; createdTimestamp = (& $minutesAgo 1) }
+        )
+        $mark = $agent.state.log.Count
+        $preview = Remove-CrossLayerStaleThread -Context $dataContext -Since (& $minutesAgo 3) -AlertTitle $release.alertTitle -WhatIf
+        Check ($preview.found -eq 1 -and -not @(Get-FakeAgentWrites -Agent $agent -Since $mark).Count) 'Under -WhatIf the stale thread is found and not deleted'
+        $cleanup = Remove-CrossLayerStaleThread -Context $dataContext -Since (& $minutesAgo 3) -AlertTitle $release.alertTitle
+        Check ($cleanup.found -eq 1 -and ($cleanup.deleted -join ',') -ceq 'thread-after' -and (@(Get-FakeAgentWrites -Agent $agent -Since $mark) -join '|') -ceq 'DELETE /api/v1/threads/thread-after' -and @($agent.state.threads).Count -eq 2) 'Only the thread the alert opened after the cutoff is deleted: not the welcome thread, not an earlier one'
     } finally { Stop-FakeAgent -Agent $agent }
 
     # --- A throw-away copy of the repo, so the runner and the removal run without touching this one ------------------------------------------
@@ -480,19 +506,135 @@ try {
     foreach ($checkoutStatus in 403, 403) { $global:CrossState.checkout.Enqueue($checkoutStatus) }
     foreach ($checkoutStatus in 200, 200, 200, 200, 200) { $global:CrossState.checkout.Enqueue($checkoutStatus) }
     $global:CrossCalls.Clear()
+    $global:CrossWeb.Clear()
     $output = (& $runRunner 'Prepare' @{ HealthyTimeoutMinutes = 5 }) -join "`n"
     $order = @($global:CrossCalls | Where-Object { $_ -match '^network private-dns link vnet create|^webapp identity assign|^webapp config appsettings set' } | ForEach-Object { ($_ -split ' ')[0..3] -join ' ' })
     Check (($order -join '|') -ceq 'network private-dns link vnet|webapp identity assign --resource-group|webapp config appsettings set') 'Prepare creates the missing link, attaches the identity, then sets the settings, once each'
     Check ($global:CrossState.links.Count -eq 1 -and $global:CrossState.attached -and $global:CrossState.serving -ceq '1.4.0' -and @($global:CrossState.settings.Keys | Where-Object { $_ -like 'PAYMENT_GATEWAY*' }).Count -eq 0) 'The link, the identity and the release are in place, and no payment setting was written (the default v1.4.0 checkout is healthy)'
     Check ($output -match 'Checkout is healthy: 5 of 5' -and $output -match 'a new role can take many minutes' -and $output -notmatch 'InstrumentationKey') 'Prepare waited out the 403s, proved five checkouts and printed no app setting value'
+    $firstCheckout = $global:CrossWeb.FindIndex({ param($call) $call -match '/checkout' })
+    $lastProbe = $global:CrossWeb.FindLastIndex({ param($call) $call -match '/healthz' })
+    Check ($lastProbe -ge 0 -and $firstCheckout -gt $lastProbe -and @($global:CrossWeb | Where-Object { $_ -match '/healthz' }).Count -eq 5 -and $output -match 'answered /healthz 5 times in a row\. No checkout has been sent yet') 'Prepare probes /healthz five times in a row, and only then sends its first checkout'
+    Check ($output -match 'Run Prepare at least 20 min before you present' -and $output -match 'it must say the alert is not Fired') 'Prepare ends by saying to run it 20 minutes ahead and to check Status before Start'
     Check ($output -match 'Warm-up passed: 10 of 10' -and $output -match 'Next Start: the checkout-failure alert is not Fired') 'Prepare ends with a warm-up of ten healthy checkouts and says the next Start would be clean'
     $global:CrossState.checkout.Clear()
     foreach ($checkoutStatus in 200, 200, 200, 200, 200, 200, 200, 500) { $global:CrossState.checkout.Enqueue($checkoutStatus) }
     Throws { & $runRunner 'Prepare' } 'Warm-up failed: checkout 3 of 10 returned 500 after 2 healthy.*Do not Start' 'Prepare fails when a warm-up checkout is unhealthy, and does not call itself ready'
     $global:CrossState.checkout.Clear()
     $global:CrossCalls.Clear()
+    $global:CrossState.sleepsAtAssign = -1
     $output = (& $runRunner 'Prepare') -join "`n"
-    Check (-not @(& $writes).Count -and $output -match 'already as wanted') 'A second Prepare changes nothing'
+    Check (-not @(& $writes).Count -and $output -match 'already as wanted' -and $output -match 'app restart: no' -and $output -notmatch 'Attached |Waiting \d+ s before anything' -and $global:CrossState.sleepsAtAssign -eq -1) 'A second Prepare changes nothing, restarts nothing and does not wait for a restart'
+
+    # --- Prepare must not be what fires the alert -----------------------------------------------------------------------------------------------
+    $runWarn = { param($action, [hashtable]$extra = @{}) & $runner -SubscriptionId $subscription -TenantId $tenant -Action $action -SkinPath $skinPath @extra 6>&1 3>&1 | ForEach-Object { "$_" } }
+    $roleReads = { @($global:CrossCalls | Where-Object { $_ -like "rest --method get --url *$containerScope*roleAssignments*" }).Count }
+    # The role was assigned 3 minutes ago: Prepare waits (here each sleep ages it 4 minutes) and changes nothing until it has settled.
+    $global:CrossState = New-CrossState
+    $global:CrossState.roleCreatedOn = [DateTimeOffset]::UtcNow.AddMinutes(-3).ToString('o')
+    function global:Start-Sleep { $s = $global:CrossState; $s.sleeps++; $s.roleCreatedOn = [DateTimeOffset]::Parse($s.roleCreatedOn).AddMinutes(-4).ToString('o') }
+    $global:CrossCalls.Clear()
+    $global:CrossWeb.Clear()
+    $output = (& $runRunner 'Prepare') -join "`n"
+    $assignAt = $global:CrossCalls.FindIndex({ param($call) $call -like 'webapp identity assign*' })
+    Check ($output -match 'role was assigned 3 min ago; waiting about 7 more min' -and $global:CrossState.sleeps -ge 2 -and $global:CrossState.sleepsAtAssign -ge 2 -and $assignAt -gt $global:CrossCalls.FindLastIndex({ param($call) $call -like "rest --method get --url *$containerScope*" })) 'A role that is not yet effective is waited for before the identity is attached or anything is restarted'
+    Check ($global:CrossState.attached -and $output -match 'Warm-up passed') 'After the wait Prepare goes on and finishes'
+    function global:Start-Sleep { }
+    $global:CrossState = New-CrossState
+    $global:CrossState.grants.Clear()
+    $global:CrossCalls.Clear()
+    $global:CrossWeb.Clear()
+    Throws { & $runRunner 'Prepare' } 'no Storage Blob Data Contributor assignment.*Deploy-TicketingWorkload\.ps1.*Nothing was changed' 'A role that is not there stops Prepare before anything changes'
+    Check (-not @(& $writes).Count -and -not @($global:CrossWeb | Where-Object { $_ -match '/checkout' }).Count) 'The missing role led to no write and no checkout'
+    # A role assigned at a scope above the container counts; any other role does not.
+    $global:CrossState = New-CrossState
+    $global:CrossState.grants.Clear()
+    $global:CrossState.grants[$names.storageAccountId] = $storageRole
+    Check ((Get-CrossLayerOrderRole -SubscriptionId $subscription -Names $names).present) 'The storage role assigned on the account (above the container) counts'
+    $global:CrossState.grants.Clear()
+    $global:CrossState.grants[$containerScope] = $zoneRole
+    Check (-not (Get-CrossLayerOrderRole -SubscriptionId $subscription -Names $names).present) 'A different role on the container does not count'
+
+    # The health probe fails, then passes, before any checkout: a down or restarting app gets no checkout, so none can fail.
+    $global:CrossState = New-CrossState
+    foreach ($probe in 503, 200, 200, 503) { $global:CrossState.healthz.Enqueue($probe) }
+    $global:CrossWeb.Clear()
+    $output = (& $runRunner 'Prepare') -join "`n"
+    $firstCheckout = $global:CrossWeb.FindIndex({ param($call) $call -match '/checkout' })
+    $lastProbe = $global:CrossWeb.FindLastIndex({ param($call) $call -match '/healthz' })
+    Check ($lastProbe -ge 0 -and $firstCheckout -gt $lastProbe -and @($global:CrossWeb | Where-Object { $_ -match '/healthz' }).Count -eq 9 -and $output -match 'stopped answering.*counting again from zero') 'A failing /healthz restarts the count, and all nine probes come before the first checkout'
+
+    # The live finding: the first checkout after the restart returns 500 and fires the alert, and the alert opens a thread. Prepare reports it, says how long
+    # to wait, deletes that thread (and only that one) and does not call itself ready to Start.
+    $nowUtc = [DateTimeOffset]::UtcNow
+    $stamp = { param([int]$minutes) $nowUtc.AddMinutes($minutes).ToString('o') }
+    $firedRule = "/subscriptions/$subscription/resourceGroups/$($names.resourceGroup)/providers/Microsoft.Insights/scheduledQueryRules/$($release.alertName)"
+    $firedAlert = @{ properties = @{ essentials = @{ alertRule = $firedRule; startDateTime = (& $stamp 0); monitorCondition = 'Fired'; alertState = 'New' } } }
+    $newThread = { param([string]$id, [string]$title, [int]$minutes) [pscustomobject]@{ id = $id; title = $title; createdTimestamp = (& $stamp $minutes) } }
+    $seedThreads = {
+        $global:CrossState.threads.Clear()
+        $global:CrossState.threads.Add((& $newThread 'thread-welcome' 'Welcome to your SRE agent' -600))
+        $global:CrossState.threads.Add((& $newThread 'thread-earlier-run' "$($release.alertTitle) fired" -180))
+        $global:CrossState.threads.Add((& $newThread 'thread-stale' "$($release.alertTitle) fired" 2))
+    }
+    # The agent's data plane is reached through one line of the throw-away copy of SreDataPlane.psm1, which this test points at a stand-in thread list, so the
+    # runner's own thread code runs and no request leaves the machine. The real HTTP path is covered against the fake agent below.
+    $dataPlanePath = Join-Path $fixture 'scripts\lib\SreDataPlane.psm1'
+    $dataPlaneText = [IO.File]::ReadAllText($dataPlanePath)
+    $transport = '    $parsed = Invoke-RestMethod @request'
+    Check ($dataPlaneText.Contains($transport)) 'The data-plane transport line the Prepare test redirects is still where it was'
+    [IO.File]::WriteAllText($dataPlanePath, $dataPlaneText.Replace($transport, '    if ($global:CrossDataApi) { $reply = & $global:CrossDataApi $request; $status = $reply.status; $parsed = $reply.body } else { $parsed = Invoke-RestMethod @request }'))
+    $global:CrossDataApi = {
+        param($request)
+        $global:CrossDataCalls.Add("$($request.Method) $($request.Uri)")
+        $threads = $global:CrossState.threads
+        if ($request.Method -eq 'GET' -and "$($request.Uri)" -match '/api/v1/threads\?') { return @{ status = 200; body = [pscustomobject]@{ value = @($threads) } } }
+        if ($request.Method -eq 'DELETE' -and "$($request.Uri)" -match '/api/v1/threads/(?<id>[A-Za-z0-9_.:-]+)$') {
+            $id = $Matches.id
+            $null = $threads.RemoveAll([Predicate[object]] { param($t) $t.id -eq $id })
+            return @{ status = 204; body = $null }
+        }
+        throw "Unexpected mocked data-plane call: $($request.Method) $($request.Uri)"
+    }
+    $global:CrossDataCalls = [Collections.Generic.List[string]]::new()
+    try {
+        $global:CrossState = New-CrossState
+        $global:CrossState.alertOnFailure = $firedAlert
+        & $seedThreads
+        $global:CrossState.checkout.Enqueue(500)
+        $global:CrossCalls.Clear()
+        $output = (& $runWarn 'Prepare') -join "`n"
+        $deletes = @($global:CrossDataCalls | Where-Object { $_ -like 'DELETE *' })
+        Check ($output -match '1 checkout\(s\) failed during Prepare' -and $output -match 'alert is FIRED after Prepare, because 1 checkout\(s\) failed' -and $output -match 'should resolve at about \d\d:\d\d' -and $output -match '16 min after the last failed checkout' -and $output -match 'Do not Start yet.*Status') 'A checkout that fails during Prepare and fires the alert is reported plainly, with when it resolves and what to do'
+        Check ($deletes.Count -eq 1 -and $deletes[0] -like '*/api/v1/threads/thread-stale' -and $output -match 'Deleted 1 stale thread' -and @($global:CrossState.threads | ForEach-Object { $_.id }) -join ',' -ceq 'thread-welcome,thread-earlier-run') 'Only the thread the alert opened since Prepare began is deleted: the welcome thread and an earlier run''s thread stay'
+        Check ($output -match 'Next: wait until -Action Status says the alert is not Fired, then' -and $output -notmatch 'Next Start: the checkout-failure alert is not Fired' -and $output -match 'Warm-up passed') 'Prepare that recovered but fired the alert does not say Start is clean'
+
+        # A second Prepare right after: nothing changes, the alert is still Fired, so no checkout is sent and no thread of the earlier run is touched.
+        & $seedThreads
+        $global:CrossState.threads.RemoveAt(2)
+        $global:CrossState.alerts = @($firedAlert)
+        $global:CrossState.alertOnFailure = $null
+        $global:CrossState.sleepsAtAssign = -1
+        $global:CrossCalls.Clear()
+        $global:CrossWeb.Clear()
+        $global:CrossDataCalls.Clear()
+        $output = (& $runWarn 'Prepare') -join "`n"
+        Check (-not @(& $writes).Count -and $global:CrossState.sleepsAtAssign -eq -1 -and -not @($global:CrossWeb | Where-Object { $_ -match '/checkout' }).Count -and $output -match 'no checkout is sent' -and $output -match 'alert is FIRED after Prepare\.') 'A second Prepare with the alert Fired writes nothing, restarts nothing and sends no checkout'
+        Check (-not @($global:CrossDataCalls | Where-Object { $_ -like 'DELETE *' }).Count -and $global:CrossState.threads.Count -eq 2 -and $output -match 'nothing to delete') 'It deletes no thread from before it began'
+    } finally {
+        Remove-Variable -Scope Global -Name CrossDataApi, CrossDataCalls -ErrorAction SilentlyContinue
+    }
+    # Without the agent's data plane the stale thread is named, not silently skipped.
+    $global:CrossState = New-CrossState
+    $global:CrossState.alertOnFailure = $firedAlert
+    $global:CrossState.agentReady = $false
+    $global:CrossState.checkout.Enqueue(500)
+    $output = (& $runWarn 'Prepare') -join "`n"
+    Check ($output -match 'alert is FIRED after Prepare' -and $output -match 'was not deleted because the agent''s data plane is not reachable') 'When the agent cannot be reached, Prepare says the stale thread was not deleted and where to delete it'
+    # The Start tests below begin from a prepared app.
+    $global:CrossState = New-CrossState
+    $null = & $runRunner 'Prepare'
+    $global:CrossCalls.Clear()
 
     # --- Start: refusals and the preview (no traffic generator is ever started) ----------------------------------------------------------
     $global:CrossState.serving = '1.2.0'

@@ -2,7 +2,7 @@
 
 Show a fault whose symptom and cause are in different layers. The ticketing web app stores each order in a storage account that only a private endpoint can reach. A private DNS link is missing, so the app's network resolves the storage name to the account's public address, which the account refuses. Every resource is green, every deployment said Succeeded, and checkout fails. The agent walks the layers one at a time, reads the app's code and the dependency's Bicep beside the live state, and proposes one Review card: create the missing link. You click **Approve**.
 
-**The scenario has been tested live, and that run found two faults in the runner.** The catalog says `existing` because the fault, the Review card and the recovery ran live. The fixes for those faults ([the start race](#the-start-race) and [a Status that trusted its record](#status-reads-the-live-thread-first)) are built, not yet re-run live, so run it live again before you rely on them. [What is proven and what isn't](#what-is-proven-and-what-isnt) says so item by item. The timings are from one run, not a benchmark.
+**The scenario has been tested live, and that run found two faults in the runner.** The catalog says `existing` because the fault, the Review card and the recovery ran live. The fixes for those faults ([the start race](#the-start-race) and [a Status that trusted its record](#status-reads-the-live-thread-first)), and the guards that keep [Prepare itself from firing the alert](#prepare-must-not-fire-the-alert), are built, not yet re-run live, so run it live again before you rely on them. [What is proven and what isn't](#what-is-proven-and-what-isnt) says so item by item. The timings are from one run, not a benchmark.
 
 T13 is opt-in and needs [T12](t12-friday-release.md): it adds a network layer to the ticketing workload and reuses its web app, alert, response plan and GitHub guard. Present from the generated `.local/presenter-runsheet.md`; this page is the runbook for the setup and the incident. Ask your AI tool to run it, or follow it yourself. Either way you do the human steps in [the list below](#what-only-you-do).
 
@@ -17,7 +17,7 @@ T13 is opt-in and needs [T12](t12-friday-release.md): it adds a network layer to
 
 1. Deploy the dependency with the ticketing workload, healthy: the network, the private endpoint, the storage account and the zone, with the link in place.
 2. Deploy the SRE agent. Applying its configuration adds the `cross-layer-rca` skill, a short handler instruction and ask and deny rules.
-3. Prepare: point the web app at a release that has the order store, attach the order identity, set the settings, prove checkout succeeds and warm the app up.
+3. Prepare, at least 20 minutes before you present: wait until the order identity's storage role is in effect, point the web app at a release that has the order store, attach the identity, set the settings, probe the app until it is healthy, then prove checkout succeeds and warm the app up.
 4. Start: confirm the checkout-failure alert is not Fired, send checkout traffic, wait a baseline, then delete the link.
 5. The alert fires (the same one the Friday release uses), the agent investigates and shows one Review card.
 6. You approve it. The agent's own identity creates the link.
@@ -133,9 +133,27 @@ Sign in to GitHub first, with `Initialize-SreConfiguration.ps1 -Apply -GitHubSig
 .\scripts\Invoke-CrossLayer.ps1 -SubscriptionId <SUBSCRIPTION_ID> -TenantId <TENANT_ID> -SkinPath <PRIVATE_LAB_FOLDER>\sre-skin.json -Action Prepare -WhatIf
 ```
 
-Prepare checks the dependency exists, restores the link if a past run left it absent, attaches the order identity, sets `ORDER_STORE_ACCOUNT_URL`, `ORDER_STORE_CONTAINER` and `ORDER_STORE_CLIENT_ID`, points the app at `-AppVersion`, then proves five checkouts succeed and ends with a warm-up. It sets no payment setting: a default v1.4.0 checkout is healthy, because an unset `PAYMENT_GATEWAY_URL` simulates the authorisation and `PAYMENT_GATEWAY_REQUIRED` stays unset. With the link missing, the only part of checkout that fails is the order-store write; the payment step still passes. It sets only the settings that differ, never prints a setting, and warns if a SAS token is set. A 403 or a 500 right after the settings is usually the app's storage role not working yet; Prepare waits up to `-HealthyTimeoutMinutes` and does not let you Start until checkout passes.
+Prepare checks the dependency exists and restores the link if a past run left it absent. Then it changes the app in an order that keeps a failing checkout from ever being sent:
 
-The warm-up is the last thing Prepare does, after the final restart. It sends `-WarmUpCount` checkouts (default 10) over about `-WarmUpSeconds` (default 60), and every one must return 200. The first one that does not stops Prepare with an error, and you do not Start: run Prepare again, because it is safe to repeat. Prepare then reads the checkout-failure alert and says whether the next Start would be clean.
+1. It reads back the order identity's Storage Blob Data Contributor assignment on the orders container and waits until it has existed for `-RoleSettleMinutes` (default 10, from Learn's "up to 10 minutes"), before it changes anything. If the assignment is not there it stops and tells you to run `Deploy-TicketingWorkload.ps1`.
+2. It attaches the order identity, sets `ORDER_STORE_ACCOUNT_URL`, `ORDER_STORE_CONTAINER` and `ORDER_STORE_CLIENT_ID`, and points the app at `-AppVersion`. Each of these restarts the app. It sets only what differs, never prints a setting, and warns if a SAS token is set. It sets no payment setting: a default v1.4.0 checkout is healthy, because an unset `PAYMENT_GATEWAY_URL` simulates the authorisation and `PAYMENT_GATEWAY_REQUIRED` stays unset. With the link missing, the only part of checkout that fails is the order-store write; the payment step still passes.
+3. It waits `-PostRestartSettleSeconds` (default 120), then probes `GET /healthz` until it has answered 200 with the right release `-HealthProbeCount` times in a row (default 5). The alert counts only `POST /checkout` requests, so a probe can never fire it. A failed probe starts the count again, and no checkout is sent until the count is reached.
+4. Only then does it send checkouts: one on its own, then four more, so five in a row. If the first fails (a 403 or a 500 here is usually the role or the identity not working yet) it waits a minute and tries one again, up to `-HealthyTimeoutMinutes`, instead of sending five at a time.
+5. The warm-up is last, after the final restart. It sends `-WarmUpCount` checkouts (default 10) over about `-WarmUpSeconds` (default 60), and every one must return 200. The first one that does not stops Prepare with an error, and you do not Start.
+
+The app has no read-only call that proves the order identity can get a storage token: `/healthz` does not touch the order store, and every `POST /checkout` counts toward the alert. So the settled role and the health probes lower the risk, and the first checkout is still the first real use of the identity. That is why Prepare ends by reading the alert.
+
+### Prepare must not fire the alert
+
+In one live run Prepare itself fired the checkout-failure alert: the first checkout after the restart returned HTTP 500 ("could not get a managed identity token"), the alert fired and it opened a thread with no card. The warm-up passed afterwards, so it did not catch it. It is timing dependent: a second Prepare the same day ran clean.
+
+Prepare now ends by reading the alert, whether it passed or failed:
+
+- If checkouts failed during Prepare, the request telemetry lags a few minutes, so it watches the alert for up to `-AlertSettleMinutes` (default 8) for it to show as Fired.
+- If the alert is Fired, Prepare says so plainly, says when it should resolve (about 16 minutes after the last failed checkout it sent) and tells you not to Start yet: wait, then run `-Action Status` until it says the alert is not Fired.
+- It then deletes the threads for this alert's title that were created since Prepare began. They hold no card for the real fault. It never touches the welcome thread, a thread from before Prepare began or a thread of another alert. If the agent's data plane is not reachable, it says so and tells you to delete the thread in the SRE portal.
+
+Prepare is safe to repeat. A second run with the identity and settings already right restarts nothing and changes nothing. If the alert is Fired it sends no checkout at all, so it cannot add to the alert, and it tells you to run Prepare again once the alert has resolved so the warm-up runs. If the alert is not Fired it probes, proves five checkouts and warms up again.
 
 Prepare does not deploy the dependency itself. `Deploy-TicketingWorkload.ps1` is the one deploy path, with the quota check and the group ownership check.
 
@@ -167,13 +185,19 @@ Open the agent in the portal once so its welcome thread finishes. Every required
 
 Start checks the app serves the order-store release, the app settings are as Prepare left them, the identity and the link are in place, exactly one alert rule is enabled, the checkout-failure alert is not still Fired and the agent is ready. It starts checkout traffic, waits `-BaselineMinutes` of all-200 checkouts, deletes the link, and waits up to 10 minutes for the first failed checkout. If none comes, the app may be answering from a cached name: wait, or Reset and Start again with `-RestartApp`. That delay has not been measured.
 
+### Before you show this
+
+- Run Prepare at least 20 minutes before you present, so the app is past its restart and a Fired alert from Prepare has time to resolve.
+- Run `-Action Status` right before you Start. It must say the checkout-failure alert is not Fired. If it says Fired, wait (about 16 minutes after the last failed checkout), then check again.
+- The readiness rows pass, the agent is signed in to GitHub, and you opened the agent once so its welcome thread finished.
+
 ### The start race
 
 The checkout-failure alert is stateful. While it is Fired, a new failure opens no new thread and no card. In the live run a one-off 500 on the app's cold start (it could not get a managed identity token) failed a checkout after Prepare's restart and fired the alert before the real fault. The deleted link then failed 266 of 266 checkouts over 20 minutes and produced no new thread or card, because the earlier alert was still Fired; it resolves about 16 minutes after the last failed request. The owner had to wait and run it again.
 
 Three things now guard against it:
 
-- Prepare ends with [the warm-up](#4-prepare), so the cold start is over before you Start.
+- Prepare ends with [the warm-up](#4-prepare), so the cold start is over before you Start, and it [guards its own restart](#prepare-must-not-fire-the-alert) so it is not what fires the alert.
 - Start reads the alert first, read only. If it is Fired, Start stops before it changes anything and says how long it may take. It does not wait unless you pass `-WaitForAlertResolve`: then it polls every minute, prints its progress, waits up to 25 minutes, and goes on once the alert has resolved. If the alert is still Fired after 25 minutes, it stops with an error; check with `Status` that checkouts are healthy.
 - Start refuses app settings that differ from what Prepare sets, because setting them restarts the app. Run Prepare.
 
@@ -230,6 +254,9 @@ Show each preview, then run it with `-Confirm:$false`. Before it deletes the gro
 - **`Prepare` says checkout is not healthy.** Read the exceptions' `dependency`, `failureKind`, `target` and `errorCode` in Application Insights. A 403 soon after the settings is the web app's storage role not working yet. A DNS or 403 failure with the link present means check the zone's A record and that the link is `Completed`.
 - **Start refuses because the alert is Fired.** An earlier failure fired the checkout-failure alert, and it is still Fired, so the real fault would open no thread. Wait until it resolves (about 16 minutes after the last failed checkout), or run Start with `-WaitForAlertResolve`. Don't delete the link by hand to get around it.
 - **Prepare says the warm-up failed.** A checkout was unhealthy after the last restart. Read the exceptions as for the first item, run Prepare again and check `Status` before you Start; the failure may have fired the alert.
+- **Prepare says the alert is Fired.** A checkout failed during Prepare and fired it. Do not Start. Wait the time Prepare printed, run `Status` until it says the alert is not Fired, then run Prepare again (it restarts nothing). Prepare already deleted the stale thread it opened; if it says it could not, delete that thread in the SRE portal and never approve a card in it.
+- **Prepare waits before it changes anything.** The order identity's storage role is younger than `-RoleSettleMinutes`. It waits for the role to settle. Pass `-RoleSettleMinutes 0` only if you know the role is in effect.
+- **Prepare stops because the role is not there.** Run `Deploy-TicketingWorkload.ps1` with T13 in the skin; it creates the assignment.
 - **`Status` shows a card from before this run.** It is in a thread from an earlier alert or an aborted start. Read its text. If you don't want it, Deny it in the portal.
 - **The agent's table has no code or Bicep row.** The agent was not signed in to GitHub. Sign in, as in [step 3](#3-deploy-the-sre-agent), and run it again.
 - **Start sees no failure.** The app may be using a cached answer for the storage name. Reset, then Start with `-RestartApp`. Record how long it took. A restart logs a `ReleaseStarted` event for the same release; the skill and the handler fragment tell the agent that a repeat of the same SHA and version is a restart, not a new release, and you should check it says so.
@@ -248,21 +275,22 @@ Show each preview, then run it with `-Confirm:$false`. Before it deletes the gro
 - The agent's card came about 3 minutes 24 seconds after the fault, and it was exactly one `az network private-dns link vnet create`.
 - Recovery was immediate after the link was created, and no DNS cache delay was observed.
 - The start race happened: a transient cold-start 500 fired the alert before the fault, and the real fault then failed 266 of 266 checkouts over 20 minutes with no new thread or card. The alert resolved about 16 minutes after the last failed request.
+- Prepare itself fired the alert once: the first checkout after its restart returned 500 ("could not get a managed identity token"), because the order identity's storage role was not yet usable, and the alert opened a thread with no card. The warm-up passed afterwards. A second Prepare later the same day ran clean.
 - A card waited in the agent's thread while the run record of an aborted Start said there was none.
 - The agent was not signed in to GitHub, so it read neither the app repository nor the dependency's Bicep.
 
-**Checked offline.** The Bicep compiles with the slot off and on (Bicep 0.49), and the compiled template has exactly the 16 resources and 3 role assignments listed above. The tests pin the grant: the role, the two scopes, and that no other role exists. The names the Bicep derives match the ones the scripts derive. The link toggle, the read-back after a failed write, the app-settings merge, the card check, the readiness rows, the `Prepare` warm-up, the `Start` refusals (including a Fired alert and the wait switch), `Status` (including a stale record and no record), `Reset` and the order of a removal all run against a mocked `az`.
+**Checked offline.** The Bicep compiles with the slot off and on (Bicep 0.49), and the compiled template has exactly the 16 resources and 3 role assignments listed above. The tests pin the grant: the role, the two scopes, and that no other role exists. The names the Bicep derives match the ones the scripts derive. The link toggle, the read-back after a failed write, the app-settings merge, the card check, the readiness rows, the `Prepare` role wait, health probes before any checkout, warm-up, alert check, stale-thread delete and repeat run, the `Start` refusals (including a Fired alert and the wait switch), `Status` (including a stale record and no record), `Reset` and the order of a removal all run against a mocked `az`.
 
 **Checked against Microsoft Learn (source text, not a portal).** Regional VNet integration needs a Basic or higher plan, an empty subnet of at least `/28` (`/26` recommended) delegated to `Microsoft.Web/serverFarms`, in the app's region. An integrated app uses the network's DNS, and with no custom DNS that includes private zones linked to the network. The blob private endpoint uses the zone `privatelink.blob.core.windows.net`. Creating a private endpoint does not by itself block the public endpoint, so the account disables it. A zone can have one link per network. `az network private-dns link vnet create` and Private DNS zones, then Virtual network links, then Add in the portal create a link. Private DNS Zone Contributor holds `privateDnsZones/*` and `virtualNetworks/join/action`. Role assignments can take up to 10 minutes.
 
-**Not re-run since the fixes.** The warm-up, the alert check in `Start`, `-WaitForAlertResolve` and the live-first `Status` have run only against a mocked `az` and a stand-in agent. The follow-up pull request, the `what-if` of the Bicep fix and the removal are not recorded as checked here. A fresh subscription has not been tried.
+**Not re-run since the fixes.** The Prepare guards (role settle, health probes, alert check, stale-thread delete), the warm-up, the alert check in `Start`, `-WaitForAlertResolve` and the live-first `Status` have run only against a mocked `az` and a stand-in agent. Whether the settled role and the health probes are enough to stop the first checkout failing is not known: no read-only call proves the identity can get a storage token. The follow-up pull request, the `what-if` of the Bicep fix and the removal are not recorded as checked here. A fresh subscription has not been tried.
 
 **Not measured.** The build time, the grant delay for these two scopes and any time beyond the card and the recovery above. The catalog's run times say "Not measured" and must stay that way until the owner records the run in [status and evidence](status-and-evidence.md).
 
 ## What the live window must check
 
 1. The agent was signed in to GitHub first, and its layer table cites the app's code and the dependency's Bicep as well as the network and DNS layers.
-2. Prepare's warm-up passes, and Start finds the checkout-failure alert not Fired. If a failure fires it anyway, Start refuses (or, with `-WaitForAlertResolve`, waits and goes on), and the real fault then opens a thread and a card.
+2. Prepare ends without a failed checkout and says the next Start is clean. If a checkout failed anyway, Prepare says the alert is Fired, how long to wait, and deleted the stale thread (and only that one). A second Prepare changes and restarts nothing. Then `Status` says the alert is not Fired and Start finds it not Fired. If a failure fires it anyway, Start refuses (or, with `-WaitForAlertResolve`, waits and goes on), and the real fault then opens a thread and a card.
 3. After the fault, a new thread and card appear, `Status` reports the card while it waits, and the card is exactly one `az network private-dns link vnet create`.
 4. After a Reset, `Status` reports whether the next Start is clean, and that matches what Start does.
 5. The time to the card and the recovery time are close to the first run's (about 3 minutes 24 seconds, then immediate), and a cached name still doesn't delay recovery.
