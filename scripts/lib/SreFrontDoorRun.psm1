@@ -99,8 +99,9 @@ function Get-FrontDoorTriggerBody {
     [ordered]@{
         name = $Config.triggerName
         displayName = 'Front door: new issue in the app repository'
+        enabled = $true
         source = [ordered]@{ kind = 'GitHub'; github = [ordered]@{ repositoryUrl = $Config.repositoryUrl; event = 'IssueOpened' } }
-        agent = $Config.subAgentName
+        subAgent = $Config.subAgentName
         agentMode = 'Review'
     }
 }
@@ -121,7 +122,8 @@ function Test-FrontDoorTriggerMatch {
     if ([string](Get-SreProperty $github 'event') -ine 'IssueOpened') { $problems.Add('its event is not IssueOpened') }
     $url = ([string](Get-SreProperty $github 'repositoryUrl')).TrimEnd('/') -replace '\.git$', ''
     if ($url -ine $Config.repositoryUrl) { $problems.Add("it watches '$url', not '$($Config.repositoryUrl)'") }
-    $agent = [string](Get-SreProperty $body 'agent')
+    $agent = [string](Get-SreProperty $body 'subAgent')
+    if (-not $agent) { $agent = [string](Get-SreProperty $body 'agent') }
     if ($agent -and $agent -ine $Config.subAgentName) { $problems.Add("it starts '$agent', not '$($Config.subAgentName)'") }
     [pscustomobject]@{ ok = ($problems.Count -eq 0); problems = @($problems.ToArray()) }
 }
@@ -424,6 +426,7 @@ function Get-FrontDoorMessageRole {
 function Test-FrontDoorTicketText {
     # True when a message holds ticket text the trigger passed in (it carries the hidden marker), so it is never read as the agent's own answer.
     param([AllowNull()][string]$Text)
+    if ($Text -match '(?mi)^[\s>*`_-]*Classification:') { return $false }
     return ($Text -match ('<!-- ' + [regex]::Escape($script:MarkerName) + ':'))
 }
 
