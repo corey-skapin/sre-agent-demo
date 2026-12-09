@@ -20,7 +20,11 @@ Units per hour) until it's parked.
    `az logout`.
 3. **The Arc estate.** It must already be deployed and Active from `arc-demo`; this repo never deploys, changes or
    removes it. List the groups (`az group list --subscription <SUBSCRIPTION_ID>`) and suggest the `rg-<prefix>` pair's
-   prefix. No estate: tell the user to deploy `arc-demo` first, ask where it is and stop.
+   prefix. No estate: offer arc-demo's full estate (Arc servers; `server-room` and `base-investigations` need it) or its
+   [lean preset](https://github.com/corey-skapin/arc-demo/blob/main/docs/lean-base.md) (no VMs, about 7 minutes, enough
+   for every other scenario). Deploy either with the arc-demo repo: clone it, follow its
+   [AGENTS.md](https://github.com/corey-skapin/arc-demo/blob/main/AGENTS.md), use the same `namePrefix` in this skin and
+   wait until it is Active. If they chose `server-room` or `base-investigations`, the lean base is not enough: say so.
 4. **Region.** Check the subscription offers the SRE agent in the skin's `azure.location`:
    `az provider show -n Microsoft.App --subscription <SUBSCRIPTION_ID> --query "resourceTypes[?resourceType=='agents'] | [0].locations" -o tsv`
    (display names; compare ignoring spaces and case). Listed: carry on. Fails: probably sign-in or permissions. Nothing or
@@ -77,13 +81,11 @@ Run from the repo root as `.\scripts\NAME.ps1`, each with `-SubscriptionId`, `-T
 ## Safety
 
 - Preview destructive steps with `-WhatIf` and show the user the preview first. If it has anything you didn't expect, stop and tell them.
-- Never delete or change what the scripts don't own: the Arc estate, shared resources, other people's role assignments,
-  and anything a script refuses or can't identify.
+- Never delete or change what the scripts don't own (the Arc estate, shared resources, others' role assignments) or what a script refuses.
 - Keep secrets, tenant and subscription IDs, emails and private paths out of git; scan your diff and run
   `.\tests\Invoke-Tests.ps1` (offline, allow four minutes) before every commit.
-- Keep every response plan in Review mode. Don't switch the agent to Autonomous. Ask for each approval once: don't
-  re-ask what the user already confirmed.
-- If a configuration write times out, read the state back (`Initialize-SreConfiguration.ps1 -Inspect`) before trying again. Never resend it blindly.
+- Keep every response plan in Review mode; never switch the agent to Autonomous. Ask for each approval once.
+- If a configuration write times out, read the state back (`Initialize-SreConfiguration.ps1 -Inspect`), never resend it blindly.
 - Describe portal steps only from current Microsoft Learn or controls you have seen, and don't invent prices
   ([cost reference](docs/sre-cost-and-demo-fidelity.md)).
 - To build a new scenario rather than run one, follow [Adding a scenario](docs/contributing.md#adding-a-scenario).

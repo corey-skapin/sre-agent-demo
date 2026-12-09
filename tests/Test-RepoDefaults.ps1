@@ -26,8 +26,8 @@ foreach ($file in $files) {
     })
     Check ($contacts.Count -eq 0) "$file contains no real contact email"
     Check ($text -notmatch '(?i)[a-z]:[\\/](Users|src)[\\/][^\\/\s"'']+') "$file contains no workstation home or checkout path"
-    $owners = @([regex]::Matches($text, '(?i)https://github\.com/(?<owner>[^/\s<>()"''`]+)') | Where-Object {
-        $_.Groups['owner'].Value -notin @('microsoft', 'Azure')
+    $owners = @([regex]::Matches($text, '(?i)https://github\.com/(?<owner>[^/\s<>()"''`]+)(?<repo>/[^/\s<>()"''`]+)?') | Where-Object {
+        $_.Groups['owner'].Value -notin @('microsoft', 'Azure') -and $_.Value -notmatch '(?i)^https://github\.com/corey-skapin/arc-demo$'
     })
     Check ($owners.Count -eq 0) "$file source links contain only reviewed public upstream organizations, not personal defaults"
 }

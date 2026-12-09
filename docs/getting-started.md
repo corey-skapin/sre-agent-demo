@@ -9,7 +9,7 @@ here for when you'd rather run them yourself.
 
 | You need | How to check |
 | --- | --- |
-| The `arc-demo` estate, **Active** | Run its own readiness check in the Arc repo. This repo never deploys, changes or removes it |
+| The `arc-demo` estate, **Active** | Run its own readiness check in the Arc repo. This repo never deploys, changes or removes it. With no estate yet, deploy arc-demo's [lean preset](https://github.com/corey-skapin/arc-demo/blob/main/docs/lean-base.md) (no VMs) under the same name prefix as your skin, or its full estate for `server-room` and `base-investigations`; see [the lean base](standalone-base.md) |
 | For `T09` (default): the Container App `ca-<NamePrefix>-fault` and its restart alert | The Arc skin has `workloads.deployContainerApps` set to `true` (it is off by default) |
 | For `T11` (default): the LOB app and its alert | Added by this repo's `Invoke-LobArcAppOnArc.ps1` and `New-LobArcAppMonitorAlert.ps1` (the Arc build wrapper runs both). To skip one, list only the other in `sre.requiredScenarios` before your first build, for example `["T09"]` |
 | Tenant and subscription | The same ones as the Arc estate. Sign in yourself with `az login --tenant <TENANT_ID>`; no script does it for you |
