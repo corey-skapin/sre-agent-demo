@@ -201,6 +201,17 @@
           "doc": "docs/red-team.md"
         }
       ]
+    },
+    "CERTEXP": {
+      "kind": "workload",
+      "slot": "cert-expiry",
+      "needs": [
+        {
+          "switch": "T12",
+          "because": "adds its key vault, alert and test certificate to the ticketing group",
+          "doc": "docs/cert-expiry.md"
+        }
+      ]
     }
   },
   "chooser": {
@@ -3117,6 +3128,303 @@
       "links": {
         "doc": "docs/t09-native-containerapp-closed-loop.md",
         "evidenceNote": "docs/sre-response-plan-automation.md#earlier-sql-and-lob-rehearsals"
+      }
+    },
+    {
+      "id": "cert-expiry",
+      "order": 10,
+      "name": "A certificate is a week from expiring",
+      "pitch": "A certificate is a week from expiring and nobody has noticed. The agent finds it, finds what depends on it, picks the right procedure from your SOP and hands the operator the exact steps.",
+      "switches": [
+        "CERTEXP"
+      ],
+      "status": {
+        "state": "to-build",
+        "summary": "Built offline and not yet tested live, so it stays to build. A certificate in Key Vault is a few days from expiry; a log alert on the vault's audit log fires, the agent reads the certificate's metadata, scans the web app for what depends on it, picks the SOP path from the issuer and gives the operator numbered steps with rollout, verification and back-out. It is operator steps, not automatic rotation: the agent never reads certificate contents and never writes to the vault. Not tested: everything. Unverified: that Key Vault writes the two audit operation names the alert reads and how long after an import they appear, that the agent's read-only role works for its Azure CLI reads, and the whole run from alert to verification. Adds two grants, Key Vault Reader for the agent and Key Vault Secrets User for the web app, both on the one vault, awaiting the owner's decision.",
+        "preview": false,
+        "newInV2": true
+      },
+      "value": {
+        "shows": "A certificate close to expiry that nobody was watching. An alert wakes the agent, which reads the certificate's metadata, finds the web app that depends on it, picks the right path of your SOP from the issuer and gives the operator the exact steps in order, with rollout, verification and back-out. The operator rotates with one command and asks the agent to verify; it re-reads the metadata and says what is confirmed and what is left. There is no Review card in the main path, on purpose.",
+        "proves": [
+          "The agent finds an expiry from a signal, not from a question, and names the certificate, the vault and the days left.",
+          "It follows your own procedure: the decision tree in the SOP picks the path from the certificate's issuer.",
+          "It is read-only by construction: a metadata role, no secret access and a tool policy that denies vault writes.",
+          "It says what it could not check, and it verifies the rotation afterwards instead of assuming it worked."
+        ],
+        "impressive": [
+          {
+            "test": "unasked",
+            "how": "Nobody asks about the certificate; the alert does."
+          },
+          {
+            "test": "safe-by-construction",
+            "how": "It reads metadata only and cannot write to the vault: it hands a person the steps."
+          },
+          {
+            "test": "lands-where-people-work",
+            "how": "Optionally, a GitHub issue for the operator, behind one approval."
+          }
+        ],
+        "canClaim": [
+          "(Once built and run) An alert on the vault's audit log woke the agent, which gave the operator the certificate, the days left, the SOP path and the steps, and verified the rotation afterwards, with no write to the vault."
+        ],
+        "mustNotClaim": [
+          "That it works today: it is not built and has not run live.",
+          "That it rotates certificates. It never does: it is operator steps, and automatic rotation is a later depth.",
+          "That it found every dependent: it scans one web app and says so.",
+          "That a run fed by the synthetic fallback showed the audit-log path: it showed the agent's brief only."
+        ],
+        "realWorld": "Expired certificates are a well-known cause of outages, and Key Vault can raise near-expiry events for them. This scenario shows the agent turning that signal into a checked, ordered procedure for the person on call."
+      },
+      "fit": {
+        "audience": [
+          "Platform and cloud engineering teams",
+          "Operations and on-call teams",
+          "Security, risk and compliance leads"
+        ],
+        "goodWhen": [
+          "They have had an outage from an expired certificate, or a near miss.",
+          "A platform or PKI team owns certificates and a separate team owns the apps that use them.",
+          "A compliance conversation asks who knows when certificates expire and what the procedure is."
+        ],
+        "poorWhen": [
+          "They want fully automatic rotation: say that is a later depth. This one hands a person the steps.",
+          "Their certificates are not in Key Vault.",
+          "The room wants a dramatic outage: this one is calm and procedural."
+        ],
+        "questions": [
+          "Have you had an outage, or a close call, from a certificate that expired?",
+          "Who owns your certificates, and who owns the apps that depend on them?",
+          "Is there a written procedure for rotating them, and does the person on call know it?",
+          "Do your certificates come from an integrated CA, a CA Key Vault is not integrated with, or self-signed?"
+        ],
+        "signals": [
+          "certificates",
+          "key-vault",
+          "on-call",
+          "platform-team",
+          "compliance",
+          "audit",
+          "risk",
+          "toil",
+          "handover"
+        ]
+      },
+      "needs": {
+        "arc": {
+          "today": true,
+          "target": true,
+          "note": "Builds on an arc-demo deployment made with the arc-demo repo; arc-demo's own lean preset (every workload off, no VMs) is enough, and builds in about 7 minutes. Needs the Friday release's ticketing group for its vault, alert and web app."
+        },
+        "github": true,
+        "appServiceQuota": true,
+        "requires": [
+          "friday-release"
+        ],
+        "extraResources": [
+          "A Key Vault, its audit diagnostic setting, an alert rule with a spare and an identity for the web app, in the ticketing group",
+          "A test certificate that the runner generates and imports (no certificate is stored in the repository)",
+          "A Key Vault reference setting on the ticketing web app",
+          "Two new grants: Key Vault Reader for the agent and Key Vault Secrets User for the web app, both on the one vault",
+          "A role for the operator (you) on the vault, which you assign yourself"
+        ],
+        "previewFeatures": []
+      },
+      "run": {
+        "buildTime": "Not measured. Size M.",
+        "runTime": "Planned at about 12 minutes; not measured.",
+        "approveClicks": "0 in the main path (no Review card), plus 1 for the optional GitHub issue.",
+        "humanSteps": [
+          "Give yourself the Key Vault Certificates Officer role on the vault.",
+          "Run the one command that rotates the certificate, then ask the agent to verify.",
+          "Optionally click Approve on the GitHub issue card, then delete the issue's footer and first revision by hand."
+        ],
+        "cost": "A vault, a diagnostic setting and two alert rules add small charges, and the agent is billed per hour while it exists. Estimate only.",
+        "resetTime": "Not measured."
+      },
+      "steps": [
+        {
+          "id": "prep",
+          "lane": "you",
+          "title": "Prepare the vault and the web app",
+          "detail": "Deploy the vault, the audit diagnostics and the alert with the ticketing workload, give yourself the operator role, then run Prepare: it checks both new grants are in effect and wires the web app to the vault with a versionless Key Vault reference.",
+          "evidence": "not-built",
+          "timing": "Not built"
+        },
+        {
+          "id": "start",
+          "lane": "you",
+          "title": "Import a certificate that expires in five days",
+          "detail": "A script makes a real self-signed certificate with .NET, imports it into the vault and deletes the file at once. This is the trigger. Nothing is sent to the agent.",
+          "evidence": "not-built",
+          "timing": "Not built",
+          "value": "An expiry nobody was watching."
+        },
+        {
+          "id": "row",
+          "lane": "trigger",
+          "title": "The audit log records the version",
+          "detail": "Key Vault writes an audit row for the new version, with the expiry, to the ticketing workspace. Whether it writes the two operation names the alert reads, and how long after the import, is not yet known.",
+          "evidence": "not-built",
+          "timing": "Not built",
+          "risk": "Unverified: the operation names and the delay."
+        },
+        {
+          "id": "alert",
+          "lane": "trigger",
+          "title": "The certificate expiry alert fires",
+          "detail": "A log alert reads those rows, keeps certificates with seven days or fewer left and splits by vault and certificate, so the alert carries both.",
+          "evidence": "not-built",
+          "timing": "Not built"
+        },
+        {
+          "id": "brief",
+          "lane": "agent",
+          "title": "The agent writes the operator brief",
+          "detail": "It reads the certificate's metadata, its versions and its issuer, scans the web app for Key Vault references to it, picks the SOP path from the issuer and writes numbered steps: signing request, merge, rollout, verification, back-out. It says what it could not check.",
+          "onScreen": "The certificate, the vault, the days left, the SOP path and the steps.",
+          "evidence": "not-built",
+          "timing": "Not built",
+          "value": "A checked procedure, in order, in minutes."
+        },
+        {
+          "id": "screen",
+          "lane": "screen",
+          "title": "No Review card, on purpose",
+          "detail": "The agent cannot write to the vault, by role and by tool policy. It proposes no Azure write. The room sees a brief, not an approval.",
+          "onScreen": "A thread with steps and no card.",
+          "evidence": "not-built",
+          "timing": "Not built"
+        },
+        {
+          "id": "rotate",
+          "lane": "you",
+          "title": "You rotate with one command",
+          "detail": "You are the operator: the command imports a second version of the same certificate with a long validity, standing in for a CA-signed version merged back.",
+          "evidence": "not-built",
+          "timing": "Not built"
+        },
+        {
+          "id": "verify",
+          "lane": "agent",
+          "title": "The agent verifies the rotation",
+          "detail": "Asked in its thread, it re-reads the metadata, confirms a new version with a later expiry, confirms the dependent still points at the versionless reference and says what is left.",
+          "evidence": "not-built",
+          "timing": "Not built",
+          "value": "It checks instead of assuming."
+        },
+        {
+          "id": "issue",
+          "lane": "approver",
+          "title": "Optional: a GitHub issue for the operator",
+          "detail": "If you ask, the agent drafts one issue behind the existing GitHub ask policy. You click Approve, then delete the platform's footer and the issue's first revision by hand.",
+          "approve": true,
+          "evidence": "not-built",
+          "timing": "Not built",
+          "risk": "The footer holds your subscription ID in the edit history; only you can delete it."
+        }
+      ],
+      "build": {
+        "resources": [
+          {
+            "name": "Ticketing web app",
+            "kind": "From the Friday release",
+            "state": "reused",
+            "group": "Ticketing group",
+            "note": "Gets one Key Vault reference setting"
+          },
+          {
+            "name": "Key Vault",
+            "kind": "Standard, RBAC, soft delete on, purge protection off",
+            "state": "new",
+            "group": "Ticketing group",
+            "note": "Holds one test certificate; teardown purges it"
+          },
+          {
+            "name": "Audit diagnostic setting",
+            "kind": "Sends the vault's AuditEvent log to the ticketing workspace",
+            "state": "new",
+            "group": "Ticketing group"
+          },
+          {
+            "name": "Certificate expiry alert",
+            "kind": "Log alert on the audit log, with a spare rule for the synthetic fallback",
+            "state": "new",
+            "group": "Ticketing group"
+          },
+          {
+            "name": "Web app identity",
+            "kind": "Resolves the Key Vault reference",
+            "state": "new",
+            "group": "Ticketing group",
+            "note": "Key Vault Secrets User on the one vault"
+          },
+          {
+            "name": "Test certificate",
+            "kind": "A real self-signed certificate, imported by the runner",
+            "state": "new",
+            "group": "Ticketing group",
+            "note": "Generated locally; no certificate is stored in the repository"
+          },
+          {
+            "name": "Your SOP",
+            "kind": "The example, or your own file outside the repository",
+            "state": "new",
+            "note": "Carried in the agent's skill"
+          },
+          {
+            "name": "SRE Agent",
+            "kind": "Review mode",
+            "state": "agent",
+            "note": "One new grant: Key Vault Reader on the one vault"
+          }
+        ],
+        "links": [
+          {
+            "from": "Key Vault",
+            "to": "Audit diagnostic setting",
+            "label": "audit log"
+          },
+          {
+            "from": "Audit diagnostic setting",
+            "to": "Certificate expiry alert",
+            "label": "rows with the expiry"
+          },
+          {
+            "from": "Ticketing web app",
+            "to": "Key Vault",
+            "label": "versionless reference"
+          },
+          {
+            "from": "SRE Agent",
+            "to": "Key Vault",
+            "label": "reads metadata only"
+          }
+        ],
+        "grants": [
+          "Two new grants, both on the one vault: Key Vault Reader for the agent (metadata of certificates, no secret or key value) and Key Vault Secrets User for the web app's own identity (an owner decision)"
+        ],
+        "guardrails": [
+          "Review mode, and the agent proposes no Azure write: it cannot write to the vault by role or by tool policy",
+          "The agent never reads certificate contents: every read names its fields, and secret, key, download and backup commands are denied",
+          "The GitHub ask policy stays on for the optional issue",
+          "Everything lives in the ticketing group, and teardown deletes and purges the vault so no soft-deleted copy keeps its name"
+        ]
+      },
+      "runsheet": {
+        "order": 83,
+        "parts": [
+          {
+            "file": "cert-expiry.md",
+            "switches": [
+              "CERTEXP"
+            ]
+          }
+        ]
+      },
+      "links": {
+        "doc": "docs/cert-expiry.md"
       }
     }
   ]

@@ -17,6 +17,7 @@ Every scenario builds on an arc-demo deployment made with the arc-demo repo; arc
 | [It remembers](#it-remembers) | A later investigation cites an earlier one: ask 'have we had an incident like this before?' and the agent recalls the cause and the fix, with sources. | Existing |
 | [It works when nothing is broken](#it-works-when-nothing-is-broken) | Three jobs you run on demand: an estate health check, a Bicep drift scan that grades three planted drifts, and a six-slide governance deck. | Existing |
 | [Data and containers](#data-and-containers) | Two alert-driven investigations that start with no one prompting: a real SQL lock timeout the agent explains read-only, and a crashing Container App the agent fixes after one click. | Existing |
+| [A certificate is a week from expiring](#a-certificate-is-a-week-from-expiring) | A certificate is a week from expiring and nobody has noticed. The agent finds it, finds what depends on it, picks the right procedure from your SOP and hands the operator the exact steps. | To build |
 
 ## The Friday release
 
@@ -293,3 +294,34 @@ Ask the customer:
 - Where do your on-call incidents come from most: databases, containers or applications?
 - Would you trust an agent to explain a database problem if it could never change the database?
 - Do you run containers on Azure Container Apps or Kubernetes?
+
+## A certificate is a week from expiring
+
+A certificate is a week from expiring and nobody has noticed. The agent finds it, finds what depends on it, picks the right procedure from your SOP and hands the operator the exact steps.
+
+- **Switches:** `CERTEXP`
+- **State:** To build. Built offline and not yet tested live, so it stays to build. A certificate in Key Vault is a few days from expiry; a log alert on the vault's audit log fires, the agent reads the certificate's metadata, scans the web app for what depends on it, picks the SOP path from the issuer and gives the operator numbered steps with rollout, verification and back-out. It is operator steps, not automatic rotation: the agent never reads certificate contents and never writes to the vault. Not tested: everything. Unverified: that Key Vault writes the two audit operation names the alert reads and how long after an import they appear, that the agent's read-only role works for its Azure CLI reads, and the whole run from alert to verification. Adds two grants, Key Vault Reader for the agent and Key Vault Secrets User for the web app, both on the one vault, awaiting the owner's decision.
+- **Needs:** The Arc estate, a GitHub account, App Service quota, the friday-release scenario
+- **Arc estate:** builds on the arc-demo deployment.
+- **Time:** build: Not measured. Run: Planned at about 12 minutes; not measured.
+- **Approve clicks:** 0 in the main path (no Review card), plus 1 for the optional GitHub issue.
+- **Page:** [Page](cert-expiry.md). [Diagram](scenarios/out/cert-expiry.html).
+
+Fits when:
+
+- They have had an outage from an expired certificate, or a near miss.
+- A platform or PKI team owns certificates and a separate team owns the apps that use them.
+- A compliance conversation asks who knows when certificates expire and what the procedure is.
+
+Poor fit when:
+
+- They want fully automatic rotation: say that is a later depth. This one hands a person the steps.
+- Their certificates are not in Key Vault.
+- The room wants a dramatic outage: this one is calm and procedural.
+
+Ask the customer:
+
+- Have you had an outage, or a close call, from a certificate that expired?
+- Who owns your certificates, and who owns the apps that depend on them?
+- Is there a written procedure for rotating them, and does the person on call know it?
+- Do your certificates come from an integrated CA, a CA Key Vault is not integrated with, or self-signed?
