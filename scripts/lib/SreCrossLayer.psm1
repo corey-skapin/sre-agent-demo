@@ -213,7 +213,11 @@ function ConvertTo-CrossLayerCommandText {
     param([AllowNull()][string]$Text)
     if ([string]::IsNullOrWhiteSpace($Text)) { return '' }
     $trimmed = $Text.Trim()
-    if ($trimmed -notmatch '^[\{\[]') { return $trimmed }
+    if ($trimmed -notmatch '^[\{\[]') {
+        # A permission-rule card lists its parameters as name=value; the command parameter alone is the command.
+        if ($trimmed -match '^command=(az\s[^\r\n]*)$') { return $Matches[1] }
+        return $trimmed
+    }
     try { $parsed = $trimmed | ConvertFrom-Json -Depth 20 } catch { return $trimmed }
     $found = [Collections.Generic.List[string]]::new()
     $collect = {

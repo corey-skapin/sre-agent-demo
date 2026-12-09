@@ -136,6 +136,9 @@ try {
     Check ((& $card $expected).exact) 'The command the skill asks for is exactly the allowed action'
     Check ((& $card "az network private-dns link vnet create -g $($names.resourceGroup) -z $($names.privateDnsZoneName) -n $($names.linkName) -v $($names.virtualNetworkName) -e false").exact) 'Short options, the network by name and any order are the same action'
     Check ((& $card ('{"name":"RunAzCliWriteCommands","command":"' + $expected + '"}')).exact) 'A card recorded as JSON is read for its command'
+    Check ((& $card "command=$expected").exact) 'A permission-rule card lists its command as command=<text>; that is read for its command (found live)'
+    Check (-not (& $card "command=$expected; description=x && az group delete --name x").exact) 'A permission-rule card with a second command is still refused'
+    Check (-not (& $card "description=x; command=$expected").exact) 'A command parameter after another parameter is not trusted'
     Check ((& $card "$expected --subscription $subscription --only-show-errors -o none").exact) 'Inert options (this subscription, --only-show-errors, --output none) are tolerated'
     foreach ($case in @(
         @{ text = "$expected --tags a=b"; why = 'an extra option' },
