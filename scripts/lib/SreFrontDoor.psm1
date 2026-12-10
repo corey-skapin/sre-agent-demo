@@ -6,7 +6,7 @@ Import-Module (Join-Path $PSScriptRoot 'SreFrontDoorRun.psm1')
 # Slot module for the front-door scenario (FRONTDOOR). Everything shared code calls is a hook, found by name (docs/contributing.md, Adding a scenario):
 #   Get-SreFrontDoorReadinessCheck  FRONTDOOR- rows for Test-SreReadiness.ps1, from reads only
 #   Invoke-SreFrontDoorPreRemove    takes the trigger off the agent, ahead of the group delete in Remove-TicketingWorkload.ps1
-# The agent's side (the front-door agent, its triage skill and one instruction for the main agent) is in config/acts/front-door and needs no hook. There is no
+# The agent's side (the front-door agent and its triage skill) is in config/acts/front-door and needs no hook. There is no
 # Bicep hook: the scenario adds no Azure resource. The runner is scripts/Invoke-FrontDoor.ps1.
 
 function Get-SreFrontDoorReadinessCheck {
@@ -17,7 +17,7 @@ function Get-SreFrontDoorReadinessCheck {
         @{ id = $Id; resourceId = $ResourceId; status = $Status; expected = $Expected; observed = $Observed; message = $Message; required = $Required }
     }
     try {
-        $tickets = @(Get-FrontDoorTicket)
+        $tickets = @(Get-FrontDoorTicket) + @(Get-FrontDoorTicket -Variant)
         & $row 'FRONTDOOR-tickets' '' 'pass' 'The prepared tickets in config/acts/front-door/tickets follow the rules' @($tickets | ForEach-Object { "$($_.id) -> $($_.expect)" }) 'Public issues: no link, address or identifier. Start creates them only with -Create.' $true
     } catch {
         & $row 'FRONTDOOR-tickets' '' 'fail' 'The prepared tickets in config/acts/front-door/tickets follow the rules' $null $_.Exception.Message $true
