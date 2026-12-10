@@ -12,6 +12,7 @@ Three things differ from the generic skill:
 - Leave the assignee empty. The generic skill assigns copilot, and Copilot then starts at once from the repository's default branch, which may already hold the fix. A person assigns Copilot with a script that sets the branch it works from, which this tool cannot do. Assign copilot yourself only if the person asks you to in this thread. If the tool will not create an issue without an assignee, ask the person which GitHub login to assign (their own is fine, because the script adds Copilot beside it) and do not guess one.
 - The marker is not the alert instance ID. That ID holds the subscription ID, and this issue is public. Use the marker line in the template below, built only from the release tag and the UTC time of the first failed checkout, and search for that marker in step 2 of the other skill.
 - The issue asks for a permanent fix in the application code and a regression test, so the proof can be run afterwards: the test must fail on the build with the incident and pass on the fix. A test without a code fix is not what is being asked for.
+- The fix must fail closed. A live run showed Copilot changing a throw for a missing payment gateway setting into a bare return, so checkout succeeded without authorising any payment. That passes a test written for it and is still wrong. The issue says so in plain words (step 2 below) and never leaves the choice open to a silent skip. Do not soften or drop step 2, and do not ask for a fix that only changes the status code to an error: the release must serve checkout again once it is promoted, and the application already has the safe way to do that (an explicit simulated authorisation that is logged and flagged), so the issue prefers it and still accepts a safe error.
 
 ## The issue
 
@@ -23,7 +24,7 @@ Write the body from this template. Fill every placeholder from what you read (te
 Incident marker: friday-prove <release tag> first-failure <YYYY-MM-DD HH:MM> UTC
 
 What broke
-<release tag> broke checkout. Since <HH:MM> UTC every POST /checkout returns HTTP <status>: about <N> failed checkouts in <M> minutes. <good tag> served normally and is back in service.
+<release tag> broke checkout: since <HH:MM> UTC every POST /checkout returns HTTP <status> (about <N> failures in <M> minutes). <good tag> served normally.
 
 Evidence
 - Telemetry: <N> failed POST /checkout with <release tag>, <N0> with <good tag>.
@@ -31,17 +32,17 @@ Evidence
 - Top application frame: <function> in <file>:<line>
 
 Suspected cause (confidence: <high, medium or low>)
-<file>:<line> in <release tag>: <one sentence>. Not confirmed: <what you could not show>.
+<file>:<line> in <release tag>: <one sentence>. Unconfirmed: <what you could not show>.
 
 What to do
-1. Make a permanent fix in the application code, not only a test. Keep it small. Keep the feature that came with the release.
-2. Add one test file, app/test/regression/<short-incident-name>.test.js, as app/test/regression/README.md describes. Drive the real handler like example.test.js. Do not edit example.test.js.
-3. Its cases must each fail on <release tag> and pass with your fix:
-   - <case 1: setup or request, expected result, what the release returned>
-   - <case 2, only if the evidence shows one>
-4. Keep it offline and repeatable: no network, real clock, random values or waiting.
-5. If an existing test pins the broken behaviour, change that case in the same pull request and say so.
-6. In the pull request, list the test file and its cases and say which fail without your fix. npm test and npm run check must pass in app.
+1. Fix the application code, not only a test. Keep it small and keep the release feature.
+2. Fail closed: a missing payment gateway setting must never let an order complete without payment authorisation. Do not return early or skip it. Prefer an explicit simulated authorisation, logged and flagged as simulated, so checkout serves again; else throw a safe error. Say which.
+3. Add app/test/regression/<short-incident-name>.test.js per app/test/regression/README.md, driving the real handler like example.test.js (do not edit it).
+4. Its cases must each fail on <release tag> and pass with your fix:
+   - <case 1: request, expected result, what the release returned>
+   - no gateway setting: flagged simulated or an error, never a plain success
+5. Keep it offline and repeatable. If an existing test pins the bad behaviour, change it and say so.
+6. In the pull request, name the cases and which fail without your fix. npm test and npm run check must pass in app.
 ```
 
 If the release tag looks like v2.N.0 (a bank build), add a line before step 1: Open the pull request against the branch bank-run/N, not main. For any other release, add nothing: the default branch is right.
@@ -58,13 +59,14 @@ After the card completes, a person approved it. Say so, read the issue back to c
 
 ## After the evidence: promote the fix release
 
-Do not propose this until a person tells you, in this thread, all three of these:
+Do not propose this until a person tells you, in this thread, all four of these:
 
 1. The fix pull request was merged by a person, and the tag of the fix release (v plus three numbers) in {repository}.
 2. The regression test failed on the broken release and passed on the fix.
 3. Continuous integration on the pull request passed.
+4. A person read the change and it fails closed: a missing payment gateway setting does not let a checkout complete without a payment authorisation result.
 
-You cannot check any of the three yourself, so say that you rely on what a person told this thread. If one is missing, ask for it and propose nothing. Never propose this in the same turn as the issue, and never before the rollback card has completed.
+You cannot check any of the four yourself, so say that you rely on what a person told this thread. If one is missing, ask for it and propose nothing. Never propose this in the same turn as the issue, and never before the rollback card has completed.
 
 When all three are there, call RunAzCliWriteCommands once with exactly: az webapp config appsettings set --resource-group {appGroup} --name {appName} --settings WEBSITE_RUN_FROM_PACKAGE={releaseUrlPrefix}<tag>/ticketing-app-<tag>.zip with the fix release's tag in both places. Accept only a tag of the form v<major>.<minor>.<patch> in {repository}, and no other URL. This agent runs in Review mode, so the platform shows an approval card to a person. Stop and wait. Do not change anything else.
 

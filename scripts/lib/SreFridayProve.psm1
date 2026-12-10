@@ -308,6 +308,29 @@ function Format-FridayProveTable {
     return @($lines.ToArray())
 }
 
+function Format-FridayProveReviewLine {
+    # The lines the review heuristic flagged, one per finding: file:line, what it is and the line itself. Empty when nothing was flagged.
+    param([AllowNull()]$Review)
+    if (-not $Review -or -not $Review['suspicious']) { return @() }
+    @(@($Review['findings']) | ForEach-Object {
+        $what = if ($_['kind'] -ceq 'removed-throw') { 'removes a throw' } else { 'adds a bare return' }
+        "$($_['file']):$($_['line']) $what`: $($_['text'])"
+    })
+}
+
+function Format-FridayProveReviewWarning {
+    <#
+    .SYNOPSIS
+    The warning printed after the Check table when the review heuristic flagged the change. Empty when it flagged nothing.
+    #>
+    param([AllowNull()]$Review)
+    $lines = @(Format-FridayProveReviewLine -Review $Review)
+    if (-not $lines.Count) { return @() }
+    @('REVIEW THIS FIX BEFORE YOU MERGE') + @($lines | ForEach-Object { "  $_" }) + @(
+        '  This is a pattern match on the diff, not a verdict. A throw that became a bare return can let a checkout complete without payment authorisation (it fails open).',
+        '  Passing tests do not make a fix safe. Read the change; if it fails open, ask Copilot to fail closed and run Check again.')
+}
+
 function Save-FridayProveCheck {
     param([Parameter(Mandatory)][string]$RepoRoot, [Parameter(Mandatory)][Collections.IDictionary]$Record)
     $path = Join-Path (Get-FridayProveDirectory -RepoRoot $RepoRoot) 'check.json'
@@ -459,6 +482,13 @@ function Format-FridayProveEvidence {
     & $add
     & $add "**$verdict.** Pull request #$($Check['pullRequest']) in $Repository, checked $(ConvertTo-FridayProveClock $Check['utc']) ($($Check['lane']) lane, bad build $($Check['bad'])). Generated $GeneratedUtc."
     & $add
+    $review = if ($Check.Contains('review')) { $Check['review'] } else { $null }
+    $flagged = @(Format-FridayProveReviewLine -Review $review)
+    if ($flagged.Count) {
+        & $add '> **REVIEW THIS FIX BEFORE YOU MERGE.** The proof passing does not make the fix safe. The automatic review flagged these lines (section 8):'
+        foreach ($line in $flagged) { & $add ('> - ' + ($line -replace '\|', '/')) }
+        & $add
+    }
     & $add '## 1. The incident'
     & $add
     if ($Run -and $Run['events'] -is [Collections.IDictionary] -and $Run['events'].Count) {
@@ -532,6 +562,20 @@ function Format-FridayProveEvidence {
     & $add '## 7. The checks'
     & $add
     foreach ($row in @($Check['rows'])) { & $add "- $(if ($row['ok']) { 'PASS' } else { 'FAIL' }): $($row['label']). $($row['detail'])" }
+    & $add
+    & $add '## 8. Review'
+    & $add
+    if (-not $review -or -not $review['ran']) { & $add "Automatic review: did not run$(if ($review -and $review['problem']) { " ($($review['problem']))" } else { ' (this Check record predates it)' }). Read the diff yourself." }
+    elseif ($flagged.Count) { & $add 'Automatic review: **flagged**, see the warning at the top. It is a pattern match on the diff (a removed throw, an added bare return), so it can be wrong either way.' }
+    else { & $add 'Automatic review: nothing matched. That is a pattern match, not a review: read the change as below.' }
+    & $add
+    & $add 'What a human checks before merging:'
+    & $add
+    & $add '- It fails closed. A missing or invalid setting, such as the payment gateway URL, must not let an order complete without payment authorisation. A throw that became a bare return is the red flag.'
+    & $add '- The safe behaviour is explicit: a clear error with a safe message, or a simulated authorisation that is logged and flagged as simulated. Not a silent success.'
+    & $add '- The regression test asserts that safe behaviour, not only that checkout stops failing.'
+    & $add '- A test that was changed to pin the new behaviour passes by construction. Read what changed in it.'
+    & $add '- The change is small, and the response and the log show no setting value, secret or stack trace.'
     & $add
     & $add '## What this does not show'
     & $add
@@ -610,4 +654,4 @@ function Get-SreFridayProveReadinessCheck {
 Export-ModuleMember -Function Get-FridayProveDirectory, Get-FridayProveLane, Invoke-FridayProveTool, Protect-FridayProveText, Get-FridayProveNodeMajor, Assert-FridayProveClone,
 ConvertTo-FridayProveCi, Get-FridayProvePullRequest, Get-FridayProveTestFile, Get-FridayProveCodeFile, Test-FridayProveCaseName, Invoke-FridayProveCompare, Get-FridayProveVerdict, Format-FridayProveTable,
 Save-FridayProveCheck, Read-FridayProveCheck, Get-FridayPromotionProblem, Get-FridayProveFixRelease, Wait-FridayProvePackage, Get-FridayProveIssue, Find-FridayProvePullRequest, ConvertTo-FridayProveClock,
-Format-FridayProveEvidence, Get-FridayProveHandoffTemplate, Test-FridayProveHandoffTemplate, Get-SreFridayProveReadinessCheck
+Format-FridayProveReviewLine, Format-FridayProveReviewWarning, Format-FridayProveEvidence, Get-FridayProveHandoffTemplate, Test-FridayProveHandoffTemplate, Get-SreFridayProveReadinessCheck

@@ -14,8 +14,11 @@
     Check     The prove step. Takes the pull request number, runs the app repository's own proof (node app/scripts/bank.mjs compare) on the bad build and on
               the pull request, reads the pull request's CI with gh, and prints a plain table: the test is in the pull request, it fails on the bad build,
               it passes on the fix, CI is green. Records the result in .local\friday-prove\check.json. Exit code 0 only when every row passes.
+              It also reads the pull request's diff and, when a changed application file removes a throw or adds a bare return, prints REVIEW THIS FIX BEFORE YOU MERGE
+              with the lines (a heuristic that never changes the result: a fix that fails open can still pass its own test).
     Evidence  Writes .local\prove-evidence.md: a one-page summary you can show the room (the incident, what the agent concluded, the pull request, the
-              regression test, fail then pass, CI). It reads the last Check, the Friday release run record and, with -IssueNumber, the agent's issue.
+              regression test, fail then pass, CI, and a Review section with the warning on top when the review flagged the change). It reads the last Check,
+              the Friday release run record and, with -IssueNumber, the agent's issue.
     Promote   Puts the fix release in service. It refuses unless the last Check passed for this pull request and is still true, a person has merged the
               pull request, and you give -ConfirmPromotion (-WhatIf previews without it). It never merges anything. On the Bank lane it tags the fix with
               publish-fix; on the Rollback lane the fix tag must already exist (you create it). -Scope Release (the default) tags where it can and waits for the
@@ -25,6 +28,8 @@
     Lanes: RollbackFix (the default) proves a real code fix for the release the Friday release scenario already breaks (release.badVersion, v1.3.0): Copilot works on
     prove-base/<round> and the fix release is tagged from it with bank.mjs release. Rollback is the earlier lane: the pull request targets the default branch, which
     already holds the fix, so it can only carry a test. Bank proves a fix for a blind bank run (-BankRun N: bad build v2.N.0, fix release v2.N.1).
+    Prepare and Promote run git and node, and tagging needs a git identity. If none is configured, they use your git configuration or else a placeholder
+    noreply identity through GIT_* variables for that run only, say which, and never write a git configuration.
     GitHub writes here are only Prepare (one new branch), Assign (one assignment) and the git push that tags the fix release; no merge, comment or edit.
 #>
 [CmdletBinding(SupportsShouldProcess)]
@@ -88,6 +93,7 @@ Import-Module (Join-Path $PSScriptRoot 'lib/SreRelease.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'lib/SreFridayRelease.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'lib/SreFridayProve.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'lib/SreFridayProveAssign.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'lib/SreFridayProveReview.psm1') -Force
 
 $skin = Get-DemoSkin -Path $SkinPath -RepoRoot $repoRoot
 if (-not (Test-SreReleaseScenario -Skin $skin)) { throw 'This skin does not require T12. See docs/friday-prove.md.' }
@@ -109,7 +115,11 @@ switch ($Action) {
         $preview = [bool]$WhatIfPreference
         Assert-Given ($preview -or $ConfirmGitHubWrite) 'Prepare creates one branch in your app repository. Add -ConfirmGitHubWrite, or -WhatIf to preview.'
         $origin = Assert-FridayProveClone -AppClone $AppClone -Repository $repository -RequireCommand @()
-        $created = Publish-FridayProveBaseBranch -AppClone $AppClone -Remote $origin -Branch $laneInfo.baseBranch -BadTag $laneInfo.bad -DryRun:($preview -or -not $PSCmdlet.ShouldProcess("$repository $($laneInfo.baseBranch)", "Create the base branch at $($laneInfo.bad) (a new branch only)"))
+        $gitIdentity = Enter-FridayProveGitIdentity -AppClone $AppClone
+        try {
+            Write-Line (Format-FridayProveGitIdentityLine -State $gitIdentity)
+            $created = Publish-FridayProveBaseBranch -AppClone $AppClone -Remote $origin -Branch $laneInfo.baseBranch -BadTag $laneInfo.bad -DryRun:($preview -or -not $PSCmdlet.ShouldProcess("$repository $($laneInfo.baseBranch)", "Create the base branch at $($laneInfo.bad) (a new branch only)"))
+        } finally { Exit-FridayProveGitIdentity -State $gitIdentity }
         switch ($created.result) {
             'exists' { Write-Line "$($laneInfo.baseBranch) already exists in $repository and points at $($laneInfo.bad). Nothing was changed." }
             'preview' { Write-Line "Preview: would create $($laneInfo.baseBranch) in $repository at $($laneInfo.bad) ($($created.sha.Substring(0, [Math]::Min(7, $created.sha.Length)))). Nothing was pushed." }
@@ -201,11 +211,14 @@ switch ($Action) {
             $compare = Invoke-FridayProveCompare -AppClone $AppClone -Bad $laneInfo.bad -Fix "refs/pull/$PullRequest/head" -Remote $origin
         }
         $verdict = Get-FridayProveVerdict -Lane $laneInfo -PullRequest $pr -Compare $compare -CompareSkipped $skipped
+        # The review never changes the verdict: a fix that fails open can pass its own test. It only puts a warning in front of the person who merges.
+        $diff = Get-FridayProveDiff -Repository $repository -Number $PullRequest
+        $review = Get-FridayProveReview -Diff $diff.text -Problem $(if ($diff.ok) { '' } else { "the diff could not be read: $($diff.problem)" })
         $record = [ordered]@{
             schema = 1; utc = [DateTimeOffset]::UtcNow.ToString('o'); lane = $laneInfo.lane; bankRun = $laneInfo.bankRun; round = $laneInfo.round; bad = $laneInfo.bad
             repository = $repository; pullRequest = $pr.number; headSha = $pr.headSha; baseBranch = $laneInfo.baseBranch
             passed = [bool]$verdict.passed; rows = @($verdict.rows); compare = $compare; testFiles = @($files.regression)
-            codeFix = [bool]$laneInfo.codeFix; codeFiles = @(Get-FridayProveCodeFile -Files $pr.files)
+            codeFix = [bool]$laneInfo.codeFix; codeFiles = @(Get-FridayProveCodeFile -Files $pr.files); review = $review
             ci = [ordered]@{ state = $pr.ci.state; total = $pr.ci.total; passed = @($pr.ci.passed); failing = @($pr.ci.failing); pending = @($pr.ci.pending); approval = @($pr.ci.approval) }
             pr = [ordered]@{ number = $pr.number; title = $pr.title; url = $pr.url; state = $pr.state; isDraft = $pr.isDraft; baseRefName = $pr.baseRefName; createdAt = $pr.createdAt; mergedAt = $pr.mergedAt }
         }
@@ -213,7 +226,10 @@ switch ($Action) {
         Write-Line ''
         Write-Line "The proof for pull request #$PullRequest ($($laneInfo.lane) lane, bad build $($laneInfo.bad)):"
         Write-Line (Format-FridayProveTable -Verdict $verdict)
-        if ($verdict.passed) { Write-Line 'Next: Invoke-FridayProve.ps1 -Action Evidence, show the room, then merge the pull request yourself in GitHub.' }
+        $warning = @(Format-FridayProveReviewWarning -Review $review)
+        if ($warning.Count) { Write-Line ''; Write-Line $warning }
+        elseif (-not $review.ran) { Write-Line ''; Write-Line "The automatic review did not run ($($review.problem)). Read the pull request's diff yourself before you merge." }
+        if ($verdict.passed) { Write-Line $(if ($warning.Count) { 'Next: read the flagged lines above, then Invoke-FridayProve.ps1 -Action Evidence. Merge only if you are satisfied the fix fails closed.' } else { 'Next: Invoke-FridayProve.ps1 -Action Evidence, show the room, read the change as the Review section says, then merge the pull request yourself in GitHub.' }) }
         else { $global:LASTEXITCODE = 1; exit 1 }
     }
     'Evidence' {
@@ -244,6 +260,7 @@ switch ($Action) {
         # Local, ignored by git and written whatever -WhatIf says, like the run record.
         [IO.File]::WriteAllText($target, $text, [Text.UTF8Encoding]::new($false))
         Write-Line "Wrote $target ($(if ($check['passed']) { 'PROVEN' } else { 'NOT PROVEN YET' }))."
+        if ($check['review'] -is [Collections.IDictionary] -and $check['review']['suspicious']) { Write-Warning 'REVIEW THIS FIX BEFORE YOU MERGE: the automatic review flagged the change. The evidence page carries the lines.' }
         if ($issue -and $issue.hadFooter) { Write-Warning 'The agent''s issue still carries the platform footer with a link that holds your subscription ID. Edit it out in GitHub before you share the issue.' }
     }
     'Promote' {
@@ -260,7 +277,10 @@ switch ($Action) {
         if ($problems.Count) { throw ("Refused. Nothing was changed:`n  - " + ($problems -join "`n  - ")) }
         $tag = $laneInfo.fixTag
         Write-Line "Promotion plan ($($laneInfo.lane) lane): fix release $tag from pull request #$PullRequest (merged), scope $Scope."
+        if ($check['review'] -is [Collections.IDictionary] -and $check['review']['suspicious']) { Write-Warning 'The last Check flagged this fix for review (a removed throw or an added bare return). Make sure you read it and that it fails closed before you rely on this release.' }
         $record = [ordered]@{ utc = [DateTimeOffset]::UtcNow.ToString('o'); lane = $laneInfo.lane; pullRequest = $PullRequest; fixTag = $tag; scope = $Scope; preview = $preview; steps = @() }
+        $gitIdentity = Enter-FridayProveGitIdentity -AppClone $AppClone
+        Write-Line (Format-FridayProveGitIdentityLine -State $gitIdentity)
         try {
             $state = Get-FridayProveFixRelease -AppClone $AppClone -Remote $origin -Tag $tag -MergeCommit $live.mergeCommit
             if ($Scope -in 'Release', 'Both') {
@@ -312,6 +332,7 @@ switch ($Action) {
             $record.error = $_.Exception.Message
             throw
         } finally {
+            Exit-FridayProveGitIdentity -State $gitIdentity
             if (-not $preview) {
                 $target = Join-Path (Get-FridayProveDirectory -RepoRoot $repoRoot) "promotion-$([DateTime]::UtcNow.ToString('yyyyMMddTHHmmssZ'))-$([guid]::NewGuid().ToString('N').Substring(0, 8)).json"
                 [IO.File]::WriteAllText($target, ($record | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
