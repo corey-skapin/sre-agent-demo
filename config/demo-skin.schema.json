@@ -102,6 +102,7 @@
       "type": "object", "additionalProperties": false,
       "properties": {
         "sopPath": { "type": "string", "minLength": 1 },
+        "mode": { "enum": ["auto", "real", "synthetic"], "default": "auto" },
         "evaluationMinutes": { "type": "integer", "minimum": 1, "maximum": 1440 },
         "lookbackMinutes": { "type": "integer", "minimum": 5, "maximum": 2880 }
       }

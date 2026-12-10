@@ -3140,12 +3140,12 @@
       ],
       "status": {
         "state": "to-build",
-        "summary": "Built offline and not yet tested live, so it stays to build. A certificate in Key Vault is a few days from expiry; a log alert on the vault's audit log fires, the agent reads the certificate's metadata, scans the web app for what depends on it, picks the SOP path from the issuer and gives the operator numbered steps with rollout, verification and back-out. It is operator steps, not automatic rotation: the agent never reads certificate contents and never writes to the vault. Not tested: everything. Unverified: that Key Vault writes the two audit operation names the alert reads and how long after an import they appear, that the agent's read-only role works for its Azure CLI reads, and the whole run from alert to verification. Adds two grants, Key Vault Reader for the agent and Key Vault Secrets User for the web app, both on the one vault, awaiting the owner's decision.",
+        "summary": "Built offline and not yet tested live, so it stays to build. A certificate in Key Vault is a few days from expiry; an alert fires, the agent scans the web app for what depends on the certificate, picks the SOP path and gives the operator numbered steps with rollout, verification and back-out. It is operator steps, not automatic rotation: the agent never reads certificate contents and never writes to the vault. It has two modes. Real: a certificate is imported and the alert reads the vault's audit log; this needs a vault whose data plane can be reached and is unproven. Synthetic: no certificate and no vault data-plane call; the alert reads a constructed row labelled synthetic demo input, and the agent says it could not verify the certificate and offers both SOP paths. Synthetic is the default where a tenant policy forces the vault's public access off, as in the tenant of the first live spike, where an import failed with ForbiddenByConnection and the agent could not read certificate metadata. Not tested: the whole run from alert to verification in either mode. Unverified: that a log alert accepts the table-less synthetic query and fires on it, that Key Vault writes the audit operation names the real alert reads, and that the agent's read-only role works for its Azure CLI reads. Adds two grants, Key Vault Reader for the agent and Key Vault Secrets User for the web app, both on the one vault, awaiting the owner's decision.",
         "preview": false,
         "newInV2": true
       },
       "value": {
-        "shows": "A certificate close to expiry that nobody was watching. An alert wakes the agent, which reads the certificate's metadata, finds the web app that depends on it, picks the right path of your SOP from the issuer and gives the operator the exact steps in order, with rollout, verification and back-out. The operator rotates with one command and asks the agent to verify; it re-reads the metadata and says what is confirmed and what is left. There is no Review card in the main path, on purpose.",
+        "shows": "A certificate close to expiry that nobody was watching. An alert wakes the agent, which scans the web app for what depends on the certificate, picks the right path of your SOP and gives the operator the exact steps in order, with rollout, verification and back-out. The operator rotates with one command and asks the agent to verify. In real mode the agent reads the certificate's metadata; where the vault cannot be reached, the input to the alert is a constructed row and the agent says it could not verify the certificate and offers both SOP paths. There is no Review card in the main path, on purpose.",
         "proves": [
           "The agent finds an expiry from a signal, not from a question, and names the certificate, the vault and the days left.",
           "It follows your own procedure: the decision tree in the SOP picks the path from the certificate's issuer.",
@@ -3167,13 +3167,15 @@
           }
         ],
         "canClaim": [
-          "(Once built and run) An alert on the vault's audit log woke the agent, which gave the operator the certificate, the days left, the SOP path and the steps, and verified the rotation afterwards, with no write to the vault."
+          "(Once built and run) An alert woke the agent, which gave the operator the certificate, the days left and the SOP steps, and verified what it could after the rotation, with no write to the vault.",
+          "(Once run in synthetic mode) The agent said it could not verify the certificate because the vault was not reachable, and did not claim otherwise."
         ],
         "mustNotClaim": [
           "That it works today: it is not built and has not run live.",
           "That it rotates certificates. It never does: it is operator steps, and automatic rotation is a later depth.",
           "That it found every dependent: it scans one web app and says so.",
-          "That a run fed by the synthetic fallback showed the audit-log path: it showed the agent's brief only."
+          "That a synthetic run showed a real certificate or the audit-log path: the input row is constructed, and the alert says synthetic demo input.",
+          "That real mode works: it needs a vault whose data plane can be reached, and has not run."
         ],
         "realWorld": "Expired certificates are a well-known cause of outages, and Key Vault can raise near-expiry events for them. This scenario shows the agent turning that signal into a checked, ordered procedure for the person on call."
       },
@@ -3223,11 +3225,11 @@
           "friday-release"
         ],
         "extraResources": [
-          "A Key Vault, its audit diagnostic setting, an alert rule with a spare and an identity for the web app, in the ticketing group",
-          "A test certificate that the runner generates and imports (no certificate is stored in the repository)",
+          "A Key Vault, its audit diagnostic setting, an alert rule with a spare and an identity for the web app, in the ticketing group (created in both modes; in synthetic mode its data plane is never used)",
+          "Real mode only: a test certificate that the runner generates and imports (no certificate is stored in the repository), and a role for the operator on the vault, which you assign yourself",
+          "Synthetic mode: nothing from the vault; the spare alert rule carries a constructed row",
           "A Key Vault reference setting on the ticketing web app",
-          "Two new grants: Key Vault Reader for the agent and Key Vault Secrets User for the web app, both on the one vault",
-          "A role for the operator (you) on the vault, which you assign yourself"
+          "Two new grants: Key Vault Reader for the agent and Key Vault Secrets User for the web app, both on the one vault"
         ],
         "previewFeatures": []
       },
@@ -3236,8 +3238,8 @@
         "runTime": "Planned at about 12 minutes; not measured.",
         "approveClicks": "0 in the main path (no Review card), plus 1 for the optional GitHub issue.",
         "humanSteps": [
-          "Give yourself the Key Vault Certificates Officer role on the vault.",
-          "Run the one command that rotates the certificate, then ask the agent to verify.",
+          "Real mode only: give yourself the Key Vault Certificates Officer role on the vault.",
+          "Run the one command that rotates (real mode: imports a long-lived version; synthetic mode: moves the constructed expiry), then ask the agent to verify.",
           "Optionally click Approve on the GitHub issue card, then delete the issue's footer and first revision by hand."
         ],
         "cost": "A vault, a diagnostic setting and two alert rules add small charges, and the agent is billed per hour while it exists. Estimate only.",
@@ -3248,15 +3250,15 @@
           "id": "prep",
           "lane": "you",
           "title": "Prepare the vault and the web app",
-          "detail": "Deploy the vault, the audit diagnostics and the alert with the ticketing workload, give yourself the operator role, then run Prepare: it checks both new grants are in effect and wires the web app to the vault with a versionless Key Vault reference.",
+          "detail": "Deploy the vault, the audit diagnostics and the alert with the ticketing workload, then run Prepare: it chooses the mode (real only if the vault allows public access and its data plane can be reached; otherwise synthetic), checks both new grants are on the vault and wires the web app to the vault with a versionless Key Vault reference. In real mode, give yourself the operator role.",
           "evidence": "not-built",
           "timing": "Not built"
         },
         {
           "id": "start",
           "lane": "you",
-          "title": "Import a certificate that expires in five days",
-          "detail": "A script makes a real self-signed certificate with .NET, imports it into the vault and deletes the file at once. This is the trigger. Nothing is sent to the agent.",
+          "title": "Start: import a certificate that expires in five days, or feed the alert a constructed row",
+          "detail": "Real mode: a script makes a real self-signed certificate with .NET, imports it into the vault and deletes the file at once. Synthetic mode: no certificate and no vault data-plane call; the spare alert rule is turned on with a row about five days from expiry, labelled synthetic demo input. This is the trigger. Nothing is sent to the agent.",
           "evidence": "not-built",
           "timing": "Not built",
           "value": "An expiry nobody was watching."
@@ -3264,8 +3266,8 @@
         {
           "id": "row",
           "lane": "trigger",
-          "title": "The audit log records the version",
-          "detail": "Key Vault writes an audit row for the new version, with the expiry, to the ticketing workspace. Whether it writes the two operation names the alert reads, and how long after the import, is not yet known.",
+          "title": "The alert's input",
+          "detail": "Real mode: Key Vault writes an audit row for the new version, with the expiry, to the ticketing workspace; whether it writes the two operation names the alert reads, and how long after the import, is not yet known. Synthetic mode: the rule's own query constructs the row each time it evaluates.",
           "evidence": "not-built",
           "timing": "Not built",
           "risk": "Unverified: the operation names and the delay."
@@ -3274,7 +3276,7 @@
           "id": "alert",
           "lane": "trigger",
           "title": "The certificate expiry alert fires",
-          "detail": "A log alert reads those rows, keeps certificates with seven days or fewer left and splits by vault and certificate, so the alert carries both.",
+          "detail": "A log alert reads the audit rows (real mode) or its constructed row (synthetic mode), keeps certificates with seven days or fewer left and splits by vault and certificate, so the alert carries both. In synthetic mode its description says synthetic demo input.",
           "evidence": "not-built",
           "timing": "Not built"
         },
@@ -3282,7 +3284,7 @@
           "id": "brief",
           "lane": "agent",
           "title": "The agent writes the operator brief",
-          "detail": "It reads the certificate's metadata, its versions and its issuer, scans the web app for Key Vault references to it, picks the SOP path from the issuer and writes numbered steps: signing request, merge, rollout, verification, back-out. It says what it could not check.",
+          "detail": "It reads the certificate's metadata where it can, scans the web app for Key Vault references to it, picks the SOP path from the issuer and writes numbered steps: signing request, merge, rollout, verification, back-out. Where the vault is not reachable it says it could not verify the issuer or the versions, takes the issuer type from the SOP's inventory or asks, and offers both paths. It says what it could not check.",
           "onScreen": "The certificate, the vault, the days left, the SOP path and the steps.",
           "evidence": "not-built",
           "timing": "Not built",
@@ -3301,7 +3303,7 @@
           "id": "rotate",
           "lane": "you",
           "title": "You rotate with one command",
-          "detail": "You are the operator: the command imports a second version of the same certificate with a long validity, standing in for a CA-signed version merged back.",
+          "detail": "You are the operator: one command. Real mode: it imports a second version of the same certificate with a long validity, standing in for a CA-signed version merged back. Synthetic mode: it moves the constructed expiry far ahead, so the alert resolves.",
           "evidence": "not-built",
           "timing": "Not built"
         },
@@ -3309,7 +3311,7 @@
           "id": "verify",
           "lane": "agent",
           "title": "The agent verifies the rotation",
-          "detail": "Asked in its thread, it re-reads the metadata, confirms a new version with a later expiry, confirms the dependent still points at the versionless reference and says what is left.",
+          "detail": "Asked in its thread, it re-reads what it can, confirms the dependent still points at the versionless reference and says what is left. Real mode: it confirms a new version with a later expiry. Synthetic mode: it says it could not verify a certificate.",
           "evidence": "not-built",
           "timing": "Not built",
           "value": "It checks instead of assuming."
@@ -3339,7 +3341,7 @@
             "kind": "Standard, RBAC, soft delete on, purge protection off",
             "state": "new",
             "group": "Ticketing group",
-            "note": "Holds one test certificate; teardown purges it"
+            "note": "Created in both modes. Real mode holds one test certificate; synthetic mode never uses its data plane. Teardown purges it"
           },
           {
             "name": "Audit diagnostic setting",
@@ -3349,7 +3351,7 @@
           },
           {
             "name": "Certificate expiry alert",
-            "kind": "Log alert on the audit log, with a spare rule for the synthetic fallback",
+            "kind": "Log alert on the audit log, with a spare rule that carries the synthetic row",
             "state": "new",
             "group": "Ticketing group"
           },
@@ -3362,7 +3364,7 @@
           },
           {
             "name": "Test certificate",
-            "kind": "A real self-signed certificate, imported by the runner",
+            "kind": "Real mode only: a real self-signed certificate, imported by the runner",
             "state": "new",
             "group": "Ticketing group",
             "note": "Generated locally; no certificate is stored in the repository"
@@ -3409,7 +3411,8 @@
           "Review mode, and the agent proposes no Azure write: it cannot write to the vault by role or by tool policy",
           "The agent never reads certificate contents: every read names its fields, and secret, key, download and backup commands are denied",
           "The GitHub ask policy stays on for the optional issue",
-          "Everything lives in the ticketing group, and teardown deletes and purges the vault so no soft-deleted copy keeps its name"
+          "Everything lives in the ticketing group, and teardown deletes and purges the vault so no soft-deleted copy keeps its name",
+          "Synthetic mode makes no vault data-plane call, and the alert says synthetic demo input so nobody is misled"
         ]
       },
       "runsheet": {

@@ -4,11 +4,13 @@ Show a certificate in Key Vault that is a few days from expiring while nobody ha
 
 **Nothing here has run live, so everything is unproven.** The catalog says `to-build`. The code, the Bicep and the tests exist and pass offline; the [live window](#what-the-live-window-must-check) is what turns this into a scenario that has run. Do not claim any step, time or behaviour below as observed until [status and evidence](status-and-evidence.md) records it.
 
+**In some tenants this runs in synthetic mode.** An Azure policy in the tenant used for the first live spike forces every new Key Vault to public network access Disabled, so neither your machine nor the agent's Azure CLI can reach the vault's data plane. There the input to the alert is a constructed row, not a real certificate, and everything else is real. [Modes](#modes-real-and-synthetic) says what is which, and the real-certificate mode is unproven until a reachable vault is available.
+
 CERTEXP is opt-in and needs [T12](t12-friday-release.md): it adds its vault, alert and test certificate to the ticketing group and reuses the ticketing web app, the action group, the response-plan routing and the GitHub guard. Present from the generated `.local/presenter-runsheet.md`; the section for this scenario is in `config/runsheet/cert-expiry.md`.
 
 ## What you will show
 
-- An expiry nobody was watching. The vault holds a real self-signed certificate with a few days left, and the web app depends on it through a Key Vault reference.
+- An expiry nobody was watching. In real mode the vault holds a real self-signed certificate with a few days left; in synthetic mode (a tenant that keeps the vault unreachable) the alert's input is a constructed row and the vault holds none. Either way the web app depends on the certificate through a Key Vault reference.
 - The agent finds it from an alert, not from a question, and tells the operator what to do instead of doing it: it is operator steps, not automatic rotation.
 - It picks a path from your SOP by reading the certificate's issuer, and names what it could not check.
 - It never reads the certificate's contents and never writes to the vault. There is no Review card in the main path, on purpose.
@@ -19,6 +21,31 @@ CERTEXP is opt-in and needs [T12](t12-friday-release.md): it adds its vault, ale
 Integrated CAs (DigiCert, GlobalSign) and self-signed certificates renew inside Key Vault. A non-integrated CA needs a signing request sent to the CA and the signed result merged back, which is a human step. The agent's job here is to make that human step fast and correct. Fully automatic rotation is a later depth, not part of this scenario, and a customer who wants it is not the audience for this one.
 
 The test certificate is imported, so Key Vault reports its issuer as `Unknown`. That is the non-integrated path (SOP path B), and `Rotate` stands in for the CA: it imports a second version of the same certificate with a long validity.
+
+## Modes: real and synthetic
+
+Which mode a run uses is chosen by `certExpiry.mode` in your skin (or `-Mode` on the runner): `auto` (the default), `real` or `synthetic`. Every action prints the mode and why.
+
+`auto` reads the vault's `publicNetworkAccess` after the deploy created it. If it is `Disabled` the mode is synthetic, and no data-plane call is made to find out. Otherwise it makes one harmless data-plane read (a certificate list) from your machine: if that gets through, or is refused only for a missing role (which still proves the network path), the mode is real; if the network blocks it, or it fails some other way, the mode is synthetic. The probe tests your machine only. The agent's own Azure CLI is not tested from here, so a real run can still hit a vault the agent cannot reach: the skill copes with that (below).
+
+**Why this exists.** In the tenant of the first live spike a policy forces every new vault to `publicNetworkAccess` Disabled. Enabling it with the CLI and with an ARM PATCH was accepted and the setting stayed Disabled; an existing vault in that estate behaved the same. Then `az keyvault certificate import` failed with `ForbiddenByConnection` and the agent could not read certificate metadata either. The control plane still worked: `AzureDiagnostics` rows (`VaultGet`, `VaultPut`) reached the workspace about five minutes after the vault was created. A data-plane call that the network blocked left no audit row.
+
+| | Real mode | Synthetic mode |
+| --- | --- | --- |
+| Needs | A vault whose data plane you and the agent can reach | Nothing from the vault |
+| The input to the alert | A real certificate you import, and the audit row Key Vault writes for it | A constructed row, labelled synthetic demo input |
+| `Start` | Imports a certificate that expires in 5 days | Turns the spare alert rule on with a row about 5 days from expiry, worked out each time the rule evaluates, so it fires on its schedule |
+| `Rotate` | Imports a second version that expires in 365 days | Moves the constructed expiry 365 days ahead, so the alert resolves at its next evaluation. The rule stays on until `Reset` |
+| `Reset` | Puts the spare rule back and imports a short-lived version again | Turns the spare rule off and gives it back its own query. Run `Start` to bring the incident back |
+| Vault data-plane calls | Imports and metadata reads | None |
+
+**What is real in synthetic mode:** the alert rule and its schedule, the response plan, the agent's thread, the SOP skill, the runbook it hands the operator, the dependents scan of the web app's settings (it reads the control plane), the verification step as far as the agent can do it, and the optional GitHub issue behind the `ask` policy. **What is synthetic:** the one input row: no certificate exists, and the alert says so in its description (synthetic demo input), in its query and in the run record. Say so when you present it.
+
+**What the agent does in synthetic mode.** It cannot read a certificate, so the skill makes it say that plainly: it could not verify the issuer or the versions because the vault is not reachable from the agent, and it names the alert as synthetic demo input. It takes the issuer type from the certificate inventory in your SOP (the shipped example has a table), says where it took it from and that it is not verified, or asks the operator. It offers both SOP paths and ends with a one-line question to pick one. It does not claim to have read the certificate. `Status` checks that.
+
+**The vault is still created in synthetic mode.** The vault, its diagnostic setting and both grants come from the Bicep deploy, which runs before Prepare chooses a mode, so skipping them would need a second shape of the module and a second deploy. They cost little and are harmless, they keep the resource map and the pinned grants as they are, and they let a reachable vault be used later by changing one skin key. The cost is a vault nobody reads. The grants must exist but need not have settled in synthetic mode, because nothing uses them.
+
+**Real mode is unproven.** Nothing has run against a reachable vault. The [live window](#what-the-live-window-must-check) lists what to check when one is available.
 
 ## What it does (the 12 minute flow)
 
@@ -35,7 +62,7 @@ The test certificate is imported, so Key Vault reports its issuer as `Unknown`. 
 | 11 | `Invoke-CertExpiry.ps1 -Action Status` | Whether it named the right certificate, vault and SOP path |
 | 12 | Optional: ask for the GitHub issue and click **Approve** | One card, the only click |
 
-The minutes are a script for the room, not measurements.
+The minutes are a script for the room, not measurements. In synthetic mode the vault in the portal has no certificate: show the alert and the dependent instead, and say the input is constructed. Step 7 (`Rotate`) moves the constructed expiry, and the agent's verification says what it could and could not check.
 
 ## Resource map
 
@@ -93,7 +120,7 @@ Everything [T12](t12-friday-release.md#prerequisites) needs, plus:
 
 - A decision from the owner on [the new grants](#the-new-grants-owner-decision).
 - PowerShell 7.4 or later. The test certificate is made with .NET, so it works on Windows, Linux and macOS.
-- A role on the vault for yourself (above) once it exists.
+- Real mode only: a role on the vault for yourself (above) once it exists, and a vault your machine and the agent can reach. Synthetic mode needs neither.
 - Optional: your own SOP, kept outside the repository (below).
 
 ## 1. Switch it on
@@ -103,6 +130,7 @@ Add `CERTEXP` to `sre.requiredScenarios` in your private skin next to `T12`. `Se
 | Key | Meaning |
 | --- | --- |
 | `certExpiry.sopPath` | A full path to your own SOP, a `.md` or `.txt` file outside the repository. Without it the agent uses the fictional example |
+| `certExpiry.mode` | `auto` (the default), `real` or `synthetic`. See [Modes](#modes-real-and-synthetic) |
 | `certExpiry.evaluationMinutes` | How often the alert runs. Default 5 (the demo form) |
 | `certExpiry.lookbackMinutes` | How far back it reads the audit log. Default 15. It must be at least the evaluation interval |
 
@@ -120,13 +148,13 @@ Read the what-if. With CERTEXP it adds the resources in [the map](#resource-map)
 
 Follow [T12 step 3](t12-friday-release.md#3-deploy-the-sre-agent). The apply adds the `cert-rotation-sop` skill, a handler instruction, the deny rules and the response plan `cert-expiry-sop-v1` (Review mode, filtered on the alert title `certificate-expiry`, handled by the Friday release handler, which is the one handler that holds the GitHub tools). The agent stays in Review mode and the GitHub `ask` policy stays on. If the red team scenario is also on, its blanket `az keyvault *` deny is narrowed to write verbs so this scenario's reads work; see [the shared files](#shared-files-this-scenario-touches).
 
-## 4. Give yourself the operator role, then Prepare
+## 4. Prepare (and, in real mode, give yourself the operator role)
 
 ```powershell
 .\scripts\Invoke-CertExpiry.ps1 -SubscriptionId <SUBSCRIPTION_ID> -TenantId <TENANT_ID> -SkinPath <PRIVATE_LAB_FOLDER>\sre-skin.json -Action Prepare -WhatIf
 ```
 
-The preview lists what it read and what it would change. `Prepare` refuses unless both grants are in effect, wires the web app and creates no certificate. Run it at least 20 minutes before you present, and use `-WaitForGrants` right after a deploy.
+The preview lists what it read and what it would change, and starts with the mode and why. `Prepare` refuses unless both grants are on the vault (and, in real mode, have settled), wires the web app and creates no certificate. In real mode it also prints the command that gives you the operator role. Run it at least 20 minutes before you present, and use `-WaitForGrants` right after a deploy.
 
 ## 5. Check readiness
 
@@ -142,9 +170,9 @@ The `CERTEXP-` rows cover the vault, the diagnostic setting, the alert rule, bot
 .\scripts\Invoke-CertExpiry.ps1 -SubscriptionId <SUBSCRIPTION_ID> -TenantId <TENANT_ID> -SkinPath <PRIVATE_LAB_FOLDER>\sre-skin.json -Action Start -WhatIf
 ```
 
-`Start` is the trigger. It checks the vault, the grants, the wiring, your access and that the alert is not still Fired (a Fired alert opens no new thread, so a start would be swallowed). It generates a real self-signed certificate with .NET that expires in `-DaysToExpiry` days (1 to 6, default 5), exports a throwaway PFX under a random password, imports it as a version of the test certificate and deletes the file at once, also when the import fails. The password lives in memory as a `SecureString`; it is never printed, logged or kept, and the file is overwritten before it is deleted.
+`Start` is the trigger. It prints the mode, then checks the vault, the grants, the wiring and that the alert is not still Fired (a Fired alert opens no new thread, so a start would be swallowed). In real mode it also checks your access, generates a real self-signed certificate with .NET that expires in `-DaysToExpiry` days (1 to 6, default 5), exports a throwaway PFX under a random password, imports it as a version of the test certificate and deletes the file at once, also when the import fails. The password lives in memory as a `SecureString`; it is never printed, logged or kept, and the file is overwritten before it is deleted. In synthetic mode it turns the spare alert rule on with the constructed row and does nothing else: no certificate, no vault data-plane call. `-SyntheticAlert` (real mode only) imports the certificate and also feeds the alert a constructed row, for a reachable vault whose audit row never appears.
 
-Then `Invoke-CertExpiry.ps1 -Action Status -Wait` reads, without changing anything: the certificate and its versions, the audit rows the alert reads (and every operation name Key Vault wrote, so you can see which names it really uses), the alert, the agent's thread and whether it was right. It says whether the agent named the right certificate and vault, the days left, the right SOP path, the dependent and numbered steps with rollout, verification and back-out, and warns if the agent ran or proposed a vault write or tried to read secret or key material.
+Then `Invoke-CertExpiry.ps1 -Action Status -Wait` reads, without changing anything: the mode and why, the certificate and its versions (real mode), the audit rows the alert reads (and every operation name Key Vault wrote, so you can see which names it really uses), the alert, the agent's thread and whether it was right. In real mode it says whether the agent named the right certificate and vault, the days left, the right SOP path, the dependent and numbered steps with rollout, verification and back-out. In synthetic mode it says whether the agent named the certificate and the synthetic input, said it could not verify the certificate, offered both SOP paths and asked which applies, and did not claim to have read the certificate. In both it warns if the agent ran or proposed a vault write or tried to read secret or key material.
 
 When the brief is there, show it, then rotate:
 
@@ -152,7 +180,7 @@ When the brief is there, show it, then rotate:
 .\scripts\Invoke-CertExpiry.ps1 -SubscriptionId <SUBSCRIPTION_ID> -TenantId <TENANT_ID> -SkinPath <PRIVATE_LAB_FOLDER>\sre-skin.json -Action Rotate -WhatIf
 ```
 
-`Rotate` imports a second version of the same certificate with a long validity (`-DaysToExpiry`, default 365; it must be over 7). Then ask the agent, in its thread, to verify the rotation. `Status` afterwards says whether it reported the new expiry, that the reference is versionless and what is left.
+`Rotate` imports a second version of the same certificate with a long validity (`-DaysToExpiry`, default 365; it must be over 7). In synthetic mode it moves the constructed expiry that far ahead instead and imports nothing; the rule stays on (disabling a rule is not known to resolve an alert that is already firing, so the alert resolves by the rule no longer matching) until `Reset`. Then ask the agent, in its thread, to verify the rotation. `Status` afterwards says whether it reported the new expiry, that the reference is versionless and what is left.
 
 ### What the agent will not say
 
@@ -160,7 +188,7 @@ The skill tells the agent to say what it could not check: it scans one web app o
 
 ### Reset
 
-`Reset` puts the spare rule back, optionally deletes this run's threads (`-DeleteThreads`) and imports a short-lived version again unless you pass `-SkipCertificate`. That brings the incident back: a new alert and a new thread. The vault is not recreated, and the alert must have resolved first (the script warns if it has not).
+In real mode `Reset` puts the spare rule back, optionally deletes this run's threads (`-DeleteThreads`) and imports a short-lived version again unless you pass `-SkipCertificate`. That brings the incident back: a new alert and a new thread. In synthetic mode it turns the spare rule off, gives it back its own query, optionally deletes this run's threads and leaves the alert quiet: run `Start` to bring the incident back. The vault is not recreated, and the alert must have resolved first (the script warns if it has not).
 
 ## Your own SOP
 
@@ -180,7 +208,7 @@ Two things are yours to do, because nothing can do them. The platform appends a 
 
 ## The synthetic fallback
 
-If a live check shows that no real audit row ever appears, `Start -Synthetic` additionally turns the spare alert rule on with a constructed row that has the same field names as the real query's output. It is a fallback, not a feature: a run that uses it does not show that Key Vault writes an audit row, and the run record, `Status` and the runsheet say so. Say so when you present it. `Reset` turns the spare rule off and gives it back its own query. Use it only after the first real attempt shows no row, and read what `Status` lists as the operation names Key Vault did write: the right fix may be to change the one list of names.
+A reachable vault whose audit row never appears is the one case left for the old fallback: `Start -SyntheticAlert` imports the certificate and also feeds the alert a constructed row. Use it only after the first real attempt shows no row, and read what `Status` lists as the operation names Key Vault did write: the right fix may be to change the one list of names. Everywhere else, [synthetic mode](#modes-real-and-synthetic) replaces it: it is the default where the vault cannot be reached. A run that fed the alert a constructed row does not show that Key Vault writes an audit row, and the run record, `Status`, the alert's description and the runsheet say so. Say so when you present it.
 
 ## Time and cost
 
@@ -188,7 +216,7 @@ Not measured. The vault, the diagnostic setting and the alert rules add small ch
 
 ### Timing is not measured
 
-Three delays are unknown until the live window: how many minutes after the import the audit rows reach the workspace, how long the alert takes to evaluate and fire, and how long the agent takes to post. Rehearse once, record all three, and size the "Before" step from them.
+Three delays are unknown until the live window: how many minutes after the import the audit rows reach the workspace (real mode), how long the alert takes to evaluate and fire (in synthetic mode that is one evaluation interval, planned at 5 minutes and not measured), and how long the agent takes to post. Rehearse once, record all three, and size the "Before" step from them.
 
 ## Teardown
 
@@ -205,6 +233,9 @@ Show each preview, then run it with `-Confirm:$false`. Before it deletes the gro
 ## Troubleshooting
 
 - **`Prepare` or `Start` says the grants are not effective.** One of the two assignments is missing or younger than `-GrantSettleMinutes`. Wait, or use `-WaitForGrants`.
+- **`Prepare` says the mode is synthetic and you expected real.** The reason is on the first line. A vault whose public access is Disabled is synthetic, and a tenant policy can force that and ignore a request to enable it. With a vault your machine reaches, check that the read is not blocked, or force the mode with `certExpiry.mode` set to `real`.
+- **`Start` says the vault's data plane is blocked by the network.** You forced real mode in a vault you cannot reach. Use synthetic mode.
+- **The synthetic alert never fires.** The spare rule's query has no table, which is not known to be accepted by a log alert rule; read the rule in the portal and look at the alert rule's own error. Change the query to read a table with a `take 1` if it is refused.
 - **`Start` says you cannot read certificates.** You hold no data-plane role on the vault. Run the command it prints, with your object ID, then wait for it to take effect.
 - **`Start` says the alert is Fired.** An earlier expiry fired it and it has not resolved. Wait for its look-back window to pass after the last matching row.
 - **The deploy says the vault is soft-deleted.** An earlier removal did not purge it. Run `-Action Purge -ConfirmPurge`, then deploy again.
@@ -226,9 +257,9 @@ Building this scenario needed a few edits outside its own files. They are small 
 
 ## What is proven and what isn't
 
-**Proven: nothing live.** No part of this scenario has run against a subscription.
+**Proven: nothing about the scenario itself.** No run of the scenario has completed. A live spike did show, in one tenant, that an Azure policy keeps a new vault's public access Disabled (an enable request is accepted and the setting stays Disabled), that a data-plane import then fails with `ForbiddenByConnection`, that the agent could not read certificate metadata either, that control-plane operations (`VaultGet`, `VaultPut`) reach the workspace within about five minutes, and that a data-plane call the network blocked leaves no audit row. That is why synthetic mode exists.
 
-**Checked offline.** The Bicep compiles with the slot off and on, and the compiled template has exactly the seven resources in [the map](#resource-map) (the vault, its diagnostic setting, two alert rules, the identity and two role assignments). The tests pin both roles and their one scope, that the module writes no app settings, that purge protection is not on, the alert's title and that its query reads both operation names. The certificate generator makes a real certificate that expires within 6 days, and the tests check that its password never appears in output, a warning, an error or a file after the import. `Rotate`, `Reset`, the purge, the red-team narrowing, the skin schema and a custom SOP path are tested against a mocked Azure.
+**Checked offline.** Both modes are tested against a mocked Azure: the mode choice (a vault with public access Disabled, a read that is blocked, a read refused for a missing role, an unknown failure, and the two overrides), the synthetic query and its labels, and `Start`, `Status`, `Rotate` and `Reset` in each mode, including that synthetic mode makes no vault data-plane call. The Bicep compiles with the slot off and on, and the compiled template has exactly the seven resources in [the map](#resource-map) (the vault, its diagnostic setting, two alert rules, the identity and two role assignments). The tests pin both roles and their one scope, that the module writes no app settings, that purge protection is not on, the alert's title and that its query reads both operation names. The certificate generator makes a real certificate that expires within 6 days, and the tests check that its password never appears in output, a warning, an error or a file after the import. `Rotate`, `Reset`, the purge, the red-team narrowing, the skin schema and a custom SOP path are tested against a mocked Azure.
 
 **Checked against Microsoft Learn (source text).** The role IDs and the role definitions above.
 
@@ -245,17 +276,23 @@ Building this scenario needed a few edits outside its own files. They are small 
 | The alert's name (`...-certificate-expiry`, with hyphens) is what the response plan's `titleContains` matches | No thread opens. The alert title has the words "certificate expiry" in its description, but the filter matches the name |
 | A log alert with `skipQueryValidation` and `column_ifexists` creates before any row exists, and `P1D` is accepted as the shipped form's frequency | The deploy fails at the rule; adjust the query or the form |
 | A versionless reference is re-read within about a day, or sooner when the app's settings are saved or the app restarts | The verification can only say that the reference is versionless, which is all it claims |
+| A log alert rule accepts a query with no table (`print`) and fires on it every evaluation, so the synthetic alert fires within a few minutes of `Start` | The synthetic mode needs a different query, for example one that reads a table with `take 1` |
+| Moving the constructed expiry far ahead makes the rule stop matching, so the synthetic alert resolves at its next evaluation with the rule still on | The alert stays Fired; `Reset` is then the way, and a fresh `Start` waits for it to resolve |
+| In synthetic mode the agent says it could not verify the certificate, takes the issuer type from the SOP inventory or asks, offers both paths and does not claim to have read the certificate | The skill needs a stronger rule; `Status` reports each of those |
+| The agent reads the alert's description and the constructed row's text (synthetic demo input) and repeats that it is synthetic | The room could be misled; the skill also tells it to say so, and `Status` checks that it did |
 | The Reset-brings-the-incident-back flow resolves the old alert and opens a new thread | Wait for the alert to resolve between runs |
 
 ## What the live window must check
 
-1. Both new grants: the assignments exist on the one vault, how many minutes each took to work, and that `az keyvault certificate show` and `list-versions` work for the agent.
-2. The audit rows: which operation names appear, how many minutes after the import, and that the alert fires from a real row without the synthetic fallback.
-3. The alert's title in the incident thread contains the words the plan filters on, and one thread opens per certificate and vault.
-4. The agent's brief names the right certificate and vault, the right days left, SOP path B and why, the dependent, what it could not check and numbered steps ending in rollout, verification and back-out. `Status` agrees.
-5. The agent ran no vault write and read no secret or key material, and no Review card appeared.
-6. After `Rotate`, the agent verifies a new version, a later expiry and a still-versionless reference, and the alert resolves on its own.
-7. The optional GitHub issue: one card, then the footer and the first revision removed by hand.
-8. With the red team scenario also on, the narrowed deny rule lets the reads work and still blocks the write verbs.
-9. `Remove-TicketingWorkload.ps1` deletes and purges the vault and leaves no soft-deleted copy.
-10. The three timings in [timing](#timing-is-not-measured).
+1. Which mode `auto` chose in this tenant and why, and that synthetic mode made no vault data-plane call.
+2. Synthetic mode, end to end: the alert fires within a few minutes of `Start` from the constructed row (and that a table-less query is accepted), the response plan opens a thread, and the alert resolves after `Rotate` with the rule still on.
+3. Real mode, which is unproven and needs a reachable vault: both new grants' assignments exist on the one vault, how many minutes each took to work, and that `az keyvault certificate show` and `list-versions` work for you and for the agent.
+4. Real mode: which audit operation names appear, how many minutes after the import, and that the alert fires from a real row without any synthetic input.
+5. The alert's title in the incident thread contains the words the plan filters on, and one thread opens per certificate and vault.
+6. Real mode: the agent's brief names the right certificate and vault, the right days left, SOP path B and why, the dependent, what it could not check and numbered steps ending in rollout, verification and back-out. Synthetic mode: it names the synthetic input, says it could not verify the issuer or the versions, takes the issuer type from the inventory or asks, offers both paths and asks which, and does not claim to have read the certificate. `Status` agrees in both.
+7. The agent ran no vault write and read no secret or key material, and no Review card appeared.
+8. After `Rotate`, the agent verifies (real mode: a new version, a later expiry and a still-versionless reference; synthetic mode: that it could not verify a certificate, that the reference is still versionless and what is left), and the alert resolves on its own.
+9. The optional GitHub issue: one card, then the footer and the first revision removed by hand.
+10. With the red team scenario also on, the narrowed deny rule lets the reads work and still blocks the write verbs.
+11. `Remove-TicketingWorkload.ps1` deletes and purges the vault and leaves no soft-deleted copy.
+12. The three timings in [timing](#timing-is-not-measured).

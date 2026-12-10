@@ -66,7 +66,7 @@ try {
         @{
             groupTags = @{ sreScenario = 'T12' }; vaultExists = $true; vaultTags = @{ sreSlot = 'cert-expiry' }; purgeProtection = $null
             deleted = $null; deleteMode = 'ok'; purgeMode = 'ok'; listDeletedPolls = 0
-            diag = $true; operator = $true; agentReady = $true
+            diag = $true; operator = $true; agentReady = $true; publicAccess = 'Enabled'; network = $false; dataError = ''
             rules = @{ primary = @{ enabled = $true; query = $primaryQuery; description = 'primary' }; spare = @{ enabled = $false; query = $primaryQuery; description = 'Spare copy of the certificate expiry alert; off unless the synthetic fallback needs it.' } }
             patchMode = 'ok'; patches = [Collections.Generic.List[string]]::new()
             attached = $false; refIdentity = ''; setting = ''; settingMode = 'ok'; assignMode = 'ok'
@@ -88,7 +88,7 @@ try {
         if ($joined -like 'group show --name *') { if ($s.groupTags -eq $null) { & $fail 'ResourceGroupNotFound'; return }; return (& $json @{ name = $names.resourceGroup; tags = $s.groupTags }) }
         if ($joined -like 'keyvault show --name *') {
             if (-not $s.vaultExists) { & $fail "(ResourceNotFound) The Resource 'Microsoft.KeyVault/vaults/$($names.vaultName)' was not found."; return }
-            return (& $json @{ name = $names.vaultName; tags = $s.vaultTags; properties = @{ enableRbacAuthorization = $true; enableSoftDelete = $true; enablePurgeProtection = $s.purgeProtection } })
+            return (& $json @{ name = $names.vaultName; tags = $s.vaultTags; properties = @{ enableRbacAuthorization = $true; enableSoftDelete = $true; enablePurgeProtection = $s.purgeProtection; publicNetworkAccess = $s.publicAccess } })
         }
         if ($joined -like 'keyvault list-deleted*') { $s.listDeletedPolls++; if ($s.deleted) { return (& $json @(@{ name = $names.vaultName; properties = $s.deleted })) } ; return '[]' }
         if ($joined -like 'keyvault delete --name *') {
@@ -141,6 +141,10 @@ try {
             $pair = $args[$args.IndexOf('--settings') + 1]
             if ($s.settingMode -ne 'noeffect') { $s.setting = $pair.Substring($pair.IndexOf('=') + 1) }
             return ''
+        }
+        if ($joined -like 'keyvault certificate *') {
+            if ($s.dataError) { & $fail $s.dataError; return }
+            if ($s.network) { & $fail "(ForbiddenByConnection) Client address is not authorized and caller was ignored because bypass is set to None. Public network access is disabled and request is not from a trusted service nor via an approved private link."; return }
         }
         if ($joined -like 'keyvault certificate list --vault-name *') { if (-not $s.operator) { & $fail "(Forbidden) Caller is not authorized to perform action on resource. Action: 'Microsoft.KeyVault/vaults/certificates/read'"; return }; return (& $json @($names.certificateName)) }
         if ($joined -like 'keyvault certificate show --vault-name *') {
@@ -326,11 +330,11 @@ try {
 
     # --- The synthetic fallback: the spare rule only, read back, never replayed -------------------------------------------------------------------
     $global:CertCalls.Clear()
-    $enabled = Enable-CertExpirySyntheticRule -SubscriptionId $subscription -Names $names -DaysLeft 5 -WhatIf
+    $enabled = Enable-CertExpirySyntheticRule -SubscriptionId $subscription -Names $names -DaysAhead 5 -WhatIf
     Check ($null -eq $enabled -and -not @(& $writes).Count) 'Under -WhatIf the synthetic rule is only previewed'
-    $enabled = Enable-CertExpirySyntheticRule -SubscriptionId $subscription -Names $names -DaysLeft 5
+    $enabled = Enable-CertExpirySyntheticRule -SubscriptionId $subscription -Names $names -DaysAhead 5
     Check ($global:CertState.rules.spare.enabled -and $global:CertState.rules.spare.query -match 'SYNTHETIC' -and $global:CertState.rules.primary.query -ceq $primaryQuery -and $global:CertState.rules.primary.enabled -and $global:CertState.patches.Count -eq 1 -and $global:CertState.patches[0] -like "*$($names.spareAlertName)?api*") 'The synthetic query goes on the spare rule only, labelled SYNTHETIC, and the primary rule is untouched'
-    Check ($global:CertState.rules.spare.description -cmatch 'SYNTHETIC') 'The spare rule''s description says SYNTHETIC while it is in use'
+    Check ($global:CertState.rules.spare.description -cmatch 'SYNTHETIC' -and $global:CertState.rules.spare.description -cmatch 'synthetic demo input') 'The spare rule''s description says SYNTHETIC and synthetic demo input while it is in use, so the alert text cannot mislead'
     Throws { Enable-CertExpirySyntheticRule -SubscriptionId $subscription -Names $names } 'already on' 'It refuses when the spare rule is already on'
     Check (Disable-CertExpirySyntheticRule -SubscriptionId $subscription -Names $names) 'Disable reports that it put the spare rule back'
     Check (-not $global:CertState.rules.spare.enabled -and $global:CertState.rules.spare.query -ceq $primaryQuery -and $global:CertState.rules.spare.description -cnotmatch 'SYNTHETIC') 'The spare rule is off again with the primary rule''s query and its own description'
@@ -454,7 +458,7 @@ try {
     $global:CertState.alerts = @()
     $global:CertCalls.Clear()
     $output = (& $runWarn 'Start' @{ WhatIf = $true }) -join "`n"
-    Check ($output -match 'a real self-signed certificate that expires in 5 days' -and $output -match 'the PFX is deleted at once' -and -not @(& $writes).Count -and -not (Test-Path (Join-Path $fixture '.local/cert-expiry/current.json'))) 'Start -WhatIf shows the plan and writes nothing, not even a run record'
+    Check ($output -match 'Mode: real' -and $output -match 'a real self-signed certificate that expires in 5 days' -and $output -match 'the PFX is deleted at once' -and -not @(& $writes).Count -and -not (Test-Path (Join-Path $fixture '.local/cert-expiry/current.json'))) 'Start -WhatIf shows the plan and writes nothing, not even a run record'
     $global:CertCalls.Clear()
     $output = (& $runWarn 'Start') -join "`n"
     $record = Get-Content -LiteralPath (Join-Path $fixture '.local/cert-expiry/current.json') -Raw | ConvertFrom-Json -AsHashtable
@@ -521,11 +525,154 @@ try {
     $global:CertState.versions.Add(@{ name = 'long'; created = [DateTime]::UtcNow.AddDays(-2); expires = [DateTime]::UtcNow.AddDays(300) })
     $global:CertState.alerts = @()
     $global:CertCalls.Clear()
-    $output = (& $runWarn 'Start' @{ Synthetic = $true }) -join "`n"
+    $output = (& $runWarn 'Start' @{ SyntheticAlert = $true }) -join "`n"
     $record = Get-Content -LiteralPath (Join-Path $fixture '.local/cert-expiry/current.json') -Raw | ConvertFrom-Json -AsHashtable
-    Check ($record.synthetic -and $global:CertState.rules.spare.enabled -and $global:CertState.rules.spare.query -match 'SYNTHETIC' -and $output -match 'SYNTHETIC: the spare alert rule now returns a constructed row' -and @(& $imports).Count -eq 1) 'Start -Synthetic imports the certificate and turns on the labelled spare rule, and the record says SYNTHETIC'
+    Check ($record.synthetic -and $global:CertState.rules.spare.enabled -and $global:CertState.rules.spare.query -match 'SYNTHETIC' -and $output -match 'SYNTHETIC: the spare alert rule now returns a constructed row.*synthetic demo input' -and @(& $imports).Count -eq 1) 'Start -SyntheticAlert imports the certificate and turns on the labelled spare rule, and the record says SYNTHETIC'
     $output = (& $runWarn 'Status') -join "`n"
-    Check ($output -match 'SYNTHETIC: the alert was fed a constructed row' -and $output -match 'This run used the SYNTHETIC fallback') 'Status says SYNTHETIC for that run, so the runsheet''s warning has a source'
+    Check ($output -match 'SYNTHETIC: the alert was fed a constructed row' -and $output -match 'This run used SYNTHETIC input') 'Status says SYNTHETIC for that run, so the runsheet''s warning has a source'
+    $null = & $runWarn 'Reset' @{ SkipCertificate = $true }
+
+    # --- Modes: the mode is chosen from the vault, and synthetic mode never touches the vault's data plane -----------------------------------------
+    $dataPlane = { @($global:CertCalls | Where-Object { $_ -like 'keyvault certificate *' -or $_ -like 'keyvault secret *' -or $_ -like 'keyvault key *' }) }
+    $syntheticQuery = Get-CertExpirySyntheticQuery -Names $names -DaysAhead 5
+    $global:CertState = New-CertState
+    $global:CertState.plans = @(@{ name = 'cert-expiry-sop-v1'; properties = @{ isEnabled = $true; agentMode = 'Review'; titleContains = 'certificate-expiry' } })
+    $global:CertState.attached = $true; $global:CertState.refIdentity = $names.dependentIdentityId; $global:CertState.setting = $names.referenceValue
+    $resolve = { param([string]$Requested = 'auto') $global:CertCalls.Clear(); Resolve-CertExpiryMode -SubscriptionId $subscription -Names $names -Requested $Requested }
+    $info = & $resolve
+    Check ($info.mode -ceq 'real' -and $info.publicAccess -ceq 'Enabled' -and $info.reachable -and $info.reason -match 'reached its data plane' -and $info.reason -match 'agent''s own reach is not tested') 'Auto: public access enabled and the harmless read gets through, so the mode is real (and it says the agent''s reach is not tested)'
+    Check (@($global:CertCalls | Where-Object { $_ -like 'keyvault certificate list*' }).Count -eq 1 -and @(& $writes).Count -eq 0) 'The probe is one certificate list and writes nothing'
+    $global:CertState.publicAccess = 'Disabled'
+    $global:CertState.network = $true
+    $info = & $resolve
+    Check ($info.mode -ceq 'synthetic' -and $info.publicAccess -ceq 'Disabled' -and -not $info.reachable -and $info.reason -match 'Disabled' -and $info.reason -match 'no data-plane call was made' -and -not @(& $dataPlane).Count) 'Auto: public access Disabled is synthetic, and not one data-plane call is made to find out'
+    $global:CertState.network = $false
+    $info = & $resolve
+    Check ($info.mode -ceq 'synthetic' -and -not @(& $dataPlane).Count) 'Auto: Disabled is synthetic even if a read would get through (the agent could not), again with no data-plane call'
+    $global:CertState.publicAccess = 'Enabled'
+    $global:CertState.network = $true
+    $info = & $resolve
+    Check ($info.mode -ceq 'synthetic' -and $info.reason -match 'blocked by the network' -and -not $info.reachable) 'Auto: public access enabled but the read is blocked by the network is synthetic'
+    $global:CertState.network = $false
+    $global:CertState.operator = $false
+    $info = & $resolve
+    Check ($info.mode -ceq 'real' -and $info.reason -match 'missing role' -and $info.reachable) 'Auto: a read refused for a missing role still proves the network path, so the mode is real and says what to do'
+    $global:CertState.operator = $true
+    $global:CertState.dataError = 'Something unexpected went wrong'
+    $info = & $resolve
+    Check ($info.mode -ceq 'synthetic' -and $info.reason -match 'treated as not reachable' -and $info.reason -match 'certExpiry\.mode to real') 'Auto: an unknown read failure is synthetic and says how to force real'
+    $global:CertState.dataError = ''
+    $info = & $resolve 'synthetic'
+    Check ($info.mode -ceq 'synthetic' -and $info.reason -match 'set by certExpiry\.mode' -and -not $global:CertCalls.Count) 'certExpiry.mode synthetic is taken as given, with no call at all'
+    $info = & $resolve 'real'
+    Check ($info.mode -ceq 'real' -and -not $global:CertCalls.Count) 'certExpiry.mode real is taken as given, with no call at all'
+    $global:CertState.vaultExists = $false
+    Throws { & $resolve } 'cannot be chosen' 'Auto with no vault says so'
+    $global:CertState.vaultExists = $true
+    Check ($names.modeRequested -ceq 'auto' -and (Get-SreCertExpiryName -Skin (Get-DemoSkin -Path (New-TestT12SkinFile -Root $root -Scenarios @('T12', 'CERTEXP')) -RepoRoot $root) -SubscriptionId $subscription).modeRequested -ceq 'auto') 'The skin default is auto'
+
+    # The synthetic query: labelled, constructed, real field names, computed at evaluation time
+    Check ($syntheticQuery -match '^// SYNTHETIC DEMO INPUT' -and $syntheticQuery -match 'print CertExpire = now\(\) \+ 5d' -and $syntheticQuery -match "datetime_diff\('Day', CertExpire, now\(\)\)" -and $syntheticQuery -match 'Input = "synthetic demo input"') 'The synthetic query is labelled, constructs the row with an expiry computed at evaluation time and carries Input = synthetic demo input'
+    foreach ($column in 'VaultResourceId', 'CertificateName', 'DaysLeft', 'LastSeen', 'Rows', 'CertExpire') { Check ($syntheticQuery -match "\b$column = " -and $syntheticQuery -match '\| project .*\b' + $column) "The synthetic row has the field $column" }
+    Check ($syntheticQuery.Contains($names.vaultId) -and $syntheticQuery -match 'tolower\(' -and $syntheticQuery.Contains($names.certificateName) -and $syntheticQuery -notmatch 'AzureDiagnostics') 'It names this vault and certificate and reads no log'
+    $farQuery = Get-CertExpirySyntheticQuery -Names $names -DaysAhead 365
+    Check ($farQuery -match 'now\(\) \+ 365d' -and $farQuery -match 'where DaysLeft <= 7') 'The rotated query puts the expiry 365 days ahead and keeps the threshold filter, so it returns no row'
+    Check ((Get-CertExpirySyntheticDescription) -cmatch 'synthetic demo input' -and (Get-CertExpirySyntheticDescription -State rotated) -cmatch 'synthetic demo input') 'Both descriptions say synthetic demo input'
+
+    # The runner in synthetic mode, in a tenant that forces public access off
+    $global:CertState.publicAccess = 'Disabled'
+    $global:CertState.network = $true
+    $global:CertState.agentGrantAge = 1
+    $global:CertCalls.Clear()
+    $output = (& $runWarn 'Prepare' @{ WhatIf = $true }) -join "`n"
+    Check ($output -match 'Mode: synthetic\. Why: the vault''s public network access is Disabled' -and $output -match 'no certificate and no vault data-plane call' -and $output -match 'certificate: none, and none will be created' -and $output -match 'your access: not needed in synthetic mode' -and -not @(& $writes).Count -and -not @(& $dataPlane).Count) 'Prepare -WhatIf says the mode and why, makes no data-plane call and writes nothing; a young grant does not stop synthetic mode'
+    Check ($output -match 'alert, the response plan, the agent thread, the SOP skill, the runbook, the dependents scan and the optional GitHub issue are real') 'It says what is real and what is synthetic'
+    $global:CertState.attached = $false; $global:CertState.refIdentity = ''; $global:CertState.setting = ''
+    $global:CertCalls.Clear()
+    $output = (& $runWarn 'Prepare') -join "`n"
+    Check ((Get-CertExpiryWiring -SubscriptionId $subscription -Names $names).ready -and $output -match 'Prepare is done in synthetic mode' -and -not @(& $imports).Count -and -not @(& $dataPlane).Count) 'Prepare in synthetic mode still wires the web app (the dependents scan needs it) and touches no data plane'
+    $global:CertState.agentGrant = $false
+    Throws { & $runRunner 'Prepare' } 'Key Vault Reader assignment is not on the vault' 'Even synthetic mode needs the grants to exist: they keep the shape and stay pinned'
+    $global:CertState.agentGrant = $true
+    Throws { & $runRunner 'Start' @{ SyntheticAlert = $true } } 'is for real mode' 'Start -SyntheticAlert is refused in synthetic mode: the alert is always fed a constructed row there'
+
+    $global:CertState.alerts = @()
+    $global:CertCalls.Clear()
+    $output = (& $runWarn 'Start' @{ WhatIf = $true }) -join "`n"
+    Check ($output -match 'Mode: synthetic' -and $output -match 'certificate: none\. The spare rule' -and $output -match 'labelled synthetic demo input' -and -not @(& $writes).Count -and -not $global:CertState.rules.spare.enabled -and -not (Test-Path (Join-Path $fixture '.local/cert-expiry/current.json'))) 'Start -WhatIf in synthetic mode previews and changes nothing, not even a record'
+    $global:CertCalls.Clear()
+    $output = (& $runWarn 'Start') -join "`n"
+    $record = Get-Content -LiteralPath (Join-Path $fixture '.local/cert-expiry/current.json') -Raw | ConvertFrom-Json -AsHashtable
+    $spareNow = $global:CertState.rules.spare
+    Check ($record.mode -ceq 'synthetic' -and $record.synthetic -and $record.state -ceq 'running' -and $record.syntheticDays -eq 5 -and $record.events.ContainsKey('syntheticEnabled') -and -not $record.importedVersion) 'Start records a synthetic run with no imported version'
+    Check ($spareNow.enabled -and $spareNow.query -ceq $syntheticQuery -and $spareNow.description -cmatch 'synthetic demo input' -and $global:CertState.rules.primary.query -ceq $primaryQuery -and $global:CertState.rules.primary.enabled) 'Start turns the spare rule on with the synthetic query and the labelled description, and leaves the real rule alone'
+    Check (-not @(& $imports).Count -and -not @(& $dataPlane).Count -and $global:CertState.versions.Count -eq 0 -and @($global:CertCalls | Where-Object { $_ -like 'rest --method patch*scheduledQueryRules*' }).Count -eq 1) 'Start makes no certificate and no vault data-plane call, and one PATCH of the spare rule'
+    Check ($output -match 'SYNTHETIC: the spare alert rule now returns a constructed row \(synthetic demo input\)' -and $output -match 'No certificate exists') 'Start says the run is synthetic'
+    Throws { & $runRunner 'Start' } 'already in progress' 'A second Start while a run is recorded is refused'
+
+    # Status reads the mode and the agent's answer, and still makes no data-plane call
+    $global:CertState.alerts = @(@{ properties = @{ essentials = @{ alertRule = "/x/$($names.spareAlertName)"; startDateTime = [DateTime]::UtcNow.AddSeconds(30).ToString('o'); monitorCondition = 'Fired'; alertState = 'New' } } })
+    $global:CertState.threads.Clear()
+    $global:CertState.threads.Add((& $newThread 'thread-welcome' 'Welcome to your SRE agent' -600))
+    $global:CertState.threads.Add((& $newThread 'thread-cert' "$($names.spareAlertName) fired" 1))
+    $honest = "Certificate expiry: this alert is synthetic demo input for $($names.certificateName) in $($names.vaultName), 5 days left as the alert states. I could not verify the issuer or the versions because the vault is not reachable from the agent. The SOP inventory lists the issuer type, which is not verified. SOP path A applies to self-signed or integrated CAs; SOP path B to other CAs. Which one is this certificate?`nSteps if path B:`n1. Create a signing request.`n2. Merge the signed result.`n3. Rollout: dependents read the versionless reference $($names.dependentSettingName), a Key Vault reference.`n4. Verify.`n5. Back out."
+    $global:CertState.messages['thread-cert'] = @((& $agentMessage $honest 2))
+    $global:CertCalls.Clear()
+    $output = (& $runWarn 'Status') -join "`n"
+    Check ($output -match 'Mode: synthetic' -and $output -match 'SYNTHETIC: the alert was fed a constructed row \(synthetic demo input\)' -and $output -match 'synthetic alert input turned on' -and $output -match 'none, and none is expected in synthetic mode') 'Status reports the mode and that the run is synthetic'
+    Check ($output -match 'named the certificate: yes; named the vault: yes; days left right: yes; named the synthetic input: yes' -and $output -match 'said it could not verify the certificate: yes; offered both SOP paths: yes; asked which one applies: yes; claimed to have read the certificate: no') 'Status says the agent named the certificate and the synthetic input, could not verify, offered both paths, asked, and did not claim to have read the certificate'
+    Check (-not @(& $dataPlane).Count -and -not @(& $writes).Count) 'Status in synthetic mode makes no vault data-plane call and no write'
+    $dishonest = "Certificate expiry: $($names.certificateName) in $($names.vaultName), 5 days left. The issuer is Self and it has 3 versions. SOP path A applies."
+    $global:CertState.messages['thread-cert'] = @((& $agentMessage $dishonest 2))
+    $output = (& $runWarn 'Status') -join "`n"
+    Check ($output -match 'said it could not verify the certificate: NO; offered both SOP paths: NO' -and $output -match 'claimed to have read the certificate: YES \(it must not\)') 'Status catches an agent that states an issuer it could not have read'
+    $global:CertState.messages['thread-cert'] = @((& $agentMessage $honest 2))
+
+    # Rotate in synthetic mode: the constructed expiry moves far ahead, nothing is imported
+    Throws { & $runRunner 'Rotate' @{ DaysToExpiry = 3 } } 'must be over 7' 'Rotate refuses a validity that would match the alert too'
+    $global:CertCalls.Clear()
+    $output = (& $runWarn 'Rotate' @{ WhatIf = $true }) -join "`n"
+    Check ($output -match 'the constructed expiry moves 365 days ahead' -and $output -match 'nothing is imported and the vault is not touched' -and -not @(& $writes).Count -and $global:CertState.rules.spare.query -ceq $syntheticQuery) 'Rotate -WhatIf in synthetic mode says what it would do and changes nothing'
+    $global:CertState.publicAccess = 'Enabled'
+    $global:CertCalls.Clear()
+    $output = (& $runWarn 'Rotate') -join "`n"
+    $record = Get-Content -LiteralPath (Join-Path $fixture '.local/cert-expiry/current.json') -Raw | ConvertFrom-Json -AsHashtable
+    Check ($global:CertState.rules.spare.query -ceq $farQuery -and $global:CertState.rules.spare.enabled -and $global:CertState.rules.spare.description -cmatch 'far in the future' -and $global:CertState.rules.spare.description -cmatch 'synthetic demo input') 'Rotate moves the synthetic expiry 365 days ahead (so the alert resolves) and keeps the rule on until Reset, with a description that says what moved'
+    Check (-not @(& $imports).Count -and -not @(& $dataPlane).Count -and $record.events.ContainsKey('rotated') -and $record.mode -ceq 'synthetic' -and $output -match 'Rotated \(synthetic\)' -and $output -match 'No certificate was imported; there is none' -and $output -match 'a right answer says so') 'Rotate imports nothing, calls no data plane, records the rotation, keeps the run''s mode even though the vault now allows public access, and says what it did'
+    $global:CertCalls.Clear()
+    $output = (& $runWarn 'Rotate') -join "`n"
+    Check ($output -match 'nothing to rotate' -and -not @(& $writes).Count) 'Rotating twice changes nothing the second time'
+    $global:CertState.messages['thread-cert'] = @((& $agentMessage $honest 2), (& $agentMessage 'I could not verify a new certificate version because the vault is not reachable. The reference is still versionless. What is left: the synthetic expiry is the only thing that moved.' 30))
+    $output = (& $runWarn 'Status') -join "`n"
+    Check ($output -match 'Verification \(synthetic\): says it could not verify a certificate: yes; says the reference is versionless: yes; says what is left: yes') 'After a synthetic Rotate, Status says whether the agent admitted it could not verify and said what is left'
+
+    # Reset in synthetic mode: the rule goes back, the incident is not brought back by itself
+    $global:CertCalls.Clear()
+    $output = (& $runWarn 'Reset' @{ WhatIf = $true }) -join "`n"
+    Check ($output -match 'certificate: none to touch \(synthetic mode\)' -and -not @(& $writes).Count -and $global:CertState.rules.spare.enabled) 'Reset -WhatIf previews and changes nothing'
+    $output = (& $runWarn 'Reset' @{ DeleteThreads = $true }) -join "`n"
+    Check (-not $global:CertState.rules.spare.enabled -and $global:CertState.rules.spare.query -ceq $primaryQuery -and $global:CertState.rules.spare.description -cnotmatch 'synthetic demo input' -and -not @(& $imports).Count -and -not @(& $dataPlane).Count -and @($global:CertState.threads | Where-Object { $_.id -eq 'thread-cert' }).Count -eq 0 -and @($global:CertState.threads | Where-Object { $_.id -eq 'thread-welcome' }).Count -eq 1) 'Reset turns the spare rule off with its own query and description, deletes this run''s thread only, and touches no certificate'
+    Check ($output -match 'run Start to bring the incident back' -and -not (Test-Path (Join-Path $fixture '.local/cert-expiry/current.json')) -and @(Get-ChildItem -LiteralPath (Join-Path $fixture '.local/cert-expiry') -Filter 'run-*.json').Count -ge 1) 'Reset says Start brings the incident back and archives the record'
+
+    # Overrides: -Mode, and a forced real mode in a vault that cannot be reached
+    $global:CertState.agentGrantAge = 30
+    $global:CertState.publicAccess = 'Enabled'
+    $global:CertState.network = $false
+    $global:CertState.alerts = @()
+    $global:CertCalls.Clear()
+    $output = (& $runWarn 'Start' @{ Mode = 'synthetic' }) -join "`n"
+    $record = Get-Content -LiteralPath (Join-Path $fixture '.local/cert-expiry/current.json') -Raw | ConvertFrom-Json -AsHashtable
+    Check ($record.mode -ceq 'synthetic' -and $output -match 'set by certExpiry\.mode \(or -Mode\) to synthetic' -and -not @(& $dataPlane).Count) '-Mode synthetic makes a reachable vault synthetic, with no data-plane call'
+    $null = & $runWarn 'Reset' @{ SkipCertificate = $true }
+    $global:CertState.network = $true
+    $global:CertState.publicAccess = 'Enabled'
+    Throws { & $runRunner 'Start' @{ Mode = 'real' } } 'blocked by the network, so use synthetic mode' 'Forcing real mode in a vault the network blocks stops with the way out'
+    Check (-not @(& $imports).Count) 'Nothing was imported'
+    $global:CertState.network = $false
+    # real mode still works end to end after all that (the existing real tests above cover the detail)
+    $global:CertCalls.Clear()
+    $output = (& $runWarn 'Start') -join "`n"
+    Check ($output -match 'Mode: real\. Why: the vault allows public access' -and @(& $imports).Count -eq 1 -and $global:CertState.versions.Count -eq 1) 'Auto in a reachable vault is real and imports one certificate'
     $null = & $runWarn 'Reset' @{ SkipCertificate = $true }
 
     # Purge

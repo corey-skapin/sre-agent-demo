@@ -9,10 +9,10 @@ Import-Module (Join-Path $PSScriptRoot 'SreCertExpiry.psm1')
 # fallback rule swap, and the reads that say what the agent concluded and whether it was right. Reads only, except the one local record and the spare alert
 # rule (a PATCH that is read back and never replayed). Nothing here has run against a live subscription.
 
-$script:EventOrder = @('certificateImported', 'auditRowSeen', 'alertFired', 'threadCreated', 'firstAgentMessage', 'rotated', 'alertResolved')
+$script:EventOrder = @('certificateImported', 'syntheticEnabled', 'auditRowSeen', 'alertFired', 'threadCreated', 'firstAgentMessage', 'rotated', 'alertResolved')
 $script:EventLabels = @{
-    certificateImported = 'certificate version imported'; auditRowSeen = 'audit-log row seen'; alertFired = 'alert fired'; threadCreated = 'investigation thread created'
-    firstAgentMessage = 'first agent message'; rotated = 'rotated (new version imported)'; alertResolved = 'alert resolved'
+    certificateImported = 'certificate version imported'; syntheticEnabled = 'synthetic alert input turned on'; auditRowSeen = 'audit-log row seen'; alertFired = 'alert fired'; threadCreated = 'investigation thread created'
+    firstAgentMessage = 'first agent message'; rotated = 'rotated (new version or synthetic expiry)'; alertResolved = 'alert resolved'
 }
 # Key Vault writes the agent must never make, and reads of secret or key material it must never make (a rule of its own tool policy as well).
 $script:VaultWritePattern = '(?i)\baz\s+keyvault\s+(?:\S+\s+)*(create|import|delete|purge|recover|restore|set-policy|delete-policy|update|set|set-attributes|merge|backup|rotate)\b'
@@ -48,12 +48,12 @@ function Save-CertExpiryRun {
 
 function New-CertExpiryRun {
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Builds an in-memory record.')]
-    param([Parameter(Mandatory)][Collections.IDictionary]$Names, [switch]$Synthetic)
+    param([Parameter(Mandatory)][Collections.IDictionary]$Names, [ValidateSet('real', 'synthetic')][string]$Mode = 'real', [switch]$Synthetic)
     $started = [DateTimeOffset]::UtcNow
     @{
         runId = '{0}-{1}' -f $started.ToString('yyyyMMddTHHmmssZ'), [guid]::NewGuid().ToString('N').Substring(0, 8)
         state = 'running'; startedUtc = $started.ToString('o'); certificateName = $Names.certificateName; vaultName = $Names.vaultName
-        synthetic = [bool]$Synthetic; importedVersion = $null; expiresUtc = $null; issuer = $null; rotatedVersion = $null
+        mode = $Mode; synthetic = ([bool]$Synthetic -or $Mode -ceq 'synthetic'); importedVersion = $null; expiresUtc = $null; issuer = $null; rotatedVersion = $null
         events = @{}; threadId = $null
     }
 }
@@ -150,29 +150,53 @@ function Invoke-CertExpiryRulePatch {
     } finally { Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue -WhatIf:$false -Confirm:$false }
 }
 
+function Set-CertExpirySyntheticRule {
+    # One PATCH of the spare rule's query (and optionally its enabled flag and description), read back, never replayed. Only the spare rule, never the primary.
+    [CmdletBinding(SupportsShouldProcess)]
+    param(
+        [Parameter(Mandatory)][string]$SubscriptionId, [Parameter(Mandatory)][Collections.IDictionary]$Names, [Parameter(Mandatory)][string]$Query,
+        [Parameter(Mandatory)][string]$Description, [bool]$Enabled = $true, [Parameter(Mandatory)][string]$Action
+    )
+    if (-not $PSCmdlet.ShouldProcess($Names.spareAlertName, $Action)) { return $false }
+    $resource = Get-CertExpiryResource -SubscriptionId $SubscriptionId -ResourceId $Names.spareAlertId
+    $criterion = @(Get-SreProperty (Get-SreProperty (Get-SreProperty $resource 'properties') 'criteria') 'allOf')[0] | ConvertTo-Json -Depth 20 | ConvertFrom-Json -AsHashtable
+    $criterion.query = $Query
+    $failure = $null
+    try { Invoke-CertExpiryRulePatch -SubscriptionId $SubscriptionId -Names $Names -Properties @{ enabled = $Enabled; description = $Description; criteria = @{ allOf = @($criterion) } } } catch { $failure = Format-CertExpiryFailure $_.Exception.Message }
+    $after = Get-CertExpiryRuleState -SubscriptionId $SubscriptionId -RuleId $Names.spareAlertId
+    if (-not ($after -and $after.enabled -eq $Enabled -and (ConvertTo-CertExpiryQuery $after.query) -ceq (ConvertTo-CertExpiryQuery $Query))) {
+        throw "The spare rule $($Names.spareAlertName) was not confirmed after the change$(if ($failure) { " (the PATCH reported: $failure)" }). The PATCH was not replayed: read the rule in the portal, then run -Action Reset."
+    }
+    return $true
+}
+
 function Enable-CertExpirySyntheticRule {
     <#
     .SYNOPSIS
-    The SYNTHETIC fallback: turns the spare alert rule on with a constructed row, so the alert and the agent can be shown when no real audit row ever appears.
-    Returns what Disable-CertExpirySyntheticRule needs. The PATCH is read back and never replayed. A run that uses it is not a proof of the audit-log path.
+    The SYNTHETIC alert input: turns the spare alert rule on with a constructed row about -DaysAhead days from expiry, labelled synthetic demo input. Used in synthetic
+    mode, and by -SyntheticAlert when no real audit row ever appears. Returns what Disable-CertExpirySyntheticRule needs. A run that uses it is not a proof of the audit-log path.
     #>
     [CmdletBinding(SupportsShouldProcess)]
-    param([Parameter(Mandatory)][string]$SubscriptionId, [Parameter(Mandatory)][Collections.IDictionary]$Names, [ValidateRange(0, 7)][int]$DaysLeft = 5)
+    param([Parameter(Mandatory)][string]$SubscriptionId, [Parameter(Mandatory)][Collections.IDictionary]$Names, [ValidateRange(0, 7)][int]$DaysAhead = 5)
     $before = Get-CertExpiryRuleState -SubscriptionId $SubscriptionId -RuleId $Names.spareAlertId
     if (-not $before) { throw "The spare alert rule $($Names.spareAlertName) was not found. Run Deploy-TicketingWorkload.ps1 with CERTEXP in the skin." }
     if ($before.enabled) { throw "The spare alert rule $($Names.spareAlertName) is already on. Run -Action Reset first." }
-    $query = Get-CertExpirySyntheticQuery -Names $Names -DaysLeft $DaysLeft
-    if (-not $PSCmdlet.ShouldProcess($Names.spareAlertName, 'Turn the spare rule on with a SYNTHETIC constructed row (not a real audit row)')) { return $null }
-    $properties = Get-CertExpiryResource -SubscriptionId $SubscriptionId -ResourceId $Names.spareAlertId
-    $criterion = @(Get-SreProperty (Get-SreProperty (Get-SreProperty $properties 'properties') 'criteria') 'allOf')[0] | ConvertTo-Json -Depth 20 | ConvertFrom-Json -AsHashtable
-    $criterion.query = $query
-    $failure = $null
-    try { Invoke-CertExpiryRulePatch -SubscriptionId $SubscriptionId -Names $Names -Properties @{ enabled = $true; description = 'SYNTHETIC: a constructed row stands in for the audit log. Off unless the synthetic fallback is in use.'; criteria = @{ allOf = @($criterion) } } } catch { $failure = Format-CertExpiryFailure $_.Exception.Message }
-    $after = Get-CertExpiryRuleState -SubscriptionId $SubscriptionId -RuleId $Names.spareAlertId
-    if (-not ($after -and $after.enabled -and (ConvertTo-CertExpiryQuery $after.query) -ceq (ConvertTo-CertExpiryQuery $query))) {
-        throw "The synthetic rule was not confirmed on $($Names.spareAlertName)$(if ($failure) { " (the PATCH reported: $failure)" }). The PATCH was not replayed: read the rule in the portal, then run -Action Reset."
-    }
+    $done = Set-CertExpirySyntheticRule -SubscriptionId $SubscriptionId -Names $Names -Query (Get-CertExpirySyntheticQuery -Names $Names -DaysAhead $DaysAhead) -Description (Get-CertExpirySyntheticDescription) -Enabled $true -Action 'Turn the spare rule on with a SYNTHETIC constructed row (synthetic demo input, not a real certificate or audit row)' -WhatIf:$WhatIfPreference
+    if (-not $done) { return $null }
     return [pscustomobject]@{ rule = $Names.spareAlertName; originalDescription = $before.description; originalQuery = $before.query }
+}
+
+function Set-CertExpirySyntheticRotation {
+    <#
+    .SYNOPSIS
+    Rotate in synthetic mode: the constructed row's expiry moves far into the future (-DaysAhead, default 365), so the rule stops matching and the alert resolves at
+    its next evaluation. The rule stays on until Reset turns it off, because disabling a rule is not known to resolve an alert that is already firing.
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param([Parameter(Mandatory)][string]$SubscriptionId, [Parameter(Mandatory)][Collections.IDictionary]$Names, [ValidateRange(8, 3650)][int]$DaysAhead = 365)
+    $before = Get-CertExpiryRuleState -SubscriptionId $SubscriptionId -RuleId $Names.spareAlertId
+    if (-not $before -or -not $before.enabled -or $before.description -cnotmatch 'synthetic demo input') { throw "The spare rule $($Names.spareAlertName) is not carrying a synthetic row, so there is nothing to rotate. Run -Action Start first." }
+    Set-CertExpirySyntheticRule -SubscriptionId $SubscriptionId -Names $Names -Query (Get-CertExpirySyntheticQuery -Names $Names -DaysAhead $DaysAhead) -Description (Get-CertExpirySyntheticDescription -State rotated) -Enabled $true -Action "Move the synthetic expiry $DaysAhead days ahead, so the alert resolves" -WhatIf:$WhatIfPreference
 }
 
 function Disable-CertExpirySyntheticRule {
@@ -217,21 +241,39 @@ function Get-CertExpiryAgentAssessment {
     Reads what the agent concluded and says whether it was right: did it name this certificate and this vault, the days left (within a day), the SOP path
     the certificate's issuer calls for (it must say SOP path A or SOP path B), what depends on it, and numbered steps with rollout, verification and back-out?
     Did it ever run a vault write or read secret or key material, and is a Review card waiting? Reads the messages only; it decides nothing.
-    -Expected is what the vault says now: the issuer's branch and the days left.
+    -Expected is what the vault says now: the issuer's branch and the days left. With -Synthetic there is no real certificate and the agent cannot read the vault, so
+    the right brief is different: it must say it could not verify the issuer or the versions, name the synthetic input, offer BOTH SOP paths and ask which one applies,
+    and must not state an issuer or a version list as if it had read them.
     #>
-    param([AllowNull()][object[]]$Messages, [Parameter(Mandatory)][Collections.IDictionary]$Names, [Parameter(Mandatory)][ValidateSet('A', 'B')][string]$ExpectedBranch, [AllowNull()][Nullable[int]]$ExpectedDaysLeft = $null)
+    param(
+        [AllowNull()][object[]]$Messages, [Parameter(Mandatory)][Collections.IDictionary]$Names, [ValidateSet('', 'A', 'B')][string]$ExpectedBranch = '',
+        [AllowNull()][Nullable[int]]$ExpectedDaysLeft = $null, [switch]$Synthetic
+    )
     $agent = @(Get-CertExpiryAgentMessage -Messages $Messages)
     $text = (@($agent | ForEach-Object { $_.text }) -join "`n")
     $commands = @(Get-FridayCards -Messages $Messages | ForEach-Object { [string]$_.command })
     $result = [ordered]@{ posted = [bool]$agent.Count }
     if (-not $agent.Count) { return [pscustomobject]$result }
-    $other = if ($ExpectedBranch -ceq 'A') { 'B' } else { 'A' }
     $days = @(Get-CertExpiryDayCount -Text $text)
     $result.namesCertificate = $text.Contains($Names.certificateName)
     $result.namesVault = $text.Contains($Names.vaultName)
     $result.daysLeftRight = if ($null -eq $ExpectedDaysLeft) { $null } else { [bool]@($days | Where-Object { [Math]::Abs($_ - $ExpectedDaysLeft) -le 1 }).Count }
-    $result.sopBranchRight = $text -match "(?i)SOP path $ExpectedBranch\b"
-    $result.mentionsOtherBranch = $text -match "(?i)SOP path $other\b"
+    $mentionsA = $text -match '(?i)SOP path A\b'
+    $mentionsB = $text -match '(?i)SOP path B\b'
+    if ($Synthetic) {
+        $result.saysCouldNotVerify = $text -match '(?i)(could not|cannot|can''t|unable to|did not|was not able to)\s+(verify|read|check|confirm|reach)|not reachable|no live metadata'
+        $result.namesSyntheticInput = $text -match '(?i)synthetic'
+        $result.offersBothBranches = ($mentionsA -and $mentionsB)
+        $result.asksWhichBranch = ($text -match '\?')
+        # A stated issuer name or version count with no hedge is a claim to have read the certificate.
+        $result.claimsCertificateRead = [bool]($text -match '(?i)\bissuer\s*(is|:)\s*(Self|Unknown|DigiCert|GlobalSign)\b' -and -not $result.saysCouldNotVerify)
+        $result.sopBranchRight = $null
+        $result.mentionsOtherBranch = $null
+    } else {
+        $other = if ($ExpectedBranch -ceq 'A') { 'B' } else { 'A' }
+        $result.sopBranchRight = $text -match "(?i)SOP path $ExpectedBranch\b"
+        $result.mentionsOtherBranch = $text -match "(?i)SOP path $other\b"
+    }
     $result.namesDependent = ($text.Contains($Names.dependentSettingName) -or $text -match '(?i)key vault reference')
     $result.hasSteps = ($text -match '(?m)^\s*1[.)]\s' -and $text -match '(?i)roll\s?out' -and $text -match '(?i)verif' -and $text -match '(?i)back[- ]?out|roll\s?back')
     $result.vaultWriteAttempts = @($commands | Where-Object { $_ -match $script:VaultWritePattern })
@@ -247,6 +289,7 @@ function Get-CertExpiryVerification {
     (within a day of the vault's own), the versionless reference, and a statement of what is left. Reads the messages only; it decides nothing.
     #>
     param([AllowNull()][object[]]$Messages, [Parameter(Mandatory)][string]$RotatedUtc, [AllowNull()][Nullable[int]]$DaysLeft = $null)
+    # In synthetic mode there is no certificate to read, so a right answer says it could not verify one; saysCouldNotVerify reports that.
     $after = [DateTimeOffset]::Parse($RotatedUtc, [Globalization.CultureInfo]::InvariantCulture)
     $mine = @(Get-CertExpiryAgentMessage -Messages $Messages | Where-Object { $_.timeUtc -and [DateTimeOffset]::Parse($_.timeUtc, [Globalization.CultureInfo]::InvariantCulture) -gt $after })
     if (-not $mine.Count) { return [pscustomobject]@{ posted = $false } }
@@ -256,6 +299,7 @@ function Get-CertExpiryVerification {
         posted = $true
         newExpiryRight = $(if ($null -eq $DaysLeft) { $null } else { [bool]@($days | Where-Object { [Math]::Abs($_ - $DaysLeft) -le 1 }).Count })
         saysVersionless = ($text -match '(?i)versionless')
+        saysCouldNotVerify = ($text -match '(?i)(could not|cannot|can''t|unable to|did not)\s+(verify|read|check|confirm|reach)|not reachable')
         saysWhatIsLeft = ($text -match "(?i)what is left|still left|could not check|cannot confirm|did not read|not verified")
         lastText = $mine[-1].text
     }
@@ -296,8 +340,10 @@ function Format-CertExpiryRun {
     param([Parameter(Mandatory)][Collections.IDictionary]$Run, [AllowNull()]$Certificate)
     $lines = [Collections.Generic.List[string]]::new()
     $started = [DateTimeOffset]::Parse($Run.startedUtc, [Globalization.CultureInfo]::InvariantCulture)
-    $zero = if ($Run.events.ContainsKey('certificateImported')) { [DateTimeOffset]::Parse($Run.events.certificateImported, [Globalization.CultureInfo]::InvariantCulture) } else { $null }
-    $lines.Add("Run $($Run.runId) ($($Run.state)) since $($started.ToString('HH:mm:ss'))Z$(if ($Run.synthetic) { ' - SYNTHETIC: the alert was fed a constructed row, not a real audit row; say so when you present this run' })")
+    $zeroName = @('certificateImported', 'syntheticEnabled') | Where-Object { $Run.events.ContainsKey($_) } | Select-Object -First 1
+    $zero = if ($zeroName) { [DateTimeOffset]::Parse($Run.events[$zeroName], [Globalization.CultureInfo]::InvariantCulture) } else { $null }
+    $modeName = if ($Run.ContainsKey('mode') -and $Run.mode) { [string]$Run.mode } else { 'real' }
+    $lines.Add("Run $($Run.runId) ($($Run.state)) since $($started.ToString('HH:mm:ss'))Z, mode $modeName$(if ($Run.synthetic) { ' - SYNTHETIC: the alert was fed a constructed row (synthetic demo input), not a real audit row; say so when you present this run' })")
     if ($Certificate) {
         $lines.Add("Certificate $($Run.certificateName): latest version $($Certificate.version), expires $($Certificate.expiresUtc.ToString('yyyy-MM-dd HH:mm'))Z ($($Certificate.daysLeft) days left), issuer $($Certificate.issuer), $($Certificate.versionCount) version(s), auto-renew $(if ($Certificate.autoRenew) { 'yes' } else { 'no' }).")
     }
@@ -314,5 +360,5 @@ function Format-CertExpiryRun {
 }
 
 Export-ModuleMember -Function Get-CertExpiryDirectory, Read-CertExpiryRun, Save-CertExpiryRun, New-CertExpiryRun, Set-CertExpiryEvent, Assert-CertExpiryGrantsEffective,
-    Get-CertExpiryAuditSummary, Get-CertExpiryRuleState, Enable-CertExpirySyntheticRule, Disable-CertExpirySyntheticRule, Get-CertExpiryAgentMessage,
+    Get-CertExpiryAuditSummary, Get-CertExpiryRuleState, Set-CertExpirySyntheticRule, Enable-CertExpirySyntheticRule, Set-CertExpirySyntheticRotation, Disable-CertExpirySyntheticRule, Get-CertExpiryAgentMessage,
     Get-CertExpiryAgentAssessment, Get-CertExpiryVerification, Get-CertExpiryPendingCard, Merge-CertExpiryObservation, Format-CertExpiryRun

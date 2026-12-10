@@ -237,10 +237,44 @@ function Test-CertExpiryOperatorAccess {
     param([Parameter(Mandatory)][string]$SubscriptionId, [Parameter(Mandatory)][Collections.IDictionary]$Names)
     $problem = $null
     try { $null = Get-CertExpiryJson -SubscriptionId $SubscriptionId -AsList -Arguments @('keyvault', 'certificate', 'list', '--vault-name', $Names.vaultName, '--query', '[].name') } catch { $problem = $_.Exception.Message }
+    $detail = $(if ($problem) { ($problem -replace '\s+', ' ').Trim() } else { '' })
+    # A network block (the vault's public access is off, a firewall, a private link) is not a missing role: the first means no one outside the network can use the data plane.
+    $network = [bool]($problem -and $detail -match 'ForbiddenByConnection|ForbiddenByFirewall|ForbiddenByPrivateLink|Public network access is disabled|Client address is not authorized|not allowed by.*(network|firewall)|private endpoint')
+    $rbac = [bool]($problem -and -not $network -and $detail -match 'Forbidden|not authorized|Unauthorized|AuthorizationFailed|ForbiddenByRbac')
     [pscustomobject]@{
-        ok = -not $problem; detail = $(if ($problem) { ($problem -replace '\s+', ' ').Trim() } else { '' })
+        ok = -not $problem; network = $network; rbac = $rbac; detail = $detail
         command = "az role assignment create --role `"$script:KeyVaultCertificatesOfficerRoleName`" --assignee-object-id <YOUR_OBJECT_ID> --assignee-principal-type User --scope $($Names.vaultId)"
     }
+}
+
+function Resolve-CertExpiryMode {
+    <#
+    .SYNOPSIS
+    Chooses how a run gets its certificate: real (a certificate is imported into the vault and the alert reads the vault's audit log) or synthetic (no certificate
+    and no vault data-plane call: the alert reads a constructed row). Reads only. -Requested is certExpiry.mode or the runner's -Mode: real and synthetic are
+    taken as given; auto reads the vault's publicNetworkAccess and makes one harmless data-plane read (a certificate list), and chooses real only when the vault
+    allows public access and that read got through (or was refused for a missing role, which still proves the network path). A vault whose public access is
+    Disabled is synthetic without any data-plane call. The probe tests this machine; the agent's own Azure CLI is not tested from here.
+    #>
+    param([Parameter(Mandatory)][string]$SubscriptionId, [Parameter(Mandatory)][Collections.IDictionary]$Names, [ValidateSet('auto', 'real', 'synthetic')][string]$Requested = 'auto')
+    if ($Requested -cne 'auto') { return [pscustomobject]@{ mode = $Requested; requested = $Requested; publicAccess = 'not read'; reachable = $null; reason = "set by certExpiry.mode (or -Mode) to $Requested; the vault was not probed" } }
+    $vault = Get-CertExpiryVault -SubscriptionId $SubscriptionId -Names $Names
+    if (-not $vault) { throw "The vault '$($Names.vaultName)' is not there, so the mode cannot be chosen. Run Deploy-TicketingWorkload.ps1 with CERTEXP in the skin." }
+    $public = [string](Get-SreProperty (Get-SreProperty $vault 'properties') 'publicNetworkAccess')
+    if (-not $public) { $public = 'unknown' }
+    if ($public -ieq 'Disabled') {
+        # Nothing outside the vault's network can use its data plane, the agent included, so there is nothing to probe and no data-plane call is made.
+        $why = "the vault's public network access is Disabled (a tenant policy can force this and ignore a request to enable it), so neither this machine nor the agent's Azure CLI can reach its data plane; no data-plane call was made"
+        return [pscustomobject]@{ mode = 'synthetic'; requested = 'auto'; publicAccess = $public; reachable = $false; reason = $why }
+    }
+    $access = Test-CertExpiryOperatorAccess -SubscriptionId $SubscriptionId -Names $Names
+    $reachable = [bool]($access.ok -or $access.rbac)
+    if ($reachable) {
+        $note = if ($access.rbac) { ' (the read was refused for a missing role, which still proves the network path: give yourself Key Vault Certificates Officer before Start)' } else { '' }
+        return [pscustomobject]@{ mode = 'real'; requested = 'auto'; publicAccess = $public; reachable = $true; reason = "the vault allows public access ($public) and this machine reached its data plane$note. The agent's own reach is not tested from here" }
+    }
+    $why = if ($access.network) { "this machine could not reach the vault's data plane: it was blocked by the network (public access is $public)" } else { "this machine's data-plane read failed ($($access.detail)), so the vault is treated as not reachable; set certExpiry.mode to real to force it" }
+    [pscustomobject]@{ mode = 'synthetic'; requested = 'auto'; publicAccess = $public; reachable = $false; reason = $why }
 }
 
 function ConvertTo-CertExpiryUtc {
@@ -380,4 +414,4 @@ function Import-CertExpiryCertificate {
 
 Export-ModuleMember -Function Format-CertExpiryFailure, Get-CertExpiryJson, Get-CertExpiryResource, Get-CertExpiryVault, Get-CertExpiryDeletedVault, Get-CertExpiryDiagnostic,
     Assert-CertExpiryOwnership, Remove-CertExpiryVault, Get-CertExpiryRoleAssignment, Get-CertExpiryWiring, Set-CertExpiryWiring,
-    Test-CertExpiryOperatorAccess, ConvertTo-CertExpiryUtc, Get-CertExpiryCertificate, New-CertExpiryPfx, Import-CertExpiryCertificate
+    Test-CertExpiryOperatorAccess, Resolve-CertExpiryMode, ConvertTo-CertExpiryUtc, Get-CertExpiryCertificate, New-CertExpiryPfx, Import-CertExpiryCertificate

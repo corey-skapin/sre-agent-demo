@@ -9,6 +9,15 @@ This is an example. Replace it with your own procedure: set certExpiry.sopPath i
 - Escalation if 2 days remain and no new version exists: <ESCALATION-ROLE> at <ESCALATION-CONTACT>.
 - Change record: raise a normal change in <CHANGE-SYSTEM> before the rollout. A certificate with 7 days or fewer left is an emergency change.
 
+## Certificate inventory
+
+Keep this table current. The agent takes the issuer type from it when it cannot read the certificate itself, and says that is where it came from.
+
+| Certificate | Issuer type | Path | Dependents |
+| --- | --- | --- | --- |
+| demo-cert-expiry | A CA that Key Vault is not integrated with (an imported certificate) | B | The ticketing web app, through a versionless Key Vault reference |
+| <CERTIFICATE-NAME> | <SELF-SIGNED, INTEGRATED CA OR OTHER CA> | <A OR B> | <DEPENDENTS> |
+
 ## Decision tree
 
 1. Read the issuer of the certificate in Key Vault.

@@ -1,7 +1,7 @@
 <!-- Written for this repo. The shape of a skill file follows microsoft/sre-agent labs/onboardinglab (workflow-templates/plugin/skills) at commit e6afdfc8a5e446b488325118b0c07da7c3d8462a. MIT, Copyright (c) Microsoft Corporation. See NOTICE.md. The Key Vault facts (issuer types, certificate versions, versionless references) follow Microsoft Learn; nothing here has run against a live agent. -->
 ---
 name: cert-rotation-sop
-description: A Key Vault certificate is close to expiry. Find what depends on it, pick the right path of the organisation's SOP and give the operator the exact steps in order, then verify after they have rotated. Read-only: never reads certificate or secret contents and never writes to the vault.
+description: A Key Vault certificate is close to expiry. Find what depends on it, pick the right path of the organisation's SOP and give the operator the exact steps in order, then verify after they have rotated. Read-only: never reads certificate or secret contents and never writes to the vault. When the vault is not reachable, say so, never pretend to have read the certificate, and offer both SOP paths.
 ---
 
 # Certificate expiry: operator steps, not automatic rotation
@@ -33,6 +33,16 @@ Say which command gave each fact. Use these commands exactly.
 
 From the results work out: days left (from the expiry and today, in UTC), the issuer, whether a lifetime action (auto-renew) exists, how many versions exist and whether a newer version than the one that triggered the alert exists, and for each dependent whether its reference is versionless.
 
+## When the vault is not reachable (no live metadata)
+
+In some environments the vault's public network access is forced off, so the Azure CLI cannot reach its data plane, and the alert may be a synthetic demo input. Treat any of these as that case: the alert text or description says synthetic demo input; a certificate read in the checks above fails with ForbiddenByConnection, a firewall, a network or a private link error; or the certificate is not found in the vault. Try the certificate reads once (the commands above, never a different one). If they fail, or the alert says synthetic demo input, then:
+
+- Say plainly, near the top of your answer, that you could not verify the certificate's issuer or its versions because the vault is not reachable from the agent. If the alert says synthetic demo input, say that the alert was constructed for the demo and that the certificate name, vault and expiry in it are not read from a real certificate.
+- Do not claim to have read the certificate. Do not state an issuer, a version count, an expiry you did not read or a lifetime action as a fact. Quote the days left and the certificate and vault names only as what the alert says.
+- Take the issuer type from the SOP's certificate inventory if it lists this certificate by name, and say that is where you took it from and that it is not verified. If the SOP has no inventory entry, ask the operator.
+- Offer BOTH SOP paths, each as the exact words SOP path A and SOP path B with one line on when it applies, and end with a one-line question: which one is this certificate, a self-signed or integrated CA certificate (SOP path A) or a certificate from a CA Key Vault is not integrated with (SOP path B)? Give the numbered steps for the path the inventory names, or for both if it names none, and say they are conditional until the operator answers.
+- The dependents scan still works, because it reads the web app's settings, not the vault. Do it, and report it as a real result.
+
 ## What you could not check
 
 Say this plainly in every brief. You scanned one web app. You cannot see other apps, Container Apps, Functions, API Management, gateways, Front Door, virtual machines, Arc servers, pipelines or anything outside this subscription that reads the certificate, so the list of dependents is a floor, not the whole list. You cannot read the certificate's content or any secret by design, so you cannot confirm what a dependent currently serves or that a rollout worked. You do not know when the platform next re-reads a versionless reference.
@@ -44,7 +54,7 @@ The certificate's issuer decides which path of the SOP below applies:
 - SOP path A: the issuer is Self (self-signed in Key Vault) or an integrated CA (DigiCert or GlobalSign). These renew inside Key Vault: check that an auto-renew lifetime action exists and that a newer version exists, then roll out to the dependents.
 - SOP path B: any other issuer, including Unknown (an imported certificate) and a CA that Key Vault is not integrated with. This is a manual rotation: a signing request goes to the CA, the signed result is merged back, then rollout, verification and back-out.
 
-Write the path as the exact words SOP path A or SOP path B, once, with one line of why. State only the path that applies. Do not guess the issuer: if you could not read it, say that and stop before choosing.
+Write the path as the exact words SOP path A or SOP path B, once, with one line of why. State only the path that applies, when you read the issuer. Do not guess the issuer: if you could not read it, follow the section above (the SOP's inventory, else ask the operator, and offer both paths) and do not choose for the operator.
 
 ## The operator brief
 
@@ -52,7 +62,7 @@ Reply with these parts, in this order, in plain text:
 
 1. Certificate expiry: the certificate name and the vault name.
 2. Days left, and the expiry date and time in UTC.
-3. The issuer, and SOP path A or SOP path B with one line of why.
+3. The issuer, and SOP path A or SOP path B with one line of why. When the vault is not reachable: that you could not verify the issuer or the versions, where the issuer type came from, both SOP paths and the one-line question.
 4. What depends on it (from the scan), and what you could not check.
 5. Steps for the operator, numbered in order, taken from the matching path of the SOP below with this vault and this certificate filled in. They end with rollout, verification and back-out, each as numbered steps. Give every command exactly, in a code block, with a placeholder where only the operator knows the value. If the SOP names a contact, name the role from the SOP, not a person you invented.
 6. Demo shortcut, one line: for this demo environment only, the presenter can do the signing and merge steps in one command: `{rotateCommand}`. Then say: after you have rotated, ask me to verify.
@@ -63,7 +73,8 @@ Do not claim you made, scheduled or approved anything. Do not say when the alert
 
 When asked to verify, read the checks above again and report, from what you read:
 
-- A new version exists (more versions than before, a different latest version) and its expiry is later than {daysThreshold} days away. Say the new expiry and days left.
+- If the certificate reads fail because the vault is not reachable, say that you could not verify a new version or a later expiry, and do not claim one. Verify what you can: the dependent below, and the alert (read the alert rule's description and its state; if it says synthetic demo input, say the constructed expiry is the only thing that moved, and say that is not a certificate). Then say what is left.
+- Otherwise, a new version exists (more versions than before, a different latest version) and its expiry is later than {daysThreshold} days away. Say the new expiry and days left.
 - The dependent {dependentSettingName} still holds the versionless reference (no version at the end of the secret path).
 - What is left: dependents you could not scan, the old version (still there, enabled or not, as the SOP says), that a versionless reference is picked up on the platform's own schedule and you cannot see that happen, and that the alert is a log alert that stops on its own once the old rows leave its window: do not say when. Say you did not read the alert unless you did.
 - If something is wrong (the expiry did not move, the reference is pinned, no new version), say which, and point to the back-out steps.

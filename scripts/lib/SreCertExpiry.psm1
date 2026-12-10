@@ -62,6 +62,8 @@ function Get-SreCertExpiryName {
     $alert = "alert-$prefix-ticketing-certificate-expiry"
     $evaluation = [int](Get-DemoSkinValue -Skin $Skin -Path 'certExpiry.evaluationMinutes' -Default $script:DemoEvaluationMinutes)
     $lookback = [int](Get-DemoSkinValue -Skin $Skin -Path 'certExpiry.lookbackMinutes' -Default $script:DemoLookbackMinutes)
+    $modeRequested = [string](Get-DemoSkinValue -Skin $Skin -Path 'certExpiry.mode' -Default 'auto')
+    if ($modeRequested -cnotin 'auto', 'real', 'synthetic') { throw "certExpiry.mode must be auto, real or synthetic, not '$modeRequested'." }
     if ($lookback -lt $evaluation) { throw "certExpiry.lookbackMinutes ($lookback) must be at least certExpiry.evaluationMinutes ($evaluation), or a row could fall between two evaluations." }
     $secretUri = "https://$vault.vault.azure.net/secrets/$certificate"
     [ordered]@{
@@ -76,7 +78,7 @@ function Get-SreCertExpiryName {
         alertId = "$base/providers/Microsoft.Insights/scheduledQueryRules/$alert"; spareAlertId = "$base/providers/Microsoft.Insights/scheduledQueryRules/$alert-b"
         responsePlan = $script:ResponsePlanName; handlerName = [string]$release.handlerName
         operationNames = @($script:OperationNames); daysThreshold = $script:DaysThreshold
-        evaluationMinutes = $evaluation; lookbackMinutes = $lookback
+        evaluationMinutes = $evaluation; lookbackMinutes = $lookback; modeRequested = $modeRequested
     }
 }
 
@@ -114,14 +116,27 @@ function Get-CertExpiryAlertQuery {
 function Get-CertExpirySyntheticQuery {
     <#
     .SYNOPSIS
-    The SYNTHETIC fallback query: one constructed row with the same field names as the real query's output. It stands in for the audit row only if a live
-    check shows that no real row ever appears. A run that uses it is not a proof of the audit-log path, and the runsheet says so.
+    The SYNTHETIC alert query: one constructed row with the real query's field names (vault, certificate name, expiry, days left), labelled as synthetic demo
+    input. The expiry is computed when the rule evaluates (now plus -DaysAhead days), so the row is always about that many days ahead and the rule keeps firing
+    on its schedule. With -DaysAhead over the threshold the same query returns no row, which is how Rotate resolves the alert. It reads no log and no vault.
+    Used when the vault's data plane is not reachable, or when a run asks for it. A run that uses it does not prove the audit-log path, and the runsheet says so.
     #>
-    param([Parameter(Mandatory)][Collections.IDictionary]$Names, [ValidateRange(0, 7)][int]$DaysLeft = 5)
+    param([Parameter(Mandatory)][Collections.IDictionary]$Names, [ValidateRange(0, 3650)][int]$DaysAhead = 5)
     @(
-        '// SYNTHETIC: a constructed row, not read from the Key Vault audit log. Used only when no real audit row ever appears.'
-        "print LastSeen = now(), DaysLeft = $DaysLeft, Rows = 1, VaultResourceId = tolower(`"$($Names.vaultId)`"), CertificateName = `"$($Names.certificateName)`""
+        '// SYNTHETIC DEMO INPUT: a constructed row, not read from the Key Vault audit log and not from any certificate.'
+        "print CertExpire = now() + ${DaysAhead}d"
+        "| extend DaysLeft = datetime_diff('Day', CertExpire, now())"
+        "| where DaysLeft <= $($Names.daysThreshold)"
+        "| extend LastSeen = now(), Rows = 1, VaultResourceId = tolower(`"$($Names.vaultId)`"), CertificateName = `"$($Names.certificateName)`", Input = `"synthetic demo input`""
+        '| project LastSeen, DaysLeft, Rows, VaultResourceId, CertificateName, CertExpire, Input'
     ) -join "`n"
+}
+
+function Get-CertExpirySyntheticDescription {
+    # The text an alert shows. It says synthetic demo input so nobody is misled about where the row comes from.
+    param([ValidateSet('incident', 'rotated')][string]$State = 'incident')
+    if ($State -ceq 'rotated') { return 'SYNTHETIC: synthetic demo input. The constructed certificate expiry now shows a date far in the future, so this alert resolves. Nothing was read from a vault.' }
+    'SYNTHETIC: synthetic demo input. A certificate expiry row is constructed for the demo; it was not read from the Key Vault audit log or from any certificate.'
 }
 
 function Get-CertExpirySopBranch {
@@ -282,5 +297,5 @@ function Invoke-SreCertExpiryPreRemove {
 }
 
 Export-ModuleMember -Function Get-SreCertExpiryOperationName, Get-SreCertExpiryRoleId, Get-SreCertExpiryName, Get-SreCertExpiryTicketingSettings,
-    Get-CertExpiryAlertQuery, Get-CertExpirySyntheticQuery, Get-CertExpirySopBranch, Get-CertExpirySop, Get-SreCertExpiryActsSettings,
+    Get-CertExpiryAlertQuery, Get-CertExpirySyntheticQuery, Get-CertExpirySyntheticDescription, Get-CertExpirySopBranch, Get-CertExpirySop, Get-SreCertExpiryActsSettings,
     Get-SreCertExpiryResponsePlan, Get-SreCertExpiryKnownGrants, Get-SreCertExpiryReadinessCheck, Invoke-SreCertExpiryPreRemove

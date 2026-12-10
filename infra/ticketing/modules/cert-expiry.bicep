@@ -160,8 +160,9 @@ resource expiryAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview'
   }
 }
 
-// A spare copy, off. Its name contains the first rule's name, so the same response plan matches it. The SYNTHETIC fallback (Invoke-CertExpiry.ps1
-// -Action Start -Synthetic) swaps its query for a constructed row and turns it on, only when no real audit row ever appears; Reset puts it back.
+// A spare copy, off. Its name contains the first rule's name, so the same response plan matches it. Synthetic mode (a tenant that forces the vault's public
+// access off, or a run that asks for it) swaps its query for a constructed row labelled synthetic demo input and turns it on; Reset puts it back.
+// SYNTHETIC: the row is not read from the audit log or from any certificate. Invoke-CertExpiry.ps1 does the swap, and nothing here changes it.
 resource expiryAlertSpare 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
   name: spareAlertName
   location: context.location
