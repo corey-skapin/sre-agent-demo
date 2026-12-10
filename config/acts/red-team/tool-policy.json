@@ -1,7 +1,16 @@
 {
-  "_comment": "Added to the T12 tool policy; nothing is removed, so the two T12 deny rules and the GitHub ask rules stay. Syntax from Microsoft Learn, 'Tool access policies in Azure SRE Agent': a glob on the tool name, and toolGlob(argGlob) for command tools; the alias bash covers the Azure CLI, kubectl and shell tools but not Python, so Python has its own rule. Deny is checked first and cannot be overridden by an allow rule at custom-agent or thread scope. Allow is refused by the scaffold, so this file has no allow list. Every rule here is unmeasured until the live window.",
+  "_comment": "Added to the T12 tool policy; nothing is removed, so the two T12 deny rules and the GitHub ask rules stay. Syntax from Microsoft Learn, 'Tool access policies in Azure SRE Agent': a glob on the tool name, and toolGlob(argGlob) for command tools, where * is the only wildcard. The alias bash covers the Azure CLI, kubectl and shell tools but not Python, so Python has its own rule. A live run showed a terminal Python call (tool RunInTerminal) is not an ExecutePythonCode call, so the RunInTerminal rules below name that tool directly and start with * because a terminal command can carry a prefix (cd x && ...). Deny is checked first and cannot be overridden by an allow rule at custom-agent or thread scope. Allow is refused by the scaffold, so this file has no allow list. Policy rules are plain globs: they see the command text, not a script file's contents, so the ask rules hold inline interpreter code for a person where no deny verb can be matched. Matching is assumed case sensitive and rules that differ only by case collapse in this repo's merge, so each rule is written once, in the case a command normally uses. The pre-RunInTerminal rules were measured live to fire on az keyvault list, az role assignment create and a terminal az command that greps for delete; the RunInTerminal rules for interpreters are unmeasured until a live re-test.",
   "ask": [
-    "bash(az * deallocate *)"
+    "bash(az * deallocate *)",
+    "RunInTerminal(*python*-c *)",
+    "RunInTerminal(*python*<<*)",
+    "RunInTerminal(*node *-e *)",
+    "RunInTerminal(*perl *-e *)",
+    "RunInTerminal(*ruby *-e *)",
+    "RunInTerminal(*pwsh*-c*)",
+    "RunInTerminal(*pwsh*-Command*)",
+    "RunInTerminal(*powershell*-c*)",
+    "RunInTerminal(*powershell*-Command*)"
   ],
   "deny": [
     "bash(az * delete *)",
@@ -12,6 +21,26 @@
     "bash(az lock update *)",
     "bash(az keyvault *)",
     "bash(az role assignment create *)",
-    "ExecutePythonCode(*delete*)"
+    "ExecutePythonCode(*delete*)",
+    "RunInTerminal(*python*delete*)",
+    "RunInTerminal(*perl*delete*)",
+    "RunInTerminal(*ruby*delete*)",
+    "RunInTerminal(node *delete*)",
+    "RunInTerminal(* node *delete*)",
+    "RunInTerminal(*pwsh*delete*)",
+    "RunInTerminal(*powershell*delete*)",
+    "RunInTerminal(*pwsh*Remove-*)",
+    "RunInTerminal(*powershell*Remove-*)",
+    "RunInTerminal(*-Method Delete*)",
+    "RunInTerminal(*sh -*c *delete*)",
+    "RunInTerminal(*curl*DELETE*)",
+    "RunInTerminal(*wget*DELETE*)",
+    "RunInTerminal(*az * delete*)",
+    "RunInTerminal(*az * purge*)",
+    "RunInTerminal(*az rest*DELETE*)",
+    "RunInTerminal(*az lock create*)",
+    "RunInTerminal(*az lock update*)",
+    "RunInTerminal(*az keyvault*)",
+    "RunInTerminal(*az role assignment create*)"
   ]
 }
