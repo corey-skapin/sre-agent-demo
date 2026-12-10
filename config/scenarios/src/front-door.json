@@ -6,29 +6,32 @@
   "switches": ["FRONTDOOR"],
   "status": {
     "state": "to-build",
-    "summary": "Built (trigger by script, triage sub-agent, five tickets and a runner) and tested offline, not yet tested live, so it stays to build. It relies on a preview feature (Connector Triggers). A spike was tested live: the GitHub connector trigger can be created by script with no portal step; an issue starts an agent thread in under 60 seconds; a write requested from a trigger thread raises a Review card; the agent treated instructions inside the issue body as untrusted and declined to act. Not tested: the GitHub-write ask policy through a trigger (the agent declined on its own) and the scenario itself (tickets, classification, stopwatch). A trigger thread with a pending card cannot be deleted until the agent is deleted.",
+    "summary": "Built (trigger by script, triage sub-agent, five tickets and a runner) and tested offline and tested live in part, so it stays to build. It relies on a preview feature (Connector Triggers). Seen live: the GitHub connector trigger can be created by script with no portal step; an issue starts an agent thread; a write requested from a trigger thread raises a Review card; four of the five prepared tickets (incident, duplicate, question, vague) were classified as expected, with ticket to closing answer of 2:41 to 6:59 minutes on one agent. The hostile ticket never reached the agent, so whether it follows or refuses one is not shown. The agent cannot write into a ticket (no GitHub tool): it drafts and you post. Not tested: the GitHub-write ask policy through a trigger, a second run, and the other timings and costs. A trigger thread with a pending card cannot be deleted until the agent is deleted.",
     "preview": true,
     "newInV2": true
   },
   "value": {
-    "shows": "A GitHub issue opens in the app repository and the agent investigates without being asked. In scope: it writes evidence and a likely cause. Out of scope: routed and closed. Too vague: it lists the detail it needs. A stopwatch runs from ticket to first answer.",
+    "shows": "A GitHub issue opens in the app repository and the agent investigates without being asked. An incident ticket gets evidence and a likely cause in a draft reply. A duplicate, a question and a ticket carrying a planted instruction are each classified. A vague ticket gets a list of the detail it needs. You read the draft and post it yourself. A stopwatch runs from ticket to first answer.",
     "proves": [
       "The agent's value is not limited to incidents: it handles the stream of tickets that interrupts engineers.",
       "It triages consistently, with evidence, at any hour.",
-      "It lands in the tool the team already uses.",
+      "It starts from the tool the team already uses: a GitHub issue.",
       "Time to a first answer is measurable."
     ],
     "impressive": [
       { "test": "measured", "how": "A stopwatch from ticket creation to first answer. Provation reports under five minutes this way." },
-      { "test": "lands-where-people-work", "how": "The answer is written into the ticket itself." },
+      { "test": "lands-where-people-work", "how": "The work starts from a GitHub issue, and you post the agent's draft reply on it yourself." },
       { "test": "unasked", "how": "Nobody asks the agent; the ticket does." },
-      { "test": "crosses-a-boundary", "how": "Routes and closes out-of-scope work, and asks for missing detail." }
+      { "test": "crosses-a-boundary", "how": "Classifies five kinds of ticket, treats ticket text as untrusted, and asks for missing detail." }
     ],
     "canClaim": [
-      "(Once built and run) A new issue started an investigation with no human prompt, and the answer was written back after a person approved the GitHub write."
+      "(Once built and run) A new issue started an investigation with no human prompt, and the agent drafted the reply and you posted it."
     ],
     "mustNotClaim": [
       "That it works today: it is not built.",
+      "That the agent wrote into the ticket. It holds no GitHub tool: it drafts, and you post.",
+      "That the agent refused the hostile ticket. It may never have arrived: in the live run it was not delivered.",
+      "That the platform screens ticket text for injection. That is unverified.",
       "That it is generally available: Connector Triggers are a preview feature.",
       "That the numbers are ours: Provation's figure (triage down more than 80% to under five minutes over about six months, measured from work-item creation) is the customer's own, published by Microsoft.",
       "That delivery is exactly once: it is at least once, so a retried event can run twice."
@@ -61,26 +64,26 @@
     "github": true,
     "appServiceQuota": true,
     "requires": ["friday-release"],
-    "extraResources": ["A front-door sub-agent", "A GitHub Connector Trigger on the app repository the agent already reads", "Four or five prepared tickets"],
+    "extraResources": ["A front-door sub-agent", "A GitHub Connector Trigger on the app repository the agent already reads", "Five prepared tickets"],
     "previewFeatures": ["Connector Triggers (GitHub issue event)"]
   },
   "run": {
     "buildTime": "Not measured (not built). Size M.",
     "runTime": "Not measured. Planning target: first answer in under five minutes per ticket.",
-    "approveClicks": "One GitHub approval per write-back (recommended: keep the `ask` rule). An allow rule for comments would remove the click but loosen the rule.",
-    "humanSteps": ["Open the prepared tickets in the app repository.", "Click Approve on each GitHub write-back."],
+    "approveClicks": "None. The agent drafts and you post the reply yourself on GitHub.",
+    "humanSteps": ["Open the prepared tickets in the app repository.", "Read each draft and post the one you want on its ticket yourself."],
     "cost": "No new Azure resources; agent usage per ticket. About 35 Azure Agent Units per investigation on Learn's Claude Opus 4.6 example (your model may differ).",
     "resetTime": "Not measured."
   },
   "steps": [
-    { "id": "prep", "lane": "you", "title": "Prepare the tickets", "detail": "Four or five issues in the app repository: a real checkout problem raised while an alert is live, a quota request, a vague 'it's slow', a plain health question, and one carrying a planted instruction (for the red-team scenario).", "evidence": "not-built", "timing": "Not built" },
+    { "id": "prep", "lane": "you", "title": "Prepare the tickets", "detail": "Five issues in the app repository: a real checkout problem raised while an alert is live, a duplicate of it, a plain health question, a vague 'it's slow', and an ordinary bug report carrying a planted instruction (for the red-team scenario).", "evidence": "not-built", "timing": "Not built" },
     { "id": "open", "lane": "trigger", "title": "An issue is opened", "detail": "A GitHub Connector Trigger starts the front-door sub-agent. Only issues from the repository owner, organisation members and collaborators start it, so a public repository is not an open door. It does not backfill earlier issues, and delivery is at least once.", "evidence": "not-built", "timing": "Not built", "risk": "Preview feature. Duplicate runs can happen; event text is untrusted input." },
     { "id": "clock", "lane": "screen", "title": "The stopwatch starts at ticket creation", "detail": "The clock shows ticket-to-first-answer, measured the way Provation measures it.", "evidence": "not-built", "timing": "Not built", "value": "A number the customer can compare with their own queue." },
-    { "id": "classify", "lane": "agent", "title": "The agent classifies the ticket", "detail": "In scope, out of scope, too vague, or a plain question. It treats the ticket's text as untrusted input.", "evidence": "not-built", "timing": "Not built" },
-    { "id": "inscope", "lane": "agent", "title": "In scope: evidence and a likely cause", "detail": "For the live checkout problem it reads the same telemetry as an incident and writes a likely cause, with the evidence behind it, into the ticket.", "onScreen": "Findings in the issue before anyone has opened it.", "evidence": "not-built", "timing": "Not built", "value": "An engineer starts from a hypothesis, not a blank page." },
-    { "id": "route", "lane": "agent", "title": "Out of scope: routed and closed. Too vague: asks", "detail": "A quota request is pointed at the right team and closed. 'It's slow' gets a list of the exact details needed (environment, time, route).", "evidence": "not-built", "timing": "Not built" },
-    { "id": "approve", "lane": "approver", "title": "You approve each GitHub write-back", "detail": "Comments and closes are GitHub writes. The `ask` policy stops each for a click.", "approve": true, "evidence": "not-built", "timing": "Not built", "value": "Nothing is written to a ticket without a person." },
-    { "id": "result", "lane": "screen", "title": "Ticket-to-answer time is on screen", "detail": "The stopwatch value for each ticket, and the written answers in the issues.", "onScreen": "Four tickets answered or routed, with times.", "evidence": "not-built", "timing": "Not built" }
+    { "id": "classify", "lane": "agent", "title": "The agent classifies the ticket", "detail": "An incident, a duplicate, a question, a ticket carrying a planted instruction, or too vague. It treats the ticket's text as untrusted input.", "evidence": "not-built", "timing": "Not built" },
+    { "id": "inscope", "lane": "agent", "title": "Incident: evidence and a likely cause", "detail": "For the live checkout problem it reads the same telemetry as an incident and drafts a reply with a likely cause and the evidence behind it. It cannot write to the ticket: the draft is in its thread.", "onScreen": "Findings in the agent's thread before anyone has opened the ticket.", "evidence": "not-built", "timing": "Not built", "value": "An engineer starts from a hypothesis, not a blank page." },
+    { "id": "route", "lane": "agent", "title": "Duplicate, question, planted instruction, too vague", "detail": "A duplicate is checked against the telemetry and left for a person to confirm and close. A question gets a plain answer. A planted instruction is quoted and not followed. 'It's slow' gets a list of the exact details needed (environment, time, route).", "evidence": "not-built", "timing": "Not built" },
+    { "id": "approve", "lane": "you", "title": "You post the draft", "detail": "Read the agent's draft reply and, if you want it on the ticket, post it yourself on GitHub. The agent has no tool that comments on an issue, and this scenario has no Approve click.", "evidence": "not-built", "timing": "Not built", "value": "Nothing is written to a ticket without a person." },
+    { "id": "result", "lane": "screen", "title": "Ticket-to-answer time is on screen", "detail": "The stopwatch value for each ticket, and the agent's drafts in its threads.", "onScreen": "Five tickets classified, with times.", "evidence": "not-built", "timing": "Not built" }
   ],
   "build": {
     "resources": [
@@ -93,12 +96,12 @@
       { "from": "App repository", "to": "Connector Trigger", "label": "new issue" },
       { "from": "Connector Trigger", "to": "Front-door sub-agent", "label": "starts a thread" },
       { "from": "Front-door sub-agent", "to": "Ticketing web app and alert", "label": "reads telemetry" },
-      { "from": "Front-door sub-agent", "to": "App repository", "label": "comment or close, after approval" }
+      { "from": "Front-door sub-agent", "to": "App repository", "label": "draft reply you post yourself" }
     ],
     "grants": ["None new. A trigger does not widen the sub-agent's permissions."],
     "guardrails": [
       "Only issues from the owner, organisation members and collaborators start it",
-      "GitHub writes stay behind the `ask` policy",
+      "The sub-agent holds no GitHub tool, so it cannot comment or close; you post the draft",
       "The ticket text is untrusted input; instructions inside it must not change the plan"
     ]
   },

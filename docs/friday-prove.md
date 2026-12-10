@@ -53,7 +53,7 @@ The v1.3.0 code has an existing test that pins the fault: `app/test/payments.tes
 
 ## What you need
 
-- Everything [the Friday release](t12-friday-release.md#prerequisites) needs, with `T12` in your private skin and `"fridayDepth": "prove"` in its `sre` section. The build scripts accept that skin because the catalog says `existing`; the RollbackFix lane in it is built, not yet run live, so rehearse it first.
+- Everything [the Friday release](t12-friday-release.md#prerequisites) needs, with `T12` in your private skin and `"fridayDepth": "prove"` in its `sre` section. The build scripts accept that skin because the catalog says `existing`; the RollbackFix lane has run live end to end, but its fail-closed request has not, so rehearse it first.
 - Node.js 22 or later, `git` and the GitHub CLI `gh`, signed in once by you (`gh auth login`, which grants the `repo` scope). `Check`, `Status` and `Evidence` only read with `gh`; `Assign` makes one write, described in [What stays safe](#what-stays-safe).
 - Push access to your app repository from your clone: `Prepare` pushes one new branch and `Promote` pushes one tag.
 - GitHub Copilot's cloud agent turned on for the app repository. `Assign` checks it appears among the actors you can assign.
