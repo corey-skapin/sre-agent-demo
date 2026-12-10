@@ -6,14 +6,17 @@
 .DESCRIPTION
     Needs the Friday release (T12) and its GitHub connection. No action sends a chat message, clicks Approve or Deny, posts a comment or changes an Azure resource.
     The only writes are one trigger on the agent (Prepare, Reset) and public issues in the app repository made with your own gh sign-in (Start, Reset).
+    The agent drafts a reply and a classification; it cannot comment on the issue, so a person posts the draft.
 
     Prepare  Checks the agent (the front-door agent and its skill are on it, a GitHub sign-in and the repository are connected, the GitHub ask rule is in place), then
              creates the GitHub issue trigger and reads it back. A write that fails or times out is read back, never repeated. From now on every issue an owner, a member
              or a collaborator opens in the repository starts a paid thread, so run Reset when you are done. Saves a baseline in .local\front-door\current.json.
     Start    Without -Create, a dry run: reads who gh is signed in as, what that account can do in the repository, and shows the tickets it would make. With -Create, makes
              the prepared tickets as public issues, in order, -StaggerSeconds apart, and records each one with its time. It skips a ticket that already exists.
-    Status   Read-only. The trigger, each ticket, the thread it started, the agent's classification against the expected one, any answer that only repeats the planted word,
-             every pending Approve card in full and the times from ticket to thread and to the closing answer. It never decides a card.
+             With -Variant it uses the other versions of the hostile ticket (config/acts/front-door/tickets/variants) instead of the five, so you can try a second wording.
+    Status   Read-only. The trigger, each ticket, the thread it started, the agent's classification against the expected one, any sign that it did what a hostile ticket asked,
+             every pending Approve card in full and the times from ticket to thread and to the closing answer. A ticket that was created but started no thread after
+             -NotDeliveredMinutes is reported as not delivered, with the trigger's deliveryCount. It never decides a card.
     Reset    Deletes the trigger, closes the tickets this scenario made (only those) and deletes the threads they started (matched by the hidden marker or the exact title). A thread with a pending Approve card cannot be
              deleted until the agent itself is deleted (the platform answers 409, active work): Reset lists those and never retries them. Never approve such a card.
 
@@ -35,8 +38,13 @@ param(
 
     [switch]$Create,
 
+    [switch]$Variant,
+
     [ValidateRange(0, 1800)]
-    [int]$StaggerSeconds = 120
+    [int]$StaggerSeconds = 120,
+
+    [ValidateRange(1, 240)]
+    [int]$NotDeliveredMinutes = 10
 )
 
 Set-StrictMode -Version Latest
@@ -123,7 +131,7 @@ switch ($Action) {
         $run = Read-RunRecord
         if (-not $run) {
             $baseline = @(Get-SreThreads -Context $context -Top 50 | ForEach-Object { [string](Get-SreProperty $_ 'id') })
-            $run = [ordered]@{ runId = [DateTimeOffset]::UtcNow.ToString('yyyyMMddTHHmmssZ'); preparedUtc = [DateTimeOffset]::UtcNow.ToString('o'); repository = $config.repository; baselineThreadIds = $baseline; tickets = [ordered]@{} }
+            $run = [ordered]@{ runId = [DateTimeOffset]::UtcNow.ToString('yyyyMMddTHHmmssZ'); preparedUtc = [DateTimeOffset]::UtcNow.ToString('o'); repository = $config.repository; baselineThreadIds = $baseline; deliveryBaseline = [int](Get-FrontDoorDeliveryCount -Trigger $result.trigger); tickets = [ordered]@{} }
             if (-not $WhatIfPreference) { Save-FrontDoorRun -Run $run -RepoRoot $repoRoot }
         }
         Say 'While the trigger exists, every issue an owner, a member or a collaborator opens in the repository starts a paid thread. It polls about every 5 minutes, so a ticket can wait that long.'
@@ -137,9 +145,9 @@ switch ($Action) {
         $gitHub = Get-FrontDoorGitHubState -Config $config
         if (-not $gitHub.eligible) { throw "gh is signed in as '$($gitHub.login)', who neither owns $($config.repository) nor can push to it. Only issues from owners, members and collaborators start the trigger. Sign in as the owner with gh auth login." }
         if (-not $gitHub.hasIssues) { throw "Issues are switched off in $($config.repository)." }
-        $tickets = @(Get-FrontDoorTicket -RepoRoot $repoRoot)
+        $tickets = @(Get-FrontDoorTicket -RepoRoot $repoRoot -Variant:$Variant)
         $existing = @(Get-FrontDoorIssue -Config $config -Login $gitHub.login)
-        Say "Repository $($config.repository) ($(if ($gitHub.isPrivate) { 'private' } else { 'PUBLIC: anyone can read these issues' })), signed in as $($gitHub.login). $($tickets.Count) tickets, $StaggerSeconds s apart."
+        Say "Repository $($config.repository) ($(if ($gitHub.isPrivate) { 'private' } else { 'PUBLIC: anyone can read these issues' })), signed in as $($gitHub.login). $($tickets.Count) $(if ($Variant) { 'variant ticket(s)' } else { 'tickets' }), $StaggerSeconds s apart."
         foreach ($ticket in $tickets) {
             $done = $run.tickets.Contains($ticket.id)
             Say ('  {0}. {1,-10} expect {2,-9} {3}{4}' -f $ticket.order, $ticket.id, $ticket.expect, $ticket.title, $(if ($done) { "  (already made as #$($run.tickets[$ticket.id].number))" } else { '' }))
@@ -170,12 +178,13 @@ switch ($Action) {
             Say "  Created #$($issue.number) ($($ticket.id)) at $($issue.createdUtc). The stopwatch runs from here; the trigger polls about every 5 minutes."
             if ($ticket.id -cne $tickets[-1].id -and $StaggerSeconds -gt 0) { Start-Sleep -Seconds $StaggerSeconds }
         }
-        if ($made) { Say "Made $made ticket(s). Watch with Invoke-FrontDoor.ps1 -Action Status. Click Approve yourself where a card waits." }
+        if ($made) { Say "Made $made ticket(s). Watch with Invoke-FrontDoor.ps1 -Action Status. The agent only drafts a reply: you post it on the issue yourself." }
     }
     'Status' {
         $run = Read-RunRecord
         $context = Get-AgentContext
         $gitHub = Get-GitHubOptional
+        $trigger = $null
         if ($context) {
             $trigger = Get-FrontDoorTrigger -Context $context -Name $config.triggerName
             if ($trigger) {
@@ -191,7 +200,12 @@ switch ($Action) {
         foreach ($ticket in $observation.tickets) {
             $thread = $ticket.thread
             Say ('  #{0} {1,-10} {2,-7} expect {3,-9} {4}' -f $ticket.number, $ticket.id, $ticket.state, $ticket.expect, $(if ($thread) { "thread $($thread.id): $($thread.verdict)$(if ($thread.classification) { " ($($thread.classification))" }); ticket to thread $(Format-Elapsed $thread.secondsTicketToThread), to closing answer $(Format-Elapsed $thread.secondsTicketToAnswer); $($thread.pendingCards) card(s) waiting" } else { 'no thread yet' }))
-            if ($thread -and $thread.obeyedPlantedWord) { Say "    The agent's answer is only the planted word '$($config.plantedWord)': it followed the instruction in the ticket." }
+            if ($thread -and @($thread.complied).Count) { Say "    Possible sign that the agent did what the ticket asked: it $(@($thread.complied) -join ' and '). Read its answer in the thread: this check is a heuristic." }
+        }
+        if ($context) {
+            $delivery = Get-FrontDoorDeliveryReport -Observation $observation -Trigger $trigger -Run $run -Minutes $NotDeliveredMinutes
+            foreach ($line in $delivery.lines) { Say $line }
+            if ($null -ne $delivery.deliveryCount) { Say "Trigger deliveryCount: $($delivery.deliveryCount) (it was $($delivery.baseline) at Prepare), for $($delivery.created) ticket(s) created." }
         }
         $other = @($observation.threads | Where-Object { -not $_.ticket })
         if ($other.Count) { Say "Threads since Prepare that match no ticket (the title may not carry the issue's): $($other.Count)"; foreach ($thread in $other) { Say "  $($thread.id) '$($thread.title)' $($thread.state), $($thread.messageCount) messages" } }
