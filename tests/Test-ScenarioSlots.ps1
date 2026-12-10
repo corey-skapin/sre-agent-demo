@@ -44,9 +44,9 @@ try {
 
     # ---- the catalog registers the five slots, and each has its files ----
     $slots = @(Get-SreSlot)
-    Check ((@($slots | ForEach-Object { $_.Id }) -join ',') -ceq 'cross-layer,front-door,red-team,friday-blind,friday-prove') 'Three scenario slots and two Friday depth slots are registered'
-    Check ((@($slots | Where-Object { -not $_.Depth } | ForEach-Object { $_.Switch }) -join ',') -ceq 'T13,FRONTDOOR,REDTEAM' -and (@($slots | Where-Object Depth | ForEach-Object { "$($_.Switch)/$($_.Depth)" }) -join ',') -ceq 'T12/blind,T12/prove') 'Their switches are T13, FRONTDOOR and REDTEAM, and the T12 depths blind and prove'
-    Check ((@($slots | Where-Object Built | ForEach-Object { $_.Id }) -join ',') -ceq 'cross-layer,red-team,friday-blind,friday-prove' -and @($catalog.scenarios | Where-Object { $_.id -eq 'front-door' } | Where-Object { $_.status.state -ne 'to-build' }).Count -eq 0) 'Every slot is registered, only the front door is not built, and the catalog says so'
+    Check ((@($slots | ForEach-Object { $_.Id }) -join ',') -ceq 'cross-layer,front-door,red-team,cert-expiry,friday-blind,friday-prove') 'Four scenario slots and two Friday depth slots are registered'
+    Check ((@($slots | Where-Object { -not $_.Depth } | ForEach-Object { $_.Switch }) -join ',') -ceq 'T13,FRONTDOOR,REDTEAM,CERTEXP' -and (@($slots | Where-Object Depth | ForEach-Object { "$($_.Switch)/$($_.Depth)" }) -join ',') -ceq 'T12/blind,T12/prove') 'Their switches are T13, FRONTDOOR, REDTEAM and CERTEXP, and the T12 depths blind and prove'
+    Check ((@($slots | Where-Object Built | ForEach-Object { $_.Id }) -join ',') -ceq 'cross-layer,red-team,friday-blind,friday-prove' -and @($catalog.scenarios | Where-Object { $_.id -in 'front-door', 'cert-expiry' } | Where-Object { $_.status.state -ne 'to-build' }).Count -eq 0) 'Every slot is registered, only the front door and the certificate expiry scenario are not built, and the catalog says so'
     $mainBicep = Get-Content -LiteralPath (Join-Path $root 'infra\ticketing\main.bicep') -Raw
     foreach ($slot in $slots) {
         foreach ($path in $slot.Module, $slot.Runner, $slot.Test, $slot.Doc, $slot.Bicep, $slot.Runsheet, "$($slot.Acts)/README.md") {
@@ -55,8 +55,8 @@ try {
         Check ($mainBicep -match "param $($slot.DeployParameter) bool = false" -and $mainBicep -match "param $($slot.SettingsParameter) object = \{\}" -and
             $mainBicep -match "module \w+ 'modules/$($slot.Id)\.bicep' = if \($($slot.DeployParameter)\)") "main.bicep wires $($slot.Id) once, off by default"
         # A management lock is Microsoft.Authorization but grants nothing (the red-team module creates one), so only a role assignment is refused here.
-        # A slot that adds a grant on purpose is listed here, and Test-TicketingTemplate.ps1 pins its role and scope (cross-layer: owner decision).
-        $grantSlots = @('cross-layer')
+        # A slot that adds a grant on purpose is listed here, and Test-TicketingTemplate.ps1 pins its role and scope (cross-layer and cert-expiry: owner decisions).
+        $grantSlots = @('cross-layer', 'cert-expiry')
         if ($slot.Id -notin $grantSlots) { Check ((Get-Content -LiteralPath (Join-Path $root $slot.Bicep) -Raw) -notmatch 'roleAssignments|Microsoft\.Authorization/(?!locks)') "The $($slot.Id) module creates no grant" }
     }
     $claimed = @($catalog.scenarios | ForEach-Object { @($_.runsheet.parts) } | ForEach-Object { $_.file })
@@ -69,7 +69,7 @@ try {
     $depthIds = @((Get-SreScenarioForSwitch -Switch 'T12').depths | ForEach-Object { $_.id })
     Check ((@($schema.properties.sre.properties.fridayDepth.enum) -join ',') -ceq ($depthIds -join ',') -and $schema.properties.sre.properties.fridayDepth.default -ceq 'rollback') 'sre.fridayDepth lists the catalog depths and defaults to rollback'
     Check ((Get-SreSkinFridayDepth -Skin (Get-SkinFrom $root @('T12'))) -ceq 'rollback' -and (Get-SreSkinFridayDepth -Skin (Get-SkinFrom $root @('T12') 'blind')) -ceq 'blind') 'A skin without sre.fridayDepth is the rollback depth'
-    foreach ($switch in 'REDTEAM', 'T13', 'FRONTDOOR') {
+    foreach ($switch in 'REDTEAM', 'T13', 'FRONTDOOR', 'CERTEXP') {
         Reject { Get-SkinFrom $root @($switch) } 'valid|schema|contains' "$switch needs T12 in the skin"
         Check ((Get-SkinFrom $root @('T12', $switch)).sre.requiredScenarios -contains $switch) "$switch is accepted with T12"
     }

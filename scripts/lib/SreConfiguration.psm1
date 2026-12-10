@@ -92,6 +92,18 @@ function Get-SreDesiredConfiguration {
     # The slots of the selected scenarios (config/acts/<slot>/) join the acts, the release handler and the T12 tool policy; every one needs T12.
     $slotConfiguration = if ($release) { Get-SreSlotConfiguration -Skin $skin -SubscriptionId $SubscriptionId -ReleaseHandlerName $release.handler.name } else { $null }
     if ($slotConfiguration) { $acts = Merge-SreSlotConfiguration -Acts $acts -Release $release -Slots $slotConfiguration }
+    # Response plans of the slots (a ResponsePlan hook), with the same overlap rule as the plans above, so the core reconcile owns them.
+    if ($release) {
+        foreach ($slotPlan in @(Get-SreSlotResponsePlan -Skin $skin -SubscriptionId $SubscriptionId -ReleaseHandlerName $release.handler.name)) {
+            foreach ($existing in $plans) {
+                $left = [string]$existing.properties.titleContains
+                $right = [string]$slotPlan.properties.titleContains
+                if ($left.IndexOf($right, [StringComparison]::OrdinalIgnoreCase) -ge 0 -or $right.IndexOf($left, [StringComparison]::OrdinalIgnoreCase) -ge 0) { throw 'Required response-plan title keywords overlap; review the explicit routing scope.' }
+            }
+            $plans += $slotPlan
+            if (@($plans | ForEach-Object { $_.name } | Select-Object -Unique).Count -ne $plans.Count) { throw 'Required scenarios must use distinct response-plan names.' }
+        }
+    }
     $extraHandlers = @()
     if ($release) { $extraHandlers += $release.handler }
     if ($acts) { $extraHandlers += @($acts.agents) }

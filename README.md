@@ -63,6 +63,7 @@ by step.
 | **It remembers** (`MEMORY`) | A later investigation cites an earlier one: ask 'have we had an incident like this before?' and the agent recalls the cause and the fix, with sources. | The Arc estate | Existing | [Page](docs/it-remembers.md), [Diagram](docs/scenarios/out/it-remembers.html) |
 | **It works when nothing is broken** (`PROACTIVE`) | Three jobs you run on demand: an estate health check, a Bicep drift scan that grades three planted drifts, and a six-slide governance deck. | The Arc estate, App Service quota, the friday-release scenario | Existing | [Page](docs/proactive-checks.md), [Diagram](docs/scenarios/out/nothing-broken.html) |
 | **Data and containers** (`T09`, `SQL`) | Two alert-driven investigations that start with no one prompting: a real SQL lock timeout the agent explains read-only, and a crashing Container App the agent fixes after one click. | The Arc estate | Existing | [Page](docs/t09-native-containerapp-closed-loop.md), [Diagram](docs/scenarios/out/base-investigations.html) |
+| **A certificate is a week from expiring** (`CERTEXP`) | A certificate is a week from expiring and nobody has noticed. The agent finds it, finds what depends on it, picks the right procedure from your SOP and hands the operator the exact steps. | The Arc estate, a GitHub account, App Service quota, the friday-release scenario | To build | [Page](docs/cert-expiry.md). [Diagram](docs/scenarios/out/cert-expiry.html) |
 <!-- scenarios:pick-your-demo:end -->
 
 A skin that names no scenarios builds `T09` and `T11`. How long each takes, what has been
