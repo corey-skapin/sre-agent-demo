@@ -84,7 +84,7 @@ function Get-FridayProveAssignInstructions {
     # The extra instructions sent with the assignment, for the lanes that want a code fix. No identifier, no apostrophe, no markup.
     param([Parameter(Mandatory)]$Lane)
     if (-not $Lane.codeFix) { return '' }
-    'Start from the base branch you were given: it holds the faulty release. Fix the fault in the application code, and add one regression test under app/test/regression/ whose cases fail on the base branch and pass with your fix. If an existing test pins the faulty behaviour, change that case in the same pull request and say so. Keep the change small. Do not change workflows, versions or documentation.'
+    'Start from the base branch you were given: it holds the faulty release. Fix the fault in the application code, and add one regression test under app/test/regression/ whose cases fail on the base branch and pass with your fix. If an existing test pins the faulty behaviour, change that case in the same pull request and say so. Fail closed: a missing payment gateway setting must never let a checkout succeed without a payment authorisation result, so do not return early or skip it; use an explicit simulated authorisation that is logged and flagged as simulated, or throw a safe error, and assert that in the test. Keep the change small. Do not change workflows, versions or documentation.'
 }
 
 function Get-FridayProveAssignmentBody {

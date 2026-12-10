@@ -4,7 +4,7 @@ The rollback depth ends with the agent handing a permanent fix to Copilot as a G
 
 The order the room sees is: incident, hand-off, evidence, approval. Nothing is merged or released on a claim.
 
-**The Rollback lane was tested live; the RollbackFix lane, the default, is built and not yet run live.** The Rollback lane ran end to end and proved a test but no code fix, because main already had the fix. The catalog says `existing` for this depth because of that run, so the build scripts accept a skin that turns it on. [What is proven](#what-is-proven-and-what-is-not) lists what has run and what is still unproven.
+**Both lanes have run live. The RollbackFix lane, the default, ran end to end and proved 7 of 7 checks, and the fix Copilot proposed failed open.** The proof said the test failed on the bad build and passed on the fix, and it did. It could not say the fix was safe: a person reading the change is what caught it, which is why this depth has a [review step](#what-a-good-reviewer-checks) and why the hand-off now asks for a fix that fails closed. That request has not been tried live yet. [What is proven](#what-is-proven-and-what-is-not) lists what has run and what has not.
 
 ## What you do and what the room sees
 
@@ -82,6 +82,8 @@ Once per round, before the incident. Preview, then create it:
 .\scripts\Invoke-FridayProve.ps1 -Action Prepare -SkinPath $skin -AppClone $clone -ConfirmGitHubWrite
 ```
 
+`Prepare` and `Promote` run `git` and `node`, and tagging a release needs a git identity. If you have none configured (a clean machine), they use your git configuration when it has one and otherwise a placeholder noreply identity, through the `GIT_AUTHOR_*` and `GIT_COMMITTER_*` variables for that run only. They print which identity they used, put the variables back afterwards and never write a git configuration file. Variables you already set win.
+
 `Prepare` reads the remote, then pushes one new branch, `prove-base/1`, at the commit of the bad release tag, by commit id and with no force. It pushes no tag and never touches the default branch. If the branch is already there at that commit it changes nothing, and if it is anywhere else it refuses and tells you to use a new round. The v1.3.0 release already carries the CI workflow, which runs on every pull request, so Copilot's pull request gets CI without any change to that branch.
 
 ### 1. The incident
@@ -93,7 +95,8 @@ Run the incident as [the Friday release](t12-friday-release.md#6-run-the-inciden
 Ask the agent for the follow-up GitHub issue in your app repository. The agent follows the `friday-prove-handoff` skill and leaves the issue **unassigned**, which asks Copilot for:
 
 - a permanent fix to the application code, kept small, not only a test;
-- one new test file in `app/test/regression/`, driving the real handler, with the incident's failing cases, each of which must fail on the bad release and pass on the fix;
+- a fix that **fails closed**: a missing payment gateway setting must never let an order complete without payment authorisation, so no early return and no skipped authorisation. It prefers an explicit simulated authorisation that is logged and flagged as simulated (so checkout serves again once the fix is released, which is what the application's own later release does), and otherwise a thrown error that checkout turns into a safe error;
+- one new test file in `app/test/regression/`, driving the real handler, with the incident's failing cases, each of which must fail on the bad release and pass on the fix, including a case that asserts the safe behaviour (the result is flagged simulated or is an error, never a plain success);
 - the failing symptoms with the numbers the agent measured, the telemetry evidence, and the suspected file and line as of the bad release.
 
 The body stays under 2,000 characters and holds no subscription, tenant, resource, host, alert or thread identifier. Creating it stops for the GitHub card because of the `ask` policy: read the repository and title, then click **Approve**. Then clean the issue as the [checklist](#before-you-show-this) says, and start Copilot:
@@ -103,7 +106,7 @@ The body stays under 2,000 characters and holds no subscription, tenant, resourc
 .\scripts\Invoke-FridayProve.ps1 -Action Assign -SkinPath $skin -AppClone $clone -IssueNumber <ISSUE_NUMBER> -ConfirmGitHubWrite
 ```
 
-`Assign` reads the issue, the base branch and who can be assigned, prints the exact request, and then sends one call: assign `copilot-swe-agent[bot]` to the issue with `target_repo`, `base_branch` set to `prove-base/1`, and a short `custom_instructions` asking for a code fix and a regression test (no identifier in it). It refuses, and sends nothing, when the issue is closed, when Copilot is already on it (it would already be working from the default branch), when the base branch is missing or holds more than the bad release, when Copilot is not assignable in the repository, or when you gave neither `-ConfirmGitHubWrite` nor `-WhatIf`. If GitHub refuses the call it says why and does not retry. It records the time in `.local\friday-prove\assign.json` so `Status` can tell you how long Copilot has been at it.
+`Assign` reads the issue, the base branch and who can be assigned, prints the exact request, and then sends one call: assign `copilot-swe-agent[bot]` to the issue with `target_repo`, `base_branch` set to `prove-base/1`, and a short `custom_instructions` asking for a code fix that fails closed and a regression test that asserts it (no identifier in it). It refuses, and sends nothing, when the issue is closed, when Copilot is already on it (it would already be working from the default branch), when the base branch is missing or holds more than the bad release, when Copilot is not assignable in the repository, or when you gave neither `-ConfirmGitHubWrite` nor `-WhatIf`. If GitHub refuses the call it says why and does not retry. It records the time in `.local\friday-prove\assign.json` so `Status` can tell you how long Copilot has been at it.
 
 If the agent's tool will not create an issue with no assignee, the skill has it ask you for a login. Give your own: `Assign` adds Copilot beside you.
 
@@ -123,7 +126,7 @@ Copilot's draft pull request opened 8 to 11 seconds after an assigned issue in t
 .\scripts\Invoke-FridayProve.ps1 -Action Check -SkinPath $skin -PullRequest <PR_NUMBER> -AppClone $clone
 ```
 
-Add `-Lane Rollback` or `-Lane Bank -BankRun <run>` for the other lanes. `Check` takes a minute or two. It runs the app repository's own `bank.mjs compare` (the tests from the pull request, on the bad build and on the pull request) and reads the pull request's CI with `gh`, then prints a plain table:
+Add `-Lane Rollback` or `-Lane Bank -BankRun <run>` for the other lanes. `Check` takes a minute or two. It runs the app repository's own `bank.mjs compare` (the tests from the pull request, on the bad build and on the pull request), reads the pull request's CI and its diff with `gh`, then prints a plain table:
 
 ```text
 PASS  Pull request                          #7 is open (draft)
@@ -137,6 +140,8 @@ PASS  CI on the pull request                1 check(s) passed
 PROVEN: the pull request fixes the code, the test fails on the bad build, passes on the fix, and CI is green.
 ```
 
+After the table, `Check` prints a review warning when the change looks like it fails open (next section). The warning never changes the result: the proof can pass and the warning still stand.
+
 A pull request that changes only a test fails the `Code fix` row, and because nothing fixed the code the test also fails on the fix. The Rollback lane has no `Base branch` or `Code fix` row. The exit code is 0 only when every row passes, and the result is recorded in `.local\friday-prove\check.json` with the pull request's head commit. `Check` passes the origin URL to `compare`, not the word `origin`: `compare` works in a temporary clone of yours, where `origin` is your clone, which has no pull request refs.
 
 ### 5. Evidence: show the room
@@ -145,7 +150,29 @@ A pull request that changes only a test fails the `Code fix` row, and because no
 .\scripts\Invoke-FridayProve.ps1 -Action Evidence -SkinPath $skin -IssueNumber <ISSUE_NUMBER>
 ```
 
-This writes `.local\prove-evidence.md`, one page: the incident timeline from the run record, what the agent concluded (its issue, with the platform footer cut off and any identifier removed), the hand-off, the code that changed and the regression test, the fail-then-pass table, CI, and a list of what the evidence does not show. If the proof did not pass, the page says **NOT PROVEN YET**: show that, or fix the cause and run `Check` again.
+This writes `.local\prove-evidence.md`, one page: the incident timeline from the run record, what the agent concluded (its issue, with the platform footer cut off and any identifier removed), the hand-off, the code that changed and the regression test, the fail-then-pass table, CI, a **Review** section (what a human checks, and what the automatic review found) and a list of what the evidence does not show. If the review flagged the change, **REVIEW THIS FIX BEFORE YOU MERGE** and the flagged lines sit at the top of the page, above the incident, even when the page says **PROVEN**. If the proof did not pass, the page says **NOT PROVEN YET**: show that, or fix the cause and run `Check` again.
+
+## What a good reviewer checks
+
+The first live RollbackFix run proved 7 of 7, and Copilot's fix was still wrong. In `app/payments.js` it changed `throw new Error('PAYMENT_GATEWAY_URL is not configured')` to a bare `return;`. Checkout then succeeded without authorising any payment whenever the gateway URL was unset. The regression test passed on that fix, CI was green, and the release went out. Nothing about a green proof says the change fails closed.
+
+That is a better demo than "it just worked". Tell it as the **what a good reviewer checks** beat: the agent did its job, Copilot produced a fix that passed its own test, the evidence was honest about what it proved, and the person who read the diff before clicking **Merge** is the control that mattered.
+
+`Check` helps you read it. It looks at the pull request's diff and flags a changed application file (JavaScript or TypeScript, not a test, not a document) that removes a `throw` or adds a bare `return;`, and says so with the lines. This is a pattern match, not a verdict:
+
+- It can be wrong both ways. A fix that removes the `throw` and returns an explicit simulated authorisation is safe and is still flagged, so that is the moment to read it. A fail-open fix written another way (a swallowed `catch`, a default value) is not flagged.
+- A `throw` that the file adds back is not counted as removed, comments are ignored, and if `gh` cannot read the diff the review says it did not run.
+- It never blocks `Check`, `Evidence` or `Promote`. It puts a warning in front of the person who merges.
+
+What you check, whatever the heuristic says:
+
+1. **It fails closed.** A missing or invalid setting must not let an order complete without payment authorisation. Look for a removed `throw`, an early `return`, or an error swallowed and carried past.
+2. **The safe behaviour is explicit.** A clear error with a safe message and no order, or a simulated authorisation that is logged and flagged as simulated. Never a silent success.
+3. **The test asserts that safe behaviour,** not only that checkout stops failing.
+4. **A test changed to pin the new behaviour passes by construction.** Read what changed in `app/test/payments.test.js`.
+5. **The change is small,** and the response and the log show no setting value, secret or stack trace.
+
+If it fails open, do not merge: comment on the pull request asking Copilot to fail closed, then run `Check` again.
 
 ### 6. Merge, then promote
 
@@ -171,7 +198,7 @@ On the RollbackFix lane the fix release is the round's next patch (`v1.3.1` for 
 
 There are two ways to put the fix release in service. Use one, never both.
 
-- **The agent's card (the demo).** Tell the agent, in the incident thread, that the pull request was merged and released as `v1.3.1`, that its regression test failed on the bad release and passed on the fix, and that CI passed. The `friday-prove-handoff` skill does not let the agent propose the change before you have said all three, and it cannot check them itself, so it says it relies on what you told it. It then raises one card: a single `az webapp config appsettings set` that changes only `WEBSITE_RUN_FROM_PACKAGE` to the fix release's package. Read it as you read the first card, then click **Approve**.
+- **The agent's card (the demo).** Tell the agent, in the incident thread, that the pull request was merged and released as `v1.3.1`, that its regression test failed on the bad release and passed on the fix, that CI passed, and that you read the change and it fails closed. The `friday-prove-handoff` skill does not let the agent propose the change before you have said all four (merged and tagged, the test failed then passed, CI passed, and you read the change and it fails closed), and it cannot check them itself, so it says it relies on what you told it. It then raises one card: a single `az webapp config appsettings set` that changes only `WEBSITE_RUN_FROM_PACKAGE` to the fix release's package. Read it as you read the first card, then click **Approve**.
 - **Your own credentials.** Run `Promote` with `-Scope App` (or `-Scope Both`, which also tags and waits for the package) and the script makes the same change under your credentials. The default, `-Scope Release`, leaves the app alone. Use this route for a rehearsal or when the agent is not in the room.
 
 After either, check checkouts are healthy and `/healthz` reports the fix version, then run `Invoke-FridayRelease.ps1 -Action Reset -DeleteThreads` as usual. Reset puts the good release back, so the next run starts clean.
@@ -185,6 +212,8 @@ After either, check checkouts are healthy and `/healthz` reports the fix version
 | The test passes on the bad build (`proves nothing`) | A useless test: it does not capture the incident. Ask Copilot for cases that fail on the build with the incident. Do not merge on a test that passes both ways |
 | Only the test file failed to run on the bad build | The file errors for another reason, such as a missing helper, so no case failed. Ask Copilot to drive the real handler the way `example.test.js` does |
 | The test fails on the fix | The fix does not satisfy its own test. Ask Copilot to repair it; do not merge |
+| `REVIEW THIS FIX BEFORE YOU MERGE` after the table | The review found a removed `throw` or a bare `return;` in application code. The proof can still pass. Read the flagged lines as [the reviewer checks](#what-a-good-reviewer-checks) say. If the fix fails open, do not merge: ask Copilot to fail closed and run `Check` again |
+| The automatic review did not run | `gh pr diff` could not read the diff (a very large pull request, or no sign-in). The `Check` result stands. Read the diff in GitHub yourself |
 | CI is red | Open the failing check. On the RollbackFix lane the usual cause is `app/test/payments.test.js`, which pins the v1.3.0 behaviour (a missing gateway URL throws): ask Copilot to update that case in the same pull request. On the Rollback lane it is `defaults.test.js` on the default branch. Run `Check` again |
 | CI is waiting for approval, or no CI result is reported | GitHub holds workflows from Copilot until a person approves them. Open the pull request and click **Approve and run workflows**, wait, then run `Check` again |
 | `Base branch` fails: the pull request targets `main` (or another branch) | Copilot did not work from the faulty code, so it cannot show a fix. Close that pull request unmerged, take Copilot off the issue's assignees, and run `Assign` again. If you started Copilot some other way, assign it in GitHub with the base branch set |
@@ -209,22 +238,31 @@ Clear each item before anyone sees the issue, the evidence page or your screen. 
 - [ ] Nothing else in the issue holds an identifier: no subscription, tenant, resource, host, alert or thread name or ID. `Assign` warns while the footer is still there.
 - [ ] `Test-SreReadiness.ps1 -DesiredState Active` passes, including its `T12-PROVE-` rows, and the repository is public with Issues on.
 - [ ] You ran `Prepare` for this round, and `Assign -WhatIf` reads right.
-- [ ] You have rehearsed the whole beat once, because the RollbackFix lane has not run live (see below).
+- [ ] You have rehearsed the whole beat once, because the fail-closed request has not run live yet (see below), and you know what you will check when Copilot's pull request arrives.
 - [ ] The agent is in Review mode, and the GitHub `ask` policy is in place.
 
 ## What stays safe
 
 - Review mode only. The agent's two Azure changes (the rollback and the promotion) each wait for your **Approve**, and the second is proposed only after you have told it the evidence.
 - The agent's GitHub writes stay behind `ask`. The depth adds no tool policy of its own and no allow rule, and no new Azure grant. The agent never assigns, merges, opens or reviews a pull request.
-- `Check`, `Status` and `Evidence` call `gh` only to read (`pr view`, `pr list`, `issue view`, `repo view`, `auth status`). `Invoke-FridayProve.ps1` never merges, comments, edits or deletes. Its GitHub writes are exactly these, each with your own sign-in and credentials and each needing `-ConfirmGitHubWrite` or `-ConfirmPromotion` (or a `-WhatIf` preview):
+- `Check`, `Status` and `Evidence` call `gh` only to read (`pr view`, `pr diff`, `pr list`, `issue view`, `repo view`, `auth status`). `Invoke-FridayProve.ps1` never merges, comments, edits or deletes. Its GitHub writes are exactly these, each with your own sign-in and credentials and each needing `-ConfirmGitHubWrite` or `-ConfirmPromotion` (or a `-WhatIf` preview):
   - `Prepare`: one new branch, `prove-base/<round>`, with no force and no tag.
   - `Assign`: one assignment of Copilot to the agent's issue, with a base branch and instructions.
   - `Promote`: one tag for the fix release, from the base branch (`bank.mjs release`) or from the bank run (`publish-fix`, which also pushes the run's branch).
 - Nothing changes the default branch, and nothing merges by script: you click **Merge**.
+- A git identity is supplied for the run only, through environment variables that are put back afterwards. No script writes a git configuration file.
 - The only Azure write is `Promote -Scope App`, with your own credentials: one `WEBSITE_RUN_FROM_PACKAGE` change, the same one the first rollback used.
 - `Check` makes no Azure call, and its records are in `.local`, which git ignores.
 
 ## What is proven and what is not
+
+Proven live on the RollbackFix lane, on 9 December (7 of 7 checks passed, with `Prepare`, `Assign`, `Check`, a merge by you, `Promote` and the agent's second card):
+
+- From the release to the agent's first card took about 6 minutes.
+- Copilot, assigned with `base_branch` set to `prove-base/1`, opened its pull request about 4 minutes after the assignment, against that branch. It made a real code fix in `app/payments.js`, added a regression test and updated the pinned `app/test/payments.test.js`. CI was green.
+- `Check` proved the new test fails on v1.3.0 and passes on the pull request. You merged it, `Promote` tagged `v1.3.1`, and the agent raised its second Review card after you told it the evidence.
+- After you clicked **Approve** on that card, `v1.3.1` was serving 200 within about 2 minutes.
+- **The fix failed open.** Copilot replaced a `throw` for a missing `PAYMENT_GATEWAY_URL` with a bare `return;`, so checkout succeeded without authorising payment. The hand-off did not say which behaviour it wanted. A careful reviewer rejects that, which is why the hand-off, `Check` and the evidence now deal with it. Tagging also needed a git identity in the environment, which `Promote` and `Prepare` now supply for the run when you have none.
 
 Proven live on the Rollback lane, on 8 December:
 
@@ -242,17 +280,16 @@ Proven elsewhere in this repository and the app repository:
 - The assignment API's fields (`target_repo`, `base_branch`, `custom_instructions`, `custom_agent`, `model`) are as GitHub documents them. This was read in the documentation, not exercised.
 - Here, offline: the runner, its refusals and every failure path above run under tests with `az`, `gh`, `git` and `node` mocked: a pull request with no test, a test that passes on the bad build, red CI, Copilot slow or not assigned, and a pull request that changes only a test. The RollbackFix lane's `Prepare`, `Check` and `Promote` were also run against real `git`, `node` and the app repository's own `bank.mjs` on local repositories, with a stand-in for `gh`. Nothing touched Azure or GitHub.
 
-Unproven until the live window, so rehearse before you present. These are the RollbackFix lane's own risks:
+Not proven until a live re-run, so rehearse before you present:
 
-- That Copilot, assigned with `base_branch` set to `prove-base/1`, really branches from it and opens its pull request against it. This is the whole premise.
-- That Copilot then makes a real code fix, plus a test in `app/test/regression/` that fails on the bad build for the incident's reason and passes on the fix, and what it does about `app/test/payments.test.js`.
-- That the agent's CreateGithubIssue tool will create an issue with no assignee, and that the issue is still open and unassigned when you run `Assign`.
-- That assigning Copilot to an issue that already exists starts a session (it did when the tool assigned it at creation).
-- That GitHub runs the v1.3.0 CI workflow on Copilot's pull request against `prove-base/1`, or how many clicks of **Approve and run workflows** it needs.
+- **That the fail-closed instruction changes what Copilot writes.** The issue body, the assignment's `custom_instructions` and the skill now ask for a fix that fails closed, and offline tests check the wording. Whether Copilot then produces a safe fix, and which of the two safe shapes it picks, is unknown. Expect either, and read the change either way.
+- **That the review heuristic flags a real Copilot diff.** It is tested against the shape from the live run and a normal diff. Its false positives and misses on other diffs are unknown, and it does not catch a fail-open fix written another way.
+- That a fix which throws (rather than simulating) is accepted as a demo: checkout would then keep failing after the fix release is in service, so the alert would not clear. The issue prefers the simulated authorisation for that reason.
+- That `Promote` and `Prepare` work on a machine that really has no git identity. Offline, the identity comes through mocked `git` and `node`.
 - That `Status` finds the pull request by its base branch and text, because GitHub may not link it to the issue.
-- That the fields `gh pr view` and `gh pr list` return on your repository match what the runner reads: they are modelled on the documented shape.
-- That `bank.mjs release --ref refs/heads/prove-base/<round>` tags the right commit, the release workflow publishes its package, and the agent's second card and the Stop hook accept it.
-- How long `Check` takes against real GitHub, `Promote -Scope App` against a real web app, and how the evidence page reads in a room.
+- That the fields `gh pr diff` returns on your repository match what the review reads, and how a very large diff behaves.
+- That the four-point confirmation to the agent (merged and tagged, test failed then passed, CI passed, you read the change and it fails closed) still lets it raise the second card.
+- How long `Check` takes against real GitHub, and how the evidence page with its warning reads in a room.
 
 ## Time and cost
 

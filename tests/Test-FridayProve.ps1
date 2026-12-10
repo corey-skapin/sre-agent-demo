@@ -6,7 +6,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'TestHelpers.ps1')
-foreach ($module in 'DemoSkin', 'SreRuntime', 'SreScenarios', 'SreRelease', 'SreFridayRelease', 'SreFridayProve', 'SreFridayProveAssign', 'SreSlots', 'SreRunsheet') { Import-Module (Join-Path $root "scripts/lib/$module.psm1") -Force -DisableNameChecking }
+foreach ($module in 'DemoSkin', 'SreRuntime', 'SreScenarios', 'SreRelease', 'SreFridayRelease', 'SreFridayProve', 'SreFridayProveAssign', 'SreFridayProveReview', 'SreSlots', 'SreRunsheet') { Import-Module (Join-Path $root "scripts/lib/$module.psm1") -Force -DisableNameChecking }
 $subscription = '00000000-0000-0000-0000-000000000001'
 $tenant = '00000000-0000-0000-0000-000000000002'
 $githubHost = 'github.com'
@@ -22,6 +22,9 @@ function Throws([scriptblock]$Action, [string]$Pattern, [string]$Message) {
 function Get-RepoText([string]$Path) { (Get-Content -LiteralPath (Join-Path $root $Path) -Raw) -replace "`r`n", "`n" }
 
 $previousAz = Get-Item Function:\az -ErrorAction SilentlyContinue
+$identityNames = 'GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL'
+$previousIdentity = @{}
+foreach ($name in $identityNames) { $previousIdentity[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, $null) }
 $temps = [Collections.Generic.List[string]]::new()
 function New-TempDirectory {
     $path = Join-Path ([IO.Path]::GetTempPath()) "friday-prove-$([guid]::NewGuid())"
@@ -35,6 +38,16 @@ $caseName = 'checkout succeeds when no payment gateway is configured'
 $headSha = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678'
 $mergeSha = '0f1e2d3c4b5a69788796a5b4c3d2e1f001234567'
 $badSha = '9a8b7c6d5e4f30211203f4e5d6c7b8a990817263'
+# The diff shapes the review heuristic reads. failOpenDiff is the live finding: a throw for a missing gateway setting became a bare return.
+$failOpenDiff = @(
+    'diff --git a/app/payments.js b/app/payments.js', 'index 1111111..2222222 100644', '--- a/app/payments.js', '+++ b/app/payments.js', '@@ -3,7 +3,6 @@ async function authorizePayment({ env, orderId }) {',
+    '   const gatewayUrl = env.PAYMENT_GATEWAY_URL;', '   if (!gatewayUrl) {', "-    throw new Error('PAYMENT_GATEWAY_URL is not configured');", '+    return;', '   }', '   const response = await fetch(gatewayUrl);',
+    'diff --git a/app/test/regression/checkout-without-gateway.test.js b/app/test/regression/checkout-without-gateway.test.js', 'new file mode 100644', '--- /dev/null', '+++ b/app/test/regression/checkout-without-gateway.test.js', '@@ -0,0 +1,3 @@',
+    "+assert.rejects(() => authorizePayment({ env: {} }), /not configured/);", '+// throw is only mentioned here', '+return;') -join "`n"
+$normalDiff = @(
+    'diff --git a/app/payments.js b/app/payments.js', '--- a/app/payments.js', '+++ b/app/payments.js', '@@ -3,5 +3,8 @@ async function authorizePayment({ env, orderId }) {',
+    '   if (!gatewayUrl) {', "-    throw new Error('PAYMENT_GATEWAY_URL is not configured');", "+    if (env.PAYMENT_GATEWAY_REQUIRED === 'true') throw new Error('PAYMENT_GATEWAY_URL is not configured');",
+    '+    console.warn(`payment authorisation simulated for order ${orderId}`);', '+    return { authorized: true, simulated: true };', '   }') -join "`n"
 function New-ProveState {
     @{
         origin = 'https://example-user:example-token@example.com/example-owner/ticketing-app.git'; nodeVersion = 'v22.11.0'; ghAuthExit = 0
@@ -56,6 +69,7 @@ function New-ProveState {
             ok = $true
         }
         compareExit = 0; compareStderr = ''; tags = @(); ancestorExit = 0; packageStatus = 200; configured = 'v1.3.0'; serving = 'v1.3.0'; mutations = 0
+        diff = $normalDiff; diffExit = 0; gitConfig = @{ 'user.name' = 'Example Owner'; 'user.email' = 'example-owner@example.com' }
         prList = @(); assignable = @('copilot-swe-agent'); assignExit = 0; assignRequests = @(); pushes = @(); releaseExit = 0
         refs = @{ 'refs/tags/v1.3.0' = '1111111111111111111111111111111111111111'; 'refs/tags/v1.3.0^{}' = $badSha }
     }
@@ -69,6 +83,11 @@ function global:gh {
     switch -Regex ("$($args[0]) $($args[1])") {
         '^pr view$' { return ($s.pr | ConvertTo-Json -Depth 10 -Compress) }
         '^issue view$' { return ($s.issue | ConvertTo-Json -Depth 10 -Compress) }
+        '^pr diff$' {
+            $global:LASTEXITCODE = $s.diffExit
+            if ($s.diffExit) { return [Management.Automation.ErrorRecord]::new([Exception]::new('HTTP 406: diff too large'), 'gh', 'NotSpecified', $null) }
+            return $s.diff
+        }
         '^repo view$' { return ($s.repo | ConvertTo-Json -Compress) }
         '^auth status$' { $global:LASTEXITCODE = $s.ghAuthExit; return }
         '^pr list$' { return (@($s.prList) | ConvertTo-Json -Depth 5 -Compress -AsArray) }
@@ -103,6 +122,7 @@ function global:node {
         $global:LASTEXITCODE = $s.releaseExit
         if ($s.releaseExit) { return [Management.Automation.ErrorRecord]::new([Exception]::new('The tag already exists. Tags are never moved.'), 'bank', 'NotSpecified', $null) }
         $version = [string]$args[($args.IndexOf('--version') + 1)]
+        $s.tagIdentity = "$env:GIT_AUTHOR_NAME <$env:GIT_COMMITTER_EMAIL>"
         if (-not $dry) { $s.tags += "v$version"; $s.mutations++ }
         return (@{ version = $version; tag = "v$version"; ref = [string]$args[($args.IndexOf('--ref') + 1)]; commit = $mergeSha; dryRun = $dry } | ConvertTo-Json -Compress)
     }
@@ -124,6 +144,7 @@ function global:git {
         }
         'push' { $spec = [string]$rest[-1]; $s.pushes += $spec; $s.mutations++; $s.refs[($spec -split ':', 2)[1]] = ($spec -split ':', 2)[0]; return }
         'fetch' { return }
+        'config' { $key = [string]$rest[-1]; if ($s.gitConfig.ContainsKey($key)) { return $s.gitConfig[$key] }; $global:LASTEXITCODE = 1; return }
         'merge-base' { $global:LASTEXITCODE = $s.ancestorExit; return }
         default { $global:LASTEXITCODE = 99 }
     }
@@ -280,9 +301,9 @@ try {
     $found = @(Find-FridayProvePullRequest -Repository 'example-owner/ticketing-app' -IssueNumber 5 -BaseBranch 'prove-base/1')
     Check ($found.Count -eq 2 -and $found[0] -eq 10 -and $found[1] -eq 9) 'A pull request against a base branch is found by its text, newest first, and #50 is not #5'
     Check (@($global:ProveCalls | Where-Object { $_ -like 'gh pr list*' })[0] -like '*--base prove-base/1 --state all*') 'The search is limited to the lane''s base branch'
-    $source = (Get-RepoText 'scripts/lib/SreFridayProve.psm1') + (Get-RepoText 'scripts/Invoke-FridayProve.ps1')
+    $source = (Get-RepoText 'scripts/lib/SreFridayProve.psm1') + (Get-RepoText 'scripts/lib/SreFridayProveReview.psm1') + (Get-RepoText 'scripts/Invoke-FridayProve.ps1')
     $ghVerbs = @([regex]::Matches($source, "-Tool gh -Arguments @\('(\w+)', '(\w+)'") | ForEach-Object { "$($_.Groups[1].Value) $($_.Groups[2].Value)" } | Select-Object -Unique)
-    Check ($ghVerbs.Count -ge 3 -and @($ghVerbs | Where-Object { $_ -notin 'pr view', 'pr list', 'issue view', 'repo view', 'auth status' }).Count -eq 0) "The code calls gh only to read: $($ghVerbs -join ', ')"
+    Check ($ghVerbs.Count -ge 3 -and @($ghVerbs | Where-Object { $_ -notin 'pr view', 'pr diff', 'pr list', 'issue view', 'repo view', 'auth status' }).Count -eq 0) "The code calls gh only to read: $($ghVerbs -join ', ')"
     Check ($source -notmatch "'merge'|pr merge|issue comment|gh api|--method|-X POST") 'Nothing in the runner or the read-only module merges, comments or calls a write API'
     $assignSource = Get-RepoText 'scripts/lib/SreFridayProveAssign.psm1'
     Check ([regex]::Matches($assignSource, "'--method', '(\w+)'").Count -eq 1 -and $assignSource -match "'--method', 'POST'" -and $assignSource -match '/issues/\$IssueNumber/assignees' -and $assignSource -notmatch "'merge'|pr merge|issue comment|'DELETE'|'PATCH'|'PUT'|--force|'tag'") 'The assign module has one gh write, a POST to the issue''s assignees, and no merge, comment, delete, force push or tag'
@@ -374,7 +395,7 @@ try {
     Check ($evidence -match 'Incident marker: friday-prove v1\.3\.0' -and $evidence -match 'checkout-without-gateway\.test\.js' -and $evidence -match [regex]::Escape($caseName) -and $evidence -match 'v1\.3\.0 \(bad\) \| failed' -and $evidence -match 'refs/pull/7/head \(fix\) \| passed' -and $evidence -match 'opened 9 seconds after the issue') 'It quotes the agent, names the test and cases, shows fail then pass and the hand-off time'
     Check ($evidence -notmatch '000000000099|sre\.azure\.com|This issue was created by|example-token|/subscriptions/' -and $evidence -notmatch '(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}') 'The evidence holds no subscription ID, portal link, footer or credential'
     Check ($result.text -match 'platform footer' -and $evidence -match 'still carries the platform footer') 'Evidence warns that the issue still has the footer with the subscription ID'
-    Check ($evidence.Length -lt 6000 -and @($evidence -split "`n").Count -lt 80) 'The summary stays about one page'
+    Check ($evidence.Length -lt 8000 -and @($evidence -split "`n").Count -lt 100) 'The summary stays about one page'
     $global:ProveState = New-ProveState
     $global:ProveState.pr.statusCheckRollup = @(@{ __typename = 'CheckRun'; name = 'test'; status = 'COMPLETED'; conclusion = 'FAILURE' })
     $null = & $run $checkArgs
@@ -551,7 +572,7 @@ try {
     $request = $global:ProveState.assignRequests[0]
     $agentBody = $request.body['agent_assignment']
     Check ($global:ProveState.assignRequests.Count -eq 1 -and $request.method -ceq 'POST' -and $request.path -ceq '/repos/example-owner/ticketing-app/issues/5/assignees' -and @($request.body['assignees'])[0] -ceq 'copilot-swe-agent[bot]') 'A confirmed Assign makes one POST to the issue''s assignees with the Copilot bot'
-    Check ($agentBody['target_repo'] -ceq 'example-owner/ticketing-app' -and $agentBody['base_branch'] -ceq 'prove-base/1' -and $agentBody['custom_instructions'] -match 'regression test under app/test/regression' -and $agentBody['custom_instructions'] -match 'fault in the application code' -and $agentBody['custom_instructions'].Length -lt 800) 'The assignment sets target_repo, base_branch (the faulty code) and short instructions asking for a code fix and a regression test'
+    Check ($agentBody['target_repo'] -ceq 'example-owner/ticketing-app' -and $agentBody['base_branch'] -ceq 'prove-base/1' -and $agentBody['custom_instructions'] -match 'regression test under app/test/regression' -and $agentBody['custom_instructions'] -match 'fault in the application code' -and $agentBody['custom_instructions'].Length -lt 800 -and $agentBody['custom_instructions'] -match 'Fail closed' -and $agentBody['custom_instructions'] -match 'simulated authorisation that is logged and flagged as simulated, or throw a safe error') 'The assignment sets target_repo, base_branch (the faulty code) and short instructions asking for a code fix and a regression test'
     Check ($agentBody['custom_instructions'] -notmatch '(?i)subscription|tenant|azurewebsites|sre\.azure\.com|[0-9a-f]{8}-[0-9a-f]{4}-' -and $agentBody['custom_instructions'] -notmatch '[`"'']') 'The instructions hold no identifier, quotation mark or apostrophe'
     Check ($result.exit -eq 0 -and $result.text -match 'Copilot is assigned to issue #5' -and (Read-FridayProveAssignment -RepoRoot $fixture)['issue'] -eq 5) 'Assign says Copilot is assigned and records the time for Status'
     $kinds = @($global:ProveCalls | Where-Object { $_ -like 'gh *' } | ForEach-Object { ($_ -split ' ')[1..2] -join ' ' } | Select-Object -Unique)
@@ -617,6 +638,85 @@ try {
     $null = & $run @{ Action = 'Evidence'; IssueNumber = 5 }
     Check (((Get-Content -LiteralPath $evidencePath -Raw) -replace "`r`n", "`n") -match 'That Copilot fixed the code\. On this lane the pull request targets the default branch') 'Evidence on the Rollback lane says plainly that it cannot show a code fix'
 
+    # ---- review: a fix that passes its own test can still fail open ----
+    $found = @(Get-FridayProveReviewFinding -Diff $failOpenDiff)
+    Check ($found.Count -eq 2 -and $found[0].kind -ceq 'removed-throw' -and $found[0].file -ceq 'app/payments.js' -and $found[0].line -eq 5 -and $found[0].text -match 'PAYMENT_GATEWAY_URL is not configured' -and $found[1].kind -ceq 'bare-return' -and $found[1].line -eq 5 -and $found[1].text -ceq 'return;') 'The review flags the live shape: a throw for a missing gateway setting removed and a bare return added, with line numbers, and ignores the test file'
+    Check (@(Get-FridayProveReviewFinding -Diff $normalDiff).Count -eq 0 -and @(Get-FridayProveReviewFinding -Diff '').Count -eq 0 -and @(Get-FridayProveReviewFinding -Diff $null).Count -eq 0) 'The review does not flag a normal fix (the error rewritten, a simulated authorisation returned) or an empty diff'
+    Check (@(Get-FridayProveReviewFinding -Diff ($failOpenDiff -replace "`n", "`r`n")).Count -eq 2) 'The review reads a diff with Windows line endings'
+    $returnOnly = "diff --git a/app/handler.js b/app/handler.js`n--- a/app/handler.js`n+++ b/app/handler.js`n@@ -10,2 +10,3 @@`n   const x = 1;`n+  if (!x) return;`n   done();"
+    $throwOnly = "diff --git a/app/handler.js b/app/handler.js`n--- a/app/handler.js`n+++ b/app/handler.js`n@@ -10,3 +10,3 @@`n   const x = 1;`n-  throw new Error('no');`n+  return { ok: true };`n   done();"
+    $ignored = "diff --git a/app/README.md b/app/README.md`n--- a/app/README.md`n+++ b/app/README.md`n@@ -1,2 +1,2 @@`n-throw it away`n+return;`ndiff --git a/app/handler.js b/app/handler.js`n--- a/app/handler.js`n+++ b/app/handler.js`n@@ -1,2 +1,2 @@`n-// throw is documented here`n+// return;`n keep();"
+    Check (@(Get-FridayProveReviewFinding -Diff $returnOnly)[0].kind -ceq 'bare-return' -and @(Get-FridayProveReviewFinding -Diff $throwOnly)[0].kind -ceq 'removed-throw' -and @(Get-FridayProveReviewFinding -Diff $throwOnly).Count -eq 1) 'A bare return alone, and a removed throw alone, are each flagged'
+    Check (@(Get-FridayProveReviewFinding -Diff $ignored).Count -eq 0) 'Comments and documentation are not flagged'
+    $reviewFail = Get-FridayProveReview -Diff $failOpenDiff
+    $reviewNormal = Get-FridayProveReview -Diff $normalDiff
+    $reviewAlone = Get-FridayProveReview -Diff $returnOnly
+    Check ($reviewFail.ran -and $reviewFail.suspicious -and $reviewFail.failOpenShape -and $reviewNormal.ran -and -not $reviewNormal.suspicious -and $reviewAlone.suspicious -and -not $reviewAlone.failOpenShape -and -not (Get-FridayProveReview -Diff '' -Problem 'gh failed').ran) 'The review record says whether it ran, whether it flagged anything and whether both halves of the fail-open shape are there'
+
+    $global:ProveState = New-FixState
+    $global:ProveState.diff = $failOpenDiff
+    $global:ProveCalls.Clear()
+    $result = & $run $fixCheck
+    $record = Get-Content -LiteralPath $recordPath -Raw | ConvertFrom-Json -AsHashtable
+    Check ($result.exit -eq 0 -and $record.passed -and $result.text -match 'PROVEN: the pull request fixes the code' -and $result.text -match 'REVIEW THIS FIX BEFORE YOU MERGE' -and $result.text -match 'app/payments\.js:5 removes a throw' -and $result.text -match 'app/payments\.js:5 adds a bare return' -and $result.text -match 'without payment authorisation' -and $result.text -match 'read the flagged lines above') 'A fail-open fix still passes the fail-then-pass proof, and Check prints REVIEW THIS FIX BEFORE YOU MERGE with the lines'
+    Check ($record.review.ran -and $record.review.suspicious -and $record.review.failOpenShape -and @($record.review.findings).Count -eq 2) 'The review is recorded with the Check'
+    Check (@($global:ProveCalls | Where-Object { $_ -like 'gh pr diff 7 --repo example-owner/ticketing-app' }).Count -eq 1 -and (& $writes) -eq 0) 'The diff is read with gh pr diff, once, and nothing is written'
+    $null = & $run @{ Action = 'Evidence'; IssueNumber = 5 }
+    $flaggedEvidence = (Get-Content -LiteralPath $evidencePath -Raw) -replace "`r`n", "`n"
+    Check ($flaggedEvidence -match '\*\*PROVEN\.\*\*' -and $flaggedEvidence.IndexOf('REVIEW THIS FIX BEFORE YOU MERGE') -gt 0 -and $flaggedEvidence.IndexOf('REVIEW THIS FIX BEFORE YOU MERGE') -lt $flaggedEvidence.IndexOf('## 1. The incident') -and $flaggedEvidence -match '> - app/payments\.js:5 removes a throw' -and $flaggedEvidence -match '> - app/payments\.js:5 adds a bare return') 'The evidence stays PROVEN and carries the warning and the flagged lines above the incident'
+    Check ($flaggedEvidence -match '## 8\. Review' -and $flaggedEvidence -match 'Automatic review: \*\*flagged\*\*' -and $flaggedEvidence -match 'What a human checks before merging' -and $flaggedEvidence -match 'It fails closed' -and $flaggedEvidence -match 'asserts that safe behaviour') 'The evidence has a Review section listing what a human should look for'
+    $global:ProveState = New-FixState; $global:ProveState.diff = $failOpenDiff
+    $null = & $run $fixCheck; $global:ProveState.pr.state = 'MERGED'; $global:ProveState.pr.mergeCommit = @{ oid = $mergeSha }
+    $result = & $run ($fixPromote + @{ WhatIf = $true })
+    Check ($result.text -match 'flagged this fix for review' -and $result.exit -eq 0) 'Promote reminds you when the last Check flagged the fix, and still previews'
+
+    $global:ProveState = New-FixState
+    $null = & $run $fixCheck
+    $null = & $run @{ Action = 'Evidence'; IssueNumber = 5 }
+    $cleanEvidence = (Get-Content -LiteralPath $evidencePath -Raw) -replace "`r`n", "`n"
+    $cleanRecord = Get-Content -LiteralPath $recordPath -Raw | ConvertFrom-Json -AsHashtable
+    Check ($cleanEvidence -notmatch 'REVIEW THIS FIX BEFORE YOU MERGE' -and $cleanEvidence -match 'Automatic review: nothing matched\. That is a pattern match, not a review' -and $cleanEvidence -match '## 8\. Review' -and -not $cleanRecord.review.suspicious) 'A normal fix carries no warning, and the Review section still says to read the change'
+    $global:ProveState = New-FixState; $global:ProveState.diffExit = 1
+    $result = & $run $fixCheck
+    $unreadRecord = Get-Content -LiteralPath $recordPath -Raw | ConvertFrom-Json -AsHashtable
+    Check ($result.exit -eq 0 -and $result.text -match 'automatic review did not run \(the diff could not be read: HTTP 406' -and -not $unreadRecord.review.ran -and $unreadRecord.passed) 'When the diff cannot be read the Check still passes and says the review did not run'
+    $null = & $run @{ Action = 'Evidence' }
+    Check (((Get-Content -LiteralPath $evidencePath -Raw) -replace "`r`n", "`n") -match 'Automatic review: did not run \(the diff could not be read') 'The evidence says the review did not run'
+
+    # ---- git identity for the processes that tag a release ----
+    $reviewSource = Get-RepoText 'scripts/lib/SreFridayProveReview.psm1'
+    Check ($reviewSource -notmatch "--global|--system|--local|--add|--unset|'config', '[a-z]" -and $reviewSource -match "'config', '--get'") 'The identity code only reads git configuration; it never writes any'
+    $global:ProveState = New-FixState
+    $fromConfig = Get-FridayProveGitIdentity -AppClone $clone
+    Check ($fromConfig.source -ceq 'your git configuration' -and $fromConfig.name -ceq 'Example Owner' -and $fromConfig.set.Count -eq 4 -and -not $fromConfig.placeholder) 'A machine with a git identity uses it, and sets all four variables for the run'
+    $global:ProveState.gitConfig = @{}
+    $fromPlaceholder = Get-FridayProveGitIdentity -AppClone $clone
+    Check ($fromPlaceholder.placeholder -and $fromPlaceholder.email -ceq 'friday-prove-demo@noreply.example.invalid' -and $fromPlaceholder.name -ceq 'Friday prove demo' -and $fromPlaceholder.source -match 'no git identity is configured') 'A machine with no git identity gets a placeholder noreply identity'
+    [Environment]::SetEnvironmentVariable('GIT_AUTHOR_NAME', 'Env Person'); [Environment]::SetEnvironmentVariable('GIT_AUTHOR_EMAIL', 'env-person@example.com')
+    $fromEnvironment = Get-FridayProveGitIdentity -AppClone $clone
+    Check ($fromEnvironment.name -ceq 'Env Person' -and $fromEnvironment.source -match 'GIT_AUTHOR_NAME' -and -not $fromEnvironment.set.Contains('GIT_AUTHOR_NAME') -and $fromEnvironment.set['GIT_COMMITTER_EMAIL'] -ceq 'env-person@example.com') 'Variables already set win, and only the missing ones are filled in'
+    foreach ($name in $identityNames) { [Environment]::SetEnvironmentVariable($name, $null) }
+
+    $global:ProveState = New-FixState; $global:ProveState.gitConfig = @{}
+    $null = & $run $fixCheck
+    $global:ProveState.pr.state = 'MERGED'; $global:ProveState.pr.mergeCommit = @{ oid = $mergeSha }; $global:ProveCalls.Clear()
+    $result = & $run ($fixPromote + @{ ConfirmPromotion = $true })
+    Check ($result.exit -eq 0 -and $global:ProveState.tagIdentity -ceq 'Friday prove demo <friday-prove-demo@noreply.example.invalid>' -and $result.text -match 'Git identity for tags and commits in this run: Friday prove demo.*from a placeholder noreply identity' -and $result.text -match 'no git configuration was changed') 'Promote on a machine with no git identity tags with the placeholder, through the environment, and says so'
+    Check (@($identityNames | Where-Object { [Environment]::GetEnvironmentVariable($_) }).Count -eq 0 -and @($global:ProveCalls | Where-Object { $_ -like 'git*config*' -and $_ -notlike '*config --get*' }).Count -eq 0) 'The variables are gone after the run and no git configuration was written'
+    $global:ProveState = New-FixState
+    $null = & $run $fixCheck
+    $global:ProveState.pr.state = 'MERGED'; $global:ProveState.pr.mergeCommit = @{ oid = $mergeSha }
+    $result = & $run ($fixPromote + @{ ConfirmPromotion = $true })
+    Check ($global:ProveState.tagIdentity -ceq 'Example Owner <example-owner@example.com>' -and $result.text -match 'from your git configuration') 'Promote uses the owner''s git identity when there is one, and says so'
+    $global:ProveState = New-FixState; $global:ProveState.gitConfig = @{}; $global:ProveState.releaseExit = 1
+    $null = & $run $fixCheck
+    $global:ProveState.pr.state = 'MERGED'; $global:ProveState.pr.mergeCommit = @{ oid = $mergeSha }
+    Throws { & $runner -SkinPath $skinPath @fixPromote -ConfirmPromotion } 'release failed' 'A failed tag is still reported'
+    Check (@($identityNames | Where-Object { [Environment]::GetEnvironmentVariable($_) }).Count -eq 0) 'The variables are put back even when the tag fails'
+    $global:ProveState = New-ProveState; $global:ProveState.gitConfig = @{}
+    $result = & $run @{ Action = 'Prepare'; AppClone = $clone; ConfirmGitHubWrite = $true }
+    Check ($result.text -match 'Git identity for tags and commits in this run: Friday prove demo' -and $result.text -match 'Created prove-base/1' -and @($identityNames | Where-Object { [Environment]::GetEnvironmentVariable($_) }).Count -eq 0) 'Prepare says which identity it ran with and leaves no variables behind'
+
     # Promote on the RollbackFix lane tags the fix release from the base branch
     $prepareFix = { $global:ProveState = New-FixState; $null = & $run $fixCheck; $global:ProveCalls.Clear(); $global:ProveState.pr.state = 'MERGED'; $global:ProveState.pr.mergeCommit = @{ oid = $mergeSha } }
     & $prepareFix
@@ -675,11 +775,13 @@ try {
     $skill = $handoff[0].content
     Check ($skill -match 'Every GitHub write needs a person''s approval' -and $skill -match 'one CreateGithubIssue call, the approval card' -and $skill -match 'no pull request tool and no GitHub credential') 'The skill keeps GitHub writes behind approval and says the agent has no pull request tool or credential'
     Check ($skill -match 'Leave the assignee empty' -and $skill -match 'Assign copilot yourself only if the person asks you to' -and $skill -match 'do not guess one' -and $skill -match 'say that no one is assigned yet' -and $skill -match 'do not try to assign, open, review, approve or merge' -and $config.instructions['friday-prove'] -match 'leave the assignee empty') 'The agent leaves the issue unassigned, never assigns Copilot unless asked, and does not guess a login: a person assigns Copilot with the script that sets the branch'
-    Check ($skill -match 'permanent fix in the application code, not only a test' -and $skill -match 'A test without a code fix is not what is being asked for') 'The issue asks for a code fix as well as a test'
+    Check ($skill -match 'Fix the application code, not only a test' -and $skill -match 'A test without a code fix is not what is being asked for') 'The issue asks for a code fix as well as a test'
     Check ($skill -match 'app/test/regression/<short-incident-name>\.test\.js' -and $skill -match 'must each fail on' -and $skill -match 'Suspected cause' -and $skill -match 'Top application frame' -and $skill -match 'bank-run/N') 'The issue asks for a permanent fix with a regression test in app/test/regression, the failing cases, the evidence and the suspected file and line'
     Check ($skill -match 'Under 2,000 characters' -and $skill -match 'at most 20 backticks' -and $skill -match 'not the alert instance ID') 'The skill states the size limit and does not use the alert instance ID as the marker'
     Check ($skill -match 'Do not propose this until a person tells you' -and $skill -match 'Never propose this in the same turn as the issue' -and $skill -match 'example-owner/ticketing-app' -and $skill -match 'WEBSITE_RUN_FROM_PACKAGE=https://github\.com/example-owner/ticketing-app/releases/download/<tag>') 'The promotion card waits for the evidence and is pinned to the one repository and one setting'
     Check ($skill -notmatch '(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|/subscriptions/|azurewebsites|sre\.azure\.com' -or $skill -match 'Never write a subscription') 'The skill carries no identifier of its own'
+    Check ($skill -match 'The fix must fail closed' -and $skill -match 'Fail closed: a missing payment gateway setting must never let an order complete without payment authorisation' -and $skill -match 'Do not return early or skip it' -and $skill -match 'explicit simulated authorisation, logged and flagged as simulated' -and $skill -match 'else throw a safe error' -and $skill -match 'flagged simulated or an error, never a plain success') 'The issue tells Copilot to fail closed: no early return, an explicit flagged simulated authorisation or a safe error, and a test case that asserts it'
+    Check ($skill -match 'all four of these' -and $skill -match 'read the change and it fails closed' -and $config.instructions['friday-prove'] -match 'fails closed' -and $config.instructions['friday-prove'] -match 'read the change') 'The agent proposes the promotion only after a person says they read the change and it fails closed'
     $template = Get-FridayProveHandoffTemplate -RepoRoot $root
     Check (@(Test-FridayProveHandoffTemplate -Template $template).Count -eq 0) 'The issue body template passes its own size and content checks'
     $filled = [regex]::Replace($template, '<[^<>\n]+>', { param($m) 'x' * 30 })
@@ -708,7 +810,7 @@ try {
     }
 
     # ---- house rules for everything this depth owns ----
-    $owned = @('scripts/Invoke-FridayProve.ps1', 'scripts/lib/SreFridayProve.psm1', 'tests/Test-FridayProve.ps1', 'docs/friday-prove.md', 'config/runsheet/friday-prove.md', 'config/acts/friday-prove/README.md', 'config/acts/friday-prove/instructions.txt', 'config/acts/friday-prove/skills/friday-prove-handoff.md')
+    $owned = @('scripts/Invoke-FridayProve.ps1', 'scripts/lib/SreFridayProve.psm1', 'scripts/lib/SreFridayProveReview.psm1', 'tests/Test-FridayProve.ps1', 'docs/friday-prove.md', 'config/runsheet/friday-prove.md', 'config/acts/friday-prove/README.md', 'config/acts/friday-prove/instructions.txt', 'config/acts/friday-prove/skills/friday-prove-handoff.md')
     $emDash = [string][char]0x2014
     foreach ($path in $owned) {
         $text = Get-RepoText $path
@@ -722,5 +824,6 @@ try {
     Remove-Item Function:\az -ErrorAction SilentlyContinue
     if ($previousAz) { Set-Item Function:\az -Value $previousAz.ScriptBlock }
     Remove-Variable -Scope Global -Name ProveCalls, ProveState -ErrorAction SilentlyContinue
+    foreach ($name in $identityNames) { [Environment]::SetEnvironmentVariable($name, $previousIdentity[$name]) }
     foreach ($path in $temps) { Remove-Item -LiteralPath $path -Recurse -Force -ErrorAction SilentlyContinue }
 }
