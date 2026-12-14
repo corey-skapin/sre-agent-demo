@@ -282,6 +282,7 @@ Proven elsewhere in this repository and the app repository:
 
 Not proven until a live re-run, so rehearse before you present:
 
+- **Not run in the 14 December 2026 window.** The fail-closed lane needs the agent's GitHub connection, and the agent's GitHub sign-in failed 7 times in 4 hours with a service-side platform error (see [GitHub sign-in fails with Service unavailable](t12-friday-release.md#troubleshooting)). Nothing about the fail-closed instruction, the review heuristic or the identity fallback was exercised against the live agent.
 - **That the fail-closed instruction changes what Copilot writes.** The issue body, the assignment's `custom_instructions` and the skill now ask for a fix that fails closed, and offline tests check the wording. Whether Copilot then produces a safe fix, and which of the two safe shapes it picks, is unknown. Expect either, and read the change either way.
 - **That the review heuristic flags a real Copilot diff.** It is tested against the shape from the live run and a normal diff. Its false positives and misses on other diffs are unknown, and it does not catch a fail-open fix written another way.
 - That a fix which throws (rather than simulating) is accepted as a demo: checkout would then keep failing after the fix release is in service, so the alert would not clear. The issue prefers the simulated authorisation for that reason.
