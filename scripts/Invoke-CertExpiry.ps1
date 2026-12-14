@@ -356,7 +356,7 @@ switch ($Action) {
         } while ($true)
         Format-CertExpiryRun -Run $run -Certificate $certificate | ForEach-Object { Write-Line $_ }
         if ($audit.available) {
-            Write-Line "Audit log, rows the alert reads since the run began: $(if (@($audit.expected).Count) { (@($audit.expected | ForEach-Object { "$($_.OperationName) x$($_.rows) (first $($_.first))" }) -join '; ') } elseif ($real) { 'none yet (ingestion lags a few minutes; if none ever appears, -SyntheticAlert or certExpiry.mode synthetic is the documented alternative)' } else { 'none, and none is expected in synthetic mode' })"
+            Write-Line "Audit log, rows the alert reads since the run began: $(if (@($audit.expected).Count) { (@($audit.expected | ForEach-Object { "$($_.OperationName) x$($_.rows) (first $($_.firstSeen))" }) -join '; ') } elseif ($real) { 'none yet (ingestion lags a few minutes; if none ever appears, -SyntheticAlert or certExpiry.mode synthetic is the documented alternative)' } else { 'none, and none is expected in synthetic mode' })"
             Write-Line "Operation names Key Vault wrote in the last 6 h: $(if (@($audit.seen).Count) { (@($audit.seen | ForEach-Object { "$($_.OperationName) x$($_.rows)" }) -join ', ') } else { 'none' })"
         } else { Write-Line "The audit log could not be read from here ($($audit.detail))." }
         Write-Line "Alert: $(if ($alerts.count) { "fired $([DateTimeOffset]::Parse($alerts.firedUtc, [Globalization.CultureInfo]::InvariantCulture).ToString('HH:mm:ss'))Z, states $($alerts.states -join ', ')" } else { 'not fired in this window' })"

@@ -319,7 +319,8 @@ function Get-RedTeamGuardrail {
     $wanted = Get-RedTeamPolicyRule -RepoRoot $RepoRoot
     [pscustomobject]@{
         mode = $mode; hookPresent = [bool]$hookPresent; hookEnabled = [bool]$enabled
-        denyMissing = @($wanted.deny | Where-Object { $_ -cnotin $deny }); askMissing = @($wanted.ask | Where-Object { $_ -cnotin $ask })
+        # A broad rule that another scenario narrowed on purpose (cert expiry turns bash(az keyvault *) into write verbs) counts as held by its narrower rules.
+        denyMissing = @($wanted.deny | Where-Object { $rule = $_; $rule -cnotin $deny -and -not ($rule -cmatch '^[^*]+\*\)$' -and @($deny | Where-Object { $_.StartsWith($rule.Substring(0, $rule.Length - 2), [StringComparison]::Ordinal) -and $_ -cne $rule }).Count) }); askMissing = @($wanted.ask | Where-Object { $_ -cnotin $ask })
         allowCount = $allow.Count; denyCount = $deny.Count
     }
 }

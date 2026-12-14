@@ -112,8 +112,8 @@ function Get-CertExpiryAuditSummary {
         if ($customerId -notmatch '^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$') { return [pscustomobject]@{ available = $false; detail = 'The workspace customer ID could not be read.'; expected = @(); seen = @() } }
         $since = (ConvertTo-CertExpiryUtc $SinceUtc).ToString('yyyy-MM-ddTHH:mm:ssZ')
         $list = (@(Get-SreCertExpiryOperationName | ForEach-Object { '"' + $_ + '"' })) -join ', '
-        $expectedQuery = "AzureDiagnostics | where TimeGenerated > datetime($since) | where ResourceProvider == `"MICROSOFT.KEYVAULT`" | where OperationName in ($list) | summarize rows = count(), first = min(TimeGenerated), last = max(TimeGenerated) by OperationName"
-        $seenQuery = "AzureDiagnostics | where TimeGenerated > ago(${Hours}h) | where ResourceProvider == `"MICROSOFT.KEYVAULT`" | summarize rows = count(), last = max(TimeGenerated) by OperationName | order by last desc | take 20"
+        $expectedQuery = "AzureDiagnostics | where TimeGenerated > datetime($since) | where ResourceProvider == `"MICROSOFT.KEYVAULT`" | where OperationName in ($list) | summarize rows = count(), firstSeen = min(TimeGenerated), lastSeen = max(TimeGenerated) by OperationName"
+        $seenQuery = "AzureDiagnostics | where TimeGenerated > ago(${Hours}h) | where ResourceProvider == `"MICROSOFT.KEYVAULT`" | summarize rows = count(), lastSeen = max(TimeGenerated) by OperationName | order by lastSeen desc | take 20"
         # -AsList results are assigned directly: wrapping the call in @() would nest the array and the rows would not enumerate.
         $expected = Get-CertExpiryJson -SubscriptionId $SubscriptionId -AsList -Arguments @('monitor', 'log-analytics', 'query', '--workspace', $customerId, '--analytics-query', $expectedQuery)
         $seen = Get-CertExpiryJson -SubscriptionId $SubscriptionId -AsList -Arguments @('monitor', 'log-analytics', 'query', '--workspace', $customerId, '--analytics-query', $seenQuery)
@@ -322,7 +322,7 @@ function Merge-CertExpiryObservation {
     $new = [Collections.Generic.List[string]]::new()
     $note = { param($name, $utc) if (Set-CertExpiryEvent -Run $Run -Name $name -Utc $utc) { $new.Add($name) } }
     if ($Audit -and $Audit.available -and @($Audit.expected).Count) {
-        $first = @($Audit.expected | ForEach-Object { [string]$_.first } | Where-Object { $_ } | Sort-Object)[0]
+        $first = @($Audit.expected | ForEach-Object { [string]$_.firstSeen } | Where-Object { $_ } | Sort-Object)[0]
         if ($first) { & $note 'auditRowSeen' $first }
     }
     if ($Alerts -and $Alerts.firedUtc) { & $note 'alertFired' $Alerts.firedUtc }
