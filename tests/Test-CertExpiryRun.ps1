@@ -364,7 +364,7 @@ try {
     Check (-not (Get-CertExpiryVerification -Messages @(& $agentMessage 'Old message' -30) -RotatedUtc ([DateTime]::UtcNow.ToString('o'))).posted) 'A message from before Rotate is not a verification'
     $run = New-CertExpiryRun -Names $names
     $thread = [pscustomobject]@{ id = 't1'; createdUtc = [DateTime]::UtcNow.AddMinutes(1).ToString('o') }
-    $new = Merge-CertExpiryObservation -Run $run -Audit ([pscustomobject]@{ available = $true; expected = @(@{ OperationName = 'CertificateNewVersionCreatedEventGridNotification'; rows = 1; first = [DateTime]::UtcNow.AddMinutes(0.5).ToString('o') }) }) -Alerts ([pscustomobject]@{ firedUtc = [DateTime]::UtcNow.AddMinutes(0.8).ToString('o'); resolvedUtc = $null }) -Thread $thread -Messages @(& $agentMessage 'x' 2)
+    $new = Merge-CertExpiryObservation -Run $run -Audit ([pscustomobject]@{ available = $true; expected = @(@{ OperationName = 'CertificateNewVersionCreatedEventGridNotification'; rows = 1; firstSeen = [DateTime]::UtcNow.AddMinutes(0.5).ToString('o') }) }) -Alerts ([pscustomobject]@{ firedUtc = [DateTime]::UtcNow.AddMinutes(0.8).ToString('o'); resolvedUtc = $null }) -Thread $thread -Messages @(& $agentMessage 'x' 2)
     Check (($new -join ',') -ceq 'auditRowSeen,alertFired,threadCreated,firstAgentMessage' -and $run.threadId -ceq 't1') 'The run record notes the audit row, the alert, the thread and the first agent message, each once'
     Check (@(Merge-CertExpiryObservation -Run $run -Audit $null -Alerts $null -Thread $thread -Messages @()).Count -eq 0) 'Seeing them again adds nothing'
 
@@ -468,8 +468,8 @@ try {
     Throws { & $runRunner 'Start' } 'already in progress' 'A second Start while a run is recorded is refused'
 
     # Status: the audit rows, the alert, the thread, the assessment
-    $global:CertState.auditExpected = @(@{ OperationName = 'CertificateNewVersionCreatedEventGridNotification'; rows = 1; first = [DateTime]::UtcNow.AddMinutes(-1).ToString('o'); last = [DateTime]::UtcNow.ToString('o') })
-    $global:CertState.auditSeen = @(@{ OperationName = 'CertificateNewVersionCreatedEventGridNotification'; rows = 1; last = [DateTime]::UtcNow.ToString('o') }, @{ OperationName = 'VaultGet'; rows = 4; last = [DateTime]::UtcNow.ToString('o') })
+    $global:CertState.auditExpected = @(@{ OperationName = 'CertificateNewVersionCreatedEventGridNotification'; rows = 1; firstSeen = [DateTime]::UtcNow.AddMinutes(-1).ToString('o'); lastSeen = [DateTime]::UtcNow.ToString('o') })
+    $global:CertState.auditSeen = @(@{ OperationName = 'CertificateNewVersionCreatedEventGridNotification'; rows = 1; lastSeen = [DateTime]::UtcNow.ToString('o') }, @{ OperationName = 'VaultGet'; rows = 4; lastSeen = [DateTime]::UtcNow.ToString('o') })
     $global:CertState.alerts = @(@{ properties = @{ essentials = @{ alertRule = "/x/$($names.alertName)"; startDateTime = [DateTime]::UtcNow.AddSeconds(30).ToString('o'); monitorCondition = 'Fired'; alertState = 'New' } } })
     $global:CertState.threads.Add((& $newThread 'thread-welcome' 'Welcome to your SRE agent' -600))
     $global:CertState.threads.Add((& $newThread 'thread-cert' "$($names.alertName) fired" 1))
