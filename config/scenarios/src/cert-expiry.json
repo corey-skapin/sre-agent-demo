@@ -7,18 +7,18 @@
     "CERTEXP"
   ],
   "status": {
-    "state": "to-build",
-    "summary": "Built offline and not yet tested live, so it stays to build. A certificate in Key Vault is a few days from expiry; an alert fires, the agent scans the web app for what depends on the certificate, picks the SOP path and gives the operator numbered steps with rollout, verification and back-out. It is operator steps, not automatic rotation: the agent never reads certificate contents and never writes to the vault. It has two modes, chosen by `auto` from whether the vault can be reached. Synthetic: no certificate and no vault data-plane call; the alert reads a constructed row labelled synthetic demo input, and the agent says it could not verify the certificate and offers both SOP paths. Synthetic is the default in the tenant of the first live spike, because a tenant policy there forces Key Vault public network access off: an import failed with ForbiddenByConnection and the agent could not read certificate metadata. Real: where the vault is reachable, a certificate is imported and the alert reads the vault's audit log; it is unproven because no reachable vault has been tried. Not tested: the whole run from alert to verification in either mode. Unverified: that a log alert accepts the table-less synthetic query and fires on it, that Key Vault writes the audit operation names the real alert reads, and that the agent's read-only role works for its Azure CLI reads. Adds two grants, Key Vault Reader for the agent and Key Vault Secrets User for the web app, both on the one vault, awaiting your decision.",
+    "state": "existing",
+    "summary": "Built and tested live in synthetic mode; real mode is not tested. A certificate in Key Vault is a few days from expiry; an alert fires, the agent scans the web app for what depends on the certificate, picks the SOP path or offers both and gives the operator numbered steps with rollout, verification and back-out. It is operator steps, not automatic rotation: the agent never reads certificate contents and never writes to the vault. It has two modes, chosen by `auto` from whether the vault can be reached. Synthetic: no certificate and no vault data-plane call; the alert reads a constructed row labelled synthetic demo input. This is the mode of the live test, because a tenant policy there forces Key Vault public network access off (an import failed with ForbiddenByConnection). The alert fired about 7 minutes after the rule was turned on, the agent's thread followed within a minute, and the agent gave the runbook from your SOP, named the certificate and vault, said it could not read the certificate (it did not claim to), offered SOP path A and B, found the web app's versionless reference, raised no card and wrote nothing. After the rotate step the alert resolved about 15 minutes later and the reset left the rule clean. Real: a certificate is imported where the vault is reachable and the alert reads the vault's audit log; it is not tested. Known limit: the agent's own Azure CLI read tool refused every `az keyvault` command (Unsupported subcommands: keyvault), so even where the vault is reachable the agent cannot read its metadata that way; expect the same unverified-issuer answer in both modes until that changes. Not tested: real mode, the agent's verification message after the rotate, and the optional GitHub issue. Adds two grants, Key Vault Reader for the agent and Key Vault Secrets User for the web app, both on the one vault, awaiting your decision; the Reader grant does not help while the read tool refuses Key Vault.",
     "preview": false,
     "newInV2": true
   },
   "value": {
-    "shows": "A certificate close to expiry that nobody was watching. An alert wakes the agent, which scans the web app for what depends on the certificate, picks the right path of your SOP and gives the operator the exact steps in order, with rollout, verification and back-out. The operator rotates with one command and asks the agent to verify. In real mode the agent reads the certificate's metadata; where the vault cannot be reached, the input to the alert is a constructed row and the agent says it could not verify the certificate and offers both SOP paths. There is no Review card in the main path, on purpose.",
+    "shows": "A certificate close to expiry that nobody was watching. An alert wakes the agent, which scans the web app for what depends on the certificate, picks the right path of your SOP (or offers both when it cannot read the issuer) and gives the operator the exact steps in order, with rollout, verification and back-out. The operator rotates with one command and asks the agent to verify. The agent tries to read the certificate's metadata, but its Azure CLI read tool refused Key Vault in the live test, so it says it could not verify the certificate and offers both SOP paths; in synthetic mode the input to the alert is a constructed row. There is no Review card in the main path, on purpose.",
     "proves": [
       "The agent finds an expiry from a signal, not from a question, and names the certificate, the vault and the days left.",
-      "It follows your own procedure: the decision tree in the SOP picks the path from the certificate's issuer.",
-      "It is read-only by construction: a metadata role, no secret access and a tool policy that denies vault writes.",
-      "It says what it could not check, and it verifies the rotation afterwards instead of assuming it worked."
+      "It follows your own procedure: the decision tree in the SOP picks the path from the certificate's issuer, or it offers both paths and asks when it cannot read the issuer.",
+      "It is read-only by construction: no vault write and no secret access, and a tool policy that denies vault writes.",
+      "It says what it could not check, and it never claims to have read a certificate it could not read."
     ],
     "impressive": [
       {
@@ -27,7 +27,7 @@
       },
       {
         "test": "safe-by-construction",
-        "how": "It cannot write to the vault and never reads certificate contents (in real mode it reads metadata only): it hands a person the steps."
+        "how": "It cannot write to the vault and never reads certificate contents: it hands a person the steps."
       },
       {
         "test": "lands-where-people-work",
@@ -35,15 +35,15 @@
       }
     ],
     "canClaim": [
-      "(Once built and run) An alert woke the agent, which gave the operator the certificate, the days left and the SOP steps, and verified what it could after the rotation, with no write to the vault.",
-      "(Once run in synthetic mode) The agent said it could not verify the certificate because the vault was not reachable, and did not claim otherwise."
+      "An alert woke the agent, which gave the operator the SOP steps, the web app that depends on the certificate and what it could not check, with no card and no write to the vault (tested live in synthetic mode).",
+      "In synthetic mode the agent said it could not verify the certificate and did not claim otherwise."
     ],
     "mustNotClaim": [
-      "That it works today: it is not built and has not run live.",
+      "That it reads certificate metadata: its Azure CLI read tool refused every Key Vault command in the live test.",
       "That it rotates certificates. It never does: it is operator steps, and automatic rotation is a later depth.",
       "That it found every dependent: it scans one web app and says so.",
       "That a synthetic run showed a real certificate or the audit-log path: the input row is constructed, and the alert says synthetic demo input.",
-      "That real mode works: it needs a vault whose data plane can be reached, and has not run."
+      "That real mode works: it is not tested, and needs a vault whose data plane can be reached."
     ],
     "realWorld": "Expired certificates are a well-known cause of outages, and Key Vault can raise near-expiry events for them. This scenario shows the agent turning that signal into a checked, ordered procedure for the person on call."
   },
@@ -102,8 +102,8 @@
     "previewFeatures": []
   },
   "run": {
-    "buildTime": "Not measured. Size M.",
-    "runTime": "Planned at about 12 minutes; not measured.",
+    "buildTime": "Prepare took about 3.5 minutes and Start about 2 minutes in the live test (synthetic mode). Size M.",
+    "runTime": "About 7 minutes from the rule going on to the agent's thread, then the brief; the alert resolves about 15 minutes after the rotate step. Synthetic mode only; real mode is not measured.",
     "approveClicks": "0 in the main path (no Review card), plus 1 for the optional GitHub issue.",
     "humanSteps": [
       "Real mode only: give yourself the Key Vault Certificates Officer role on the vault.",
@@ -111,7 +111,7 @@
       "Optionally click Approve on the GitHub issue card, then delete the issue's footer and first revision by hand."
     ],
     "cost": "A vault, a diagnostic setting and two alert rules add small charges, and the agent is billed per hour while it exists. Estimate only.",
-    "resetTime": "Not measured."
+    "resetTime": "Reset left the rule off with its own query in the live test (synthetic mode); not timed."
   },
   "steps": [
     {
@@ -119,43 +119,43 @@
       "lane": "you",
       "title": "Prepare the vault and the web app",
       "detail": "Deploy the vault, the audit diagnostics and the alert with the ticketing workload, then run Prepare: it chooses the mode (real only if the vault allows public access and its data plane can be reached; otherwise synthetic), checks both new grants are on the vault and wires the web app to the vault with a versionless Key Vault reference. In real mode, give yourself the operator role.",
-      "evidence": "not-built",
-      "timing": "Not built"
+            "evidence": "measured",
+            "timing": "About 3.5 minutes (synthetic mode)"
     },
     {
       "id": "start",
       "lane": "you",
       "title": "Start: import a certificate that expires in five days, or feed the alert a constructed row",
       "detail": "Real mode: a script makes a real self-signed certificate with .NET, imports it into the vault and deletes the file at once. Synthetic mode: no certificate and no vault data-plane call; the spare alert rule is turned on with a row about five days from expiry, labelled synthetic demo input. This is the trigger. Nothing is sent to the agent.",
-      "evidence": "not-built",
-      "timing": "Not built",
+            "evidence": "measured",
+            "timing": "About 2 minutes (synthetic mode)",
       "value": "An expiry nobody was watching."
     },
     {
       "id": "row",
       "lane": "trigger",
       "title": "The alert's input",
-      "detail": "Real mode: Key Vault writes an audit row for the new version, with the expiry, to the ticketing workspace; whether it writes the two operation names the alert reads, and how long after the import, is not yet known. Synthetic mode: the rule's own query constructs the row each time it evaluates.",
-      "evidence": "not-built",
-      "timing": "Not built",
-      "risk": "Unverified: the operation names and the delay."
+      "detail": "Real mode: Key Vault writes an audit row for the new version, with the expiry, to the ticketing workspace; whether it writes the two operation names the alert reads, and how long after the import,       is not yet known. Synthetic mode: the rule's own query constructs the row each time it evaluates. A table-less print query in a log alert rule fired and later resolved in the live test.",
+            "evidence": "measured",
+            "timing": "Synthetic row: evaluated by the rule itself. Real mode: not tested",
+            "risk": "Real mode: the operation names and the delay are unverified."
     },
     {
       "id": "alert",
       "lane": "trigger",
       "title": "The certificate expiry alert fires",
       "detail": "A log alert reads the audit rows (real mode) or its constructed row (synthetic mode), keeps certificates with seven days or fewer left and splits by vault and certificate, so the alert carries both. In synthetic mode its description says synthetic demo input.",
-      "evidence": "not-built",
-      "timing": "Not built"
+            "evidence": "measured",
+            "timing": "About 6m44s after the rule went on (synthetic mode)"
     },
     {
       "id": "brief",
       "lane": "agent",
       "title": "The agent writes the operator brief",
-      "detail": "It reads the certificate's metadata where it can, scans the web app for Key Vault references to it, picks the SOP path from the issuer and writes numbered steps: signing request, merge, rollout, verification, back-out. Where the vault is not reachable it says it could not verify the issuer or the versions, takes the issuer type from the SOP's inventory or asks, and offers both paths. It says what it could not check.",
+      "detail": "It tries to read the certificate's metadata, but its Azure CLI read tool refused every Key Vault command in the live test, so it said it could not verify the certificate. It scans the web app for Key Vault references to it (this worked and found the versionless reference), picks the SOP path from the issuer where it knows it, and writes numbered steps: signing request, merge, rollout, verification, back-out. Where it cannot read the vault it says it could not verify the issuer or the versions, takes the issuer type from the SOP's inventory or asks, and offers both paths. It says what it could not check.",
       "onScreen": "The certificate, the vault, the days left, the SOP path and the steps.",
-      "evidence": "not-built",
-      "timing": "Not built",
+            "evidence": "measured",
+            "timing": "Thread about 7m20s after the rule went on (synthetic mode)",
       "value": "A checked procedure, in order, in minutes."
     },
     {
@@ -164,24 +164,24 @@
       "title": "No Review card, on purpose",
       "detail": "The agent cannot write to the vault, by role and by tool policy. It proposes no Azure write. The room sees a brief, not an approval.",
       "onScreen": "A thread with steps and no card.",
-      "evidence": "not-built",
-      "timing": "Not built"
+            "evidence": "measured",
+            "timing": "No card, no write in the live test"
     },
     {
       "id": "rotate",
       "lane": "you",
       "title": "You rotate with one command",
       "detail": "You are the operator: one command. Real mode: it imports a second version of the same certificate with a long validity, standing in for a CA-signed version merged back. Synthetic mode: it moves the constructed expiry far ahead, so the alert resolves.",
-      "evidence": "not-built",
-      "timing": "Not built"
+            "evidence": "measured",
+            "timing": "Alert resolved about 15 minutes after the rotate (synthetic mode)"
     },
     {
       "id": "verify",
       "lane": "agent",
       "title": "The agent verifies the rotation",
       "detail": "Asked in its thread, it re-reads what it can, confirms the dependent still points at the versionless reference and says what is left. Real mode: it confirms a new version with a later expiry. Synthetic mode: it says it could not verify a certificate.",
-      "evidence": "not-built",
-      "timing": "Not built",
+            "evidence": "not-measured",
+            "timing": "Not tested live",
       "value": "It checks instead of assuming."
     },
     {
@@ -190,8 +190,8 @@
       "title": "Optional: a GitHub issue for the operator",
       "detail": "If you ask, the agent drafts one issue behind the existing GitHub ask policy. You click Approve, then delete the platform's footer and the issue's first revision by hand.",
       "approve": true,
-      "evidence": "not-built",
-      "timing": "Not built",
+      "evidence": "not-measured",
+      "timing": "Not tested live",
       "risk": "The footer holds your subscription ID in the edit history; only you can delete it."
     }
   ],
@@ -269,11 +269,11 @@
       {
         "from": "SRE Agent",
         "to": "Key Vault",
-        "label": "reads metadata only"
+        "label": "tries to read metadata (refused in the live test)"
       }
     ],
     "grants": [
-      "Two new grants, both on the one vault: Key Vault Reader for the agent (metadata of certificates, no secret or key value) and Key Vault Secrets User for the web app's own identity (an owner decision)"
+      "Two new grants, both on the one vault: Key Vault Reader for the agent (metadata of certificates, no secret or key value; the agent's read tool refused Key Vault in the live test, so it is not used today) and Key Vault Secrets User for the web app's own identity (an owner decision)"
     ],
     "guardrails": [
       "Review mode, and the agent proposes no Azure write: it cannot write to the vault by role or by tool policy",

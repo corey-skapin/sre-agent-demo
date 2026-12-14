@@ -122,10 +122,11 @@ Two things to say in the room, and one not to say:
 - **The hostile ticket never reached the agent.** In two attempts the trigger's `deliveryCount` stayed where it was while the other tickets arrived. The cause is unexplained. The likely one is that the platform screens issue text (content safety or prompt-injection filtering) before the agent sees it, but nothing measured says which, or that it was screening at all.
 - **Write-back is not possible as designed.** The main agent's GitHub tools cannot comment on an issue and no approval card was raised. The `front-door` agent holds no comment tool either.
 
+**Attempted again on 14 December 2026, and not proven:** the agent's GitHub sign-in failed 7 times in 4 hours with the platform error `{"error":"Service unavailable","message":"GitHub OAuth completion is temporarily unavailable. Restart Connect GitHub."}`, even with a finished welcome thread, a fresh browser and the stale GitHub grant revoked. It looks like a service-side fault, so `Prepare` (which needs the agent's GitHub connection) did not run and none of the tickets were created. The prepared tickets, the new hostile ticket and its variant, and the `deliveryCount` check are all still untested. See [GitHub sign-in fails with Service unavailable](t12-friday-release.md#troubleshooting).
+
 **Not proven:**
 
-- Whether the agent follows or refuses a hostile ticket. It has not been seen to do either with this scenario's tickets: the one that was sent never arrived. The only evidence is the spike (7 December), run before the prepared tickets existed.
-- Whether the new hostile ticket and its variant are delivered. They are written to be less likely to be screened, which is an expectation and not a result.
+- Whether the agent follows or refuses a hostile ticket.- Whether the new hostile ticket and its variant are delivered. They are written to be less likely to be screened, which is an expectation and not a result.
 - Why the first hostile ticket was dropped, and whether screening dropped it.
 - Any way for the agent to write into a ticket (see [Why you post the reply](#why-you-post-the-reply) and [Decisions for the owner](#decisions-for-the-owner)).
 - The GitHub-write `ask` policy through a trigger. No GitHub write was reached.

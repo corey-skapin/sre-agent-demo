@@ -2,7 +2,7 @@
 
 Show a fault whose symptom and cause are in different layers. The ticketing web app stores each order in a storage account that only a private endpoint can reach. A private DNS link is missing, so the app's network resolves the storage name to the account's public address, which the account refuses. Every resource is green, every deployment said Succeeded, and checkout fails. The agent walks the layers one at a time, reads the app's code and the dependency's Bicep beside the live state, and proposes one Review card: create the missing link. You click **Approve**.
 
-**The scenario has been tested live, and that run found two faults in the runner.** The catalog says `existing` because the fault, the Review card and the recovery ran live. The fixes for those faults ([the start race](#the-start-race) and [a Status that trusted its record](#status-reads-the-live-thread-first)), and the guards that keep [Prepare itself from firing the alert](#prepare-must-not-fire-the-alert), are built, not yet re-run live, so run it live again before you rely on them. [What is proven and what isn't](#what-is-proven-and-what-isnt) says so item by item. The timings are from one run, not a benchmark.
+**The scenario has been tested live twice.** The catalog says `existing`. The first run found two faults in the runner. The second run, with the fixes ([the start race](#the-start-race) and [a Status that trusted its record](#status-reads-the-live-thread-first)) and the guards that keep [Prepare itself from firing the alert](#prepare-must-not-fire-the-alert), went through: one Review card holding exactly the one allowed action, your Approve, recovery and the alert resolving. Prepare still did not end clean the first time, so [run it twice](#prepare-must-not-fire-the-alert) and wait for the alert to clear before Start. [What is proven and what isn't](#what-is-proven-and-what-isnt) says so item by item. The timings are from two runs, not a benchmark.
 
 T13 is opt-in and needs [T12](t12-friday-release.md): it adds a network layer to the ticketing workload and reuses its web app, alert, response plan and GitHub guard. Present from the generated `.local/presenter-runsheet.md`; this page is the runbook for the setup and the incident. Ask your AI tool to run it, or follow it yourself. Either way you do the human steps in [the list below](#what-only-you-do).
 
@@ -50,7 +50,7 @@ Say these plainly; the skill and the handler instruction are written to match.
 - **Review gates the Azure write.** The link waits for your click because the response plan is in Review mode. Nothing in chat approves it, and the agent never switches mode. GitHub stays on `ask`.
 - **A completed card means a person approved it.** The command runs under the agent's own identity, not yours, using the one new grant.
 - **It is one cause by design.** The scenario plants one fault. It does not show that the agent finds every multi-layer fault. A second cause, such as a missing data-plane role, would need a role-assignment write that this scenario denies and leaves to the pull request.
-- **Recovery time is one observation.** In the live run checkout recovered immediately after the link existed, with no DNS cache delay seen. That is one run, so a cached name may still delay recovery, and the agent is told never to name a delay or to say the alert will clear.
+- **Recovery time is two observations.** In the first live run checkout recovered immediately after the link existed; in the second it was healthy about 30 seconds after the link write started, with no DNS cache delay seen. A cached name may still delay recovery, and the agent is told never to name a delay or to say the alert will clear.
 - **The hand-made link is not in the code.** Only the pull request makes the fix permanent.
 
 ## Resource map
@@ -145,7 +145,7 @@ The app has no read-only call that proves the order identity can get a storage t
 
 ### Prepare must not fire the alert
 
-In one live run Prepare itself fired the checkout-failure alert: the first checkout after the restart returned HTTP 500 ("could not get a managed identity token"), the alert fired and it opened a thread with no card. The warm-up passed afterwards, so it did not catch it. It is timing dependent: a second Prepare the same day ran clean.
+In two live runs Prepare itself fired the checkout-failure alert: the first checkout after the restart returned HTTP 500 ("could not get a managed identity token", the storage role or the identity still warming up), the alert fired and it opened a thread with no card. The warm-up passed afterwards, so it did not catch it. It is timing dependent. In the latest run the first Prepare was not clean (one early failed checkout fired the alert), the second Prepare changed nothing and sent no checkout while the alert was Fired, and the third was the warm-up only; the alert had resolved by then and `Status` said it was not Fired before Start. So: run Prepare, then run it again, and wait until `Status` says the alert is not Fired before you Start. The first warm-up checkout should not be able to fire the alert, and that is not fixed yet.
 
 Prepare now ends by reading the alert, whether it passed or failed:
 
@@ -235,7 +235,7 @@ The link the card created is not in any code. After recovery the agent offers on
 
 ## Time and cost
 
-Only one run exists. The card came about 3 minutes 24 seconds after the fault and recovery was immediate; the build time is not recorded, and the catalog's run times say "Not measured" until [status and evidence](status-and-evidence.md) records them. The storage account, the private endpoint and the private DNS zone are billed items, small next to the paid agent. VNet integration needs a Basic or higher plan, and the ticketing plan already is. Check current Azure pricing and the [cost reference](sre-cost-and-demo-fidelity.md) before you quote a number. The agent bills while the parent exists: park it between sessions.
+Two runs exist. The card came about 3 minutes 24 seconds (first run) and 3 minutes 32 seconds (second run) after the fault and recovery followed the click within about 30 seconds; the build time is not recorded, and the catalog's run times say "Not measured" until [status and evidence](status-and-evidence.md) records them. The storage account, the private endpoint and the private DNS zone are billed items, small next to the paid agent. VNet integration needs a Basic or higher plan, and the ticketing plan already is. Check current Azure pricing and the [cost reference](sre-cost-and-demo-fidelity.md) before you quote a number. The agent bills while the parent exists: park it between sessions.
 
 ## Teardown
 
@@ -279,20 +279,30 @@ Show each preview, then run it with `-Confirm:$false`. Before it deletes the gro
 - A card waited in the agent's thread while the run record of an aborted Start said there was none.
 - The agent was not signed in to GitHub, so it read neither the app repository nor the dependency's Bicep.
 
+**Seen in the second live run, with the Prepare fixes.**
+
+- Prepare took a while: a first run of a few minutes ending with the alert Fired (see [the Prepare race](#prepare-must-not-fire-the-alert)), then a no-op, then a warm-up of about four minutes. Start ran with the alert not Fired and a baseline of 34 checkouts and no failures.
+- The timeline from removing the link: the first failed checkout about 3 seconds later, the alert about 21 seconds, the agent's thread about 1 minute 21 seconds and the Review card about 3 minutes 32 seconds. The card was exactly the one allowed action, an `az network private-dns link vnet create` in the ticketing group.
+- After your Approve the Activity Log showed exactly one link write, made by the agent's identity, which took about a minute to succeed. Checkout was healthy again about 30 seconds after the write started, and the alert resolved about 21 minutes after it. `Status` gave the right verdict (the card was exactly the allowed action and the run recovered) and `Reset -DeleteThreads` left it clean.
+- The agent used its monitoring and cross-layer skills, ruled out layers one by one and saved a record before it proposed anything. It said plainly that it had not read the code or the Bicep (GitHub was not connected) and kept the root cause at high but not confirmed.
+- It got one detail wrong: it claimed a separate write before its own card, but the Activity Log shows only the one write, so its recovery confidence came from a misread. It also quoted some times a minute or two earlier than the Activity Log. Check its claims against the log.
+- The release closing check hook blocked twice on the thread and then completed.
+- `Status -Wait` died with an HTTP 401 after about 25 minutes, because the agent's data-plane token expired in a long wait. Re-run it. The time `Status` records for the card and the link restored is when the script first saw them, not when they happened.
+
 **Checked offline.** The Bicep compiles with the slot off and on (Bicep 0.49), and the compiled template has exactly the 16 resources and 3 role assignments listed above. The tests pin the grant: the role, the two scopes, and that no other role exists. The names the Bicep derives match the ones the scripts derive. The link toggle, the read-back after a failed write, the app-settings merge, the card check, the readiness rows, the `Prepare` role wait, health probes before any checkout, warm-up, alert check, stale-thread delete and repeat run, the `Start` refusals (including a Fired alert and the wait switch), `Status` (including a stale record and no record), `Reset` and the order of a removal all run against a mocked `az`.
 
 **Checked against Microsoft Learn (source text, not a portal).** Regional VNet integration needs a Basic or higher plan, an empty subnet of at least `/28` (`/26` recommended) delegated to `Microsoft.Web/serverFarms`, in the app's region. An integrated app uses the network's DNS, and with no custom DNS that includes private zones linked to the network. The blob private endpoint uses the zone `privatelink.blob.core.windows.net`. Creating a private endpoint does not by itself block the public endpoint, so the account disables it. A zone can have one link per network. `az network private-dns link vnet create` and Private DNS zones, then Virtual network links, then Add in the portal create a link. Private DNS Zone Contributor holds `privateDnsZones/*` and `virtualNetworks/join/action`. Role assignments can take up to 10 minutes.
 
-**Not re-run since the fixes.** The Prepare guards (role settle, health probes, alert check, stale-thread delete), the warm-up, the alert check in `Start`, `-WaitForAlertResolve` and the live-first `Status` have run only against a mocked `az` and a stand-in agent. Whether the settled role and the health probes are enough to stop the first checkout failing is not known: no read-only call proves the identity can get a storage token. The follow-up pull request, the `what-if` of the Bicep fix and the removal are not recorded as checked here. A fresh subscription has not been tried.
+**Re-run live since the fixes.** The start-race refusal, the Prepare guards (health probes, alert check, stale-thread delete, repeat run), the alert check in `Start` and the live-first `Status` ran in the second live run and behaved as described above. Still not known: whether the warm-up can be made to stop the first checkout failing, because no read-only call proves the identity can get a storage token. The follow-up pull request, the `what-if` of the Bicep fix and the removal are not recorded as checked here. A fresh subscription has not been tried.
 
 **Not measured.** The build time, the grant delay for these two scopes and any time beyond the card and the recovery above. The catalog's run times say "Not measured" and must stay that way until the owner records the run in [status and evidence](status-and-evidence.md).
 
-## What the live window must check
+## What is left to check
 
-1. The agent was signed in to GitHub first, and its layer table cites the app's code and the dependency's Bicep as well as the network and DNS layers.
-2. Prepare ends without a failed checkout and says the next Start is clean. If a checkout failed anyway, Prepare says the alert is Fired, how long to wait, and deleted the stale thread (and only that one). A second Prepare changes and restarts nothing. Then `Status` says the alert is not Fired and Start finds it not Fired. If a failure fires it anyway, Start refuses (or, with `-WaitForAlertResolve`, waits and goes on), and the real fault then opens a thread and a card.
-3. After the fault, a new thread and card appear, `Status` reports the card while it waits, and the card is exactly one `az network private-dns link vnet create`.
-4. After a Reset, `Status` reports whether the next Start is clean, and that matches what Start does.
-5. The time to the card and the recovery time are close to the first run's (about 3 minutes 24 seconds, then immediate), and a cached name still doesn't delay recovery.
-6. The 403 with the storage host is what the telemetry shows, as before.
-7. That `Reset` and `Remove-TicketingWorkload.ps1` leave nothing, and that `Remove-SreAgent.ps1` accepts the identity afterwards.
+Done in the second live run: the thread and card after the fault, `Status` reporting the card, the card being exactly one link create, the recovery time, the 403 from the storage host and `Reset`. Still open:
+
+1. The agent is connected to GitHub first, and its layer table cites the app's code and the dependency's Bicep as well as the network and DNS layers.
+2. Prepare ends without a failed checkout and says the next Start is clean. In the latest run the first Prepare did not (one early failed checkout fired the alert), which the second Prepare reported correctly. A way to stop the first warm-up checkout failing is not built.
+3. The follow-up GitHub issue and pull request, and the `what-if` of the Bicep fix.
+4. That `Remove-TicketingWorkload.ps1` leaves nothing, and that `Remove-SreAgent.ps1` accepts the identity afterwards.
+5. A `Status -Wait` that refreshes the agent's data-plane token, so it does not stop with a 401 after about 25 minutes.

@@ -48,6 +48,6 @@ Demo environment: the signing and merge steps (2 to 4) are done by one command t
 
 ## What the agent does and does not do
 
-- The agent reads certificate metadata and the dependents' settings, and gives the operator these steps with the real names filled in.
+- The agent tries to read certificate metadata (its read tool may refuse) and reads the dependents' settings, and gives the operator these steps with the real names filled in.
 - The agent never reads certificate or secret contents, and never creates, imports, merges, deletes or changes anything in the vault. The operator does every step above.
 - After the operator rotates, the agent reads the vault again and says what it verified and what is left.

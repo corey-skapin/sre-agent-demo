@@ -146,6 +146,7 @@ Offline, with every Azure, git, node, npm, web and data-plane call mocked (`test
 
 **Not recorded from that run, so still unproven:**
 
+- **A second run was not possible on 14 December 2026.** Start points the agent's repository connection at a bank branch and publishes a branch and tag to the app repository, so it needs the agent's GitHub connection, and the agent's GitHub sign-in failed 7 times in 4 hours with a service-side platform error (see [GitHub sign-in fails with Service unavailable](t12-friday-release.md#troubleshooting)). The handler instructions, the closing check and the rubric are still untested live.
 - How long the release workflow takes to attach the zip for a `bank-run` tag, how long a run takes from Start to a waiting card, and that Reveal matched the recorded commitment and Reset restored the app, the repository, the spare rule and the second rule.
 - That the failure rule fires for each failing entry within the time the arithmetic above suggests. Only the second rule has been seen to fire.
 - That the second rule's three defaults are right beyond this one entry (see [The alert rules](#the-alert-rules)).

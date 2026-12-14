@@ -1,6 +1,6 @@
 ### Cross-layer: everything is Succeeded and checkout still fails (T13)
 
-**Status.** The catalog says this scenario exists: the fault, the one Review card and the recovery were tested live. The code half (the agent reading the code, and the follow-up GitHub issue and pull request) was not, because GitHub was not signed in. The start-race refusal, the warm-up and the guards that keep Prepare from firing the alert are built, not yet re-run live. [The diagram]({{diagram:cross-layer}}) shows what it does and what is unproven.
+**Status.** The catalog says this scenario exists: the fault, the one Review card, the recovery and the alert resolving were tested live twice, the second time with the Prepare fixes. The code half (the agent reading the code, and the follow-up GitHub issue and pull request) was not, because GitHub was not connected. A fresh Prepare can still fire the alert with one early failed checkout, so run Prepare twice and wait for the alert to clear before Start. The agent also misread one Activity Log write in the latest test, so check its timeline against the Activity Log. [The diagram]({{diagram:cross-layer}}) shows what it does and what is unproven.
 
 Use this after the Friday release, or instead of it, for a technical room that keeps infrastructure in code.
 The same ticketing web app ([{{releaseAppName}}]({{releaseAppResourceIdUrl}})) now stores each order in a
