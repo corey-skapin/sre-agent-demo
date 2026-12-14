@@ -73,6 +73,12 @@ if (-not $PSCmdlet.ShouldProcess($group.id, "Delete the ticketing resource group
 }
 foreach ($slot in $slots) { Invoke-SreSlotHook -Slot $slot -Hook PreRemove -Arguments (& $hookArguments $false) | Out-Null }
 $clock = [Diagnostics.Stopwatch]::StartNew()
+# A group delete only soft-deletes its workspace. Deploying the same name again within 14 days recovers a workspace whose
+# query endpoint says WorkspaceNotFound, so every alert rule on it fails. Purge it first.
+foreach ($workspace in @($resources | Where-Object { $_.type -eq 'Microsoft.OperationalInsights/workspaces' })) {
+    Invoke-AzCli -Arguments @('monitor', 'log-analytics', 'workspace', 'delete', '--resource-group', $release.resourceGroup, '--workspace-name', $workspace.name, '--force', 'true', '--yes') | Out-Null
+    Write-Host "Purged workspace '$($workspace.name)' so a rebuild gets a fresh one."
+}
 Invoke-AzCli -Arguments @('group', 'delete', '--name', $release.resourceGroup, '--yes', '--no-wait') | Out-Null
 do {
     Start-Sleep -Seconds 10
