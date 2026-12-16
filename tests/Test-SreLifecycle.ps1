@@ -390,7 +390,7 @@ try {
         Check ($global:LifecycleState.groupExists -and $global:LifecycleState.resources.Count -eq 0 -and $global:LifecycleState.assignments.Count -eq 0) 'An outage at the last step leaves an empty group'
         Set-NetFault -Pattern ''
         $log = (& $remove -SubscriptionId $subscription -TenantId $tenant -PreviousIdentityPrincipalId $principal -RetryDelaySeconds 0 -Confirm:$false *>&1 | Out-String)
-        Check (-not $global:LifecycleState.groupExists -and $log -match 'Already gone \(4 of 4 owned resources\)' -and $log -match 'gone: .*sre-arc-demo-uami') 'A re-run says which owned resources are already gone and removes the empty group'
+        Check (-not $global:LifecycleState.groupExists -and $log -match 'Already gone \(5 of 5 owned resources\)' -and $log -match 'gone: .*sre-arc-demo-uami') 'A re-run says which owned resources are already gone and removes the empty group'
         $global:AzCalls.Clear()
         $log = (& $remove -SubscriptionId $subscription -TenantId $tenant -PreviousIdentityPrincipalId $principal -Confirm:$false *>&1 | Out-String)
         Check ($log -match 'Already gone: the dedicated group' -and $log -match 'already Removed' -and (Get-DeleteCount '*delete*') -eq 0) 'A second re-run reports the group already gone and changes nothing'
