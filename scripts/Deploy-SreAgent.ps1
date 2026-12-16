@@ -246,7 +246,7 @@ if ($sreExists) {
     $principalId = @($identities | Where-Object name -EQ "$AgentName-uami" | Select-Object -ExpandProperty principalId) | Select-Object -First 1
     if ($principalId -and $principalId -notmatch '^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$') { throw 'Retained UAMI has an invalid principal ID; stop before deployment.' }
     $resources = Invoke-AzCli -Arguments @('resource', 'list', '-g', $SreResourceGroupName, '-o', 'json') | ConvertFrom-Json
-    $allowed = @("Microsoft.App/agents/$AgentName", "Microsoft.ManagedIdentity/userAssignedIdentities/$AgentName-uami", "Microsoft.Insights/components/$AgentName-appi", 'Microsoft.Insights/actionGroups/Application Insights Smart Detection')
+    $allowed = @("Microsoft.App/agents/$AgentName", "Microsoft.ManagedIdentity/userAssignedIdentities/$AgentName-uami", "Microsoft.Insights/components/$AgentName-appi", 'Microsoft.Insights/actionGroups/Application Insights Smart Detection', "microsoft.alertsmanagement/smartDetectorAlertRules/Failure Anomalies - $AgentName-appi")
     if (@($resources | Where-Object { "$($_.type)/$($_.name)" -notin $allowed }).Count) { throw 'Unexpected resources in the dedicated SRE group; inspect ownership before deployment.' }
     $existingDiagnostics = @($resources | Where-Object { $_.type -eq 'Microsoft.Insights/components' -and $_.name -eq "$AgentName-appi" })
     if ($existingDiagnostics.Count) {

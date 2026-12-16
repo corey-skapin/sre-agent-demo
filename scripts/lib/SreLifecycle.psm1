@@ -147,7 +147,8 @@ function Get-SreLifecycleInventory {
     $removableIds = @(
         $agentId,
         "$groupId/providers/Microsoft.Insights/components/$AgentName-appi",
-        "$groupId/providers/Microsoft.Insights/actionGroups/Application Insights Smart Detection"
+        "$groupId/providers/Microsoft.Insights/actionGroups/Application Insights Smart Detection",
+        "$groupId/providers/microsoft.alertsmanagement/smartDetectorAlertRules/Failure Anomalies - $AgentName-appi"
     )
     $exists = Read-AzJson @('group', 'exists', '-n', $SreResourceGroupName)
     $resources = @()
